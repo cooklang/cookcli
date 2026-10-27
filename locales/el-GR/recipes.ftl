@@ -87,3 +87,8 @@ random-recipe = Τυχαία συνταγή
 
 # Cooking mode note card
 recipe-cooking-note = Σημείωση
+
+# Tag pages
+tags-title = Ετικέτες
+tags-empty = Δεν υπάρχουν ακόμα ετικέτες. Προσθέστε μια γραμμή tags στο frontmatter μιας συνταγής, π.χ. tags: δείπνο, ζυμαρικά, για να εμφανιστεί εδώ.
+tag-empty = Καμία συνταγή δεν έχει αυτή την ετικέτα.

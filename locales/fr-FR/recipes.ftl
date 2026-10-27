@@ -87,3 +87,8 @@ random-recipe = Recette au hasard
 
 # Cooking mode note card
 recipe-cooking-note = Remarque
+
+# Tag pages
+tags-title = Étiquettes
+tags-empty = Aucune étiquette pour l'instant. Ajoutez une ligne tags à l'en-tête d'une recette, par exemple tags: dîner, pâtes, pour la retrouver ici.
+tag-empty = Aucune recette ne porte cette étiquette.

@@ -87,3 +87,8 @@ random-recipe = Receta al azar
 
 # Cooking mode note card
 recipe-cooking-note = Nota
+
+# Tag pages
+tags-title = Etiquetas
+tags-empty = Todavía no hay etiquetas. Añade una línea tags al encabezado de una receta, como tags: cena, pasta, para que aparezca aquí.
+tag-empty = Ninguna receta tiene esta etiqueta.

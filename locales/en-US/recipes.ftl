@@ -87,3 +87,8 @@ random-recipe = Random recipe
 
 # Cooking mode note card
 recipe-cooking-note = Note
+
+# Tag pages
+tags-title = Tags
+tags-empty = No tags yet. Add a tags line to a recipe's frontmatter, like tags: dinner, pasta, to list it here.
+tag-empty = No recipe has this tag.

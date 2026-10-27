@@ -1,5 +1,6 @@
-{#- One recipe or menu card, shared by the recipe index and the search page.
-    Needs `item` (a RecipeItem), `prefix`, `static_mode` and `tr` in scope. -#}
+{#- One recipe or menu card, shared by the recipe index, the search page and
+    the tag pages. Needs `item` (a RecipeItem), `prefix`, `static_mode` and
+    `tr` in scope. -#}
 <a href="{{ prefix }}/{% if static_mode %}{% if item.is_menu %}menu{% else %}recipe{% endif %}{% else %}recipe{% endif %}/{{ item.path }}{% if static_mode %}.html{% endif %}"
    data-type="recipe"
    data-name="{{ item.name }}"
@@ -18,6 +19,9 @@
             <span>{% if item.is_menu %}📋{% else %}🍽️{% endif %}</span>
         </div>
     {% endmatch %}
+        {% if let Some(folder) = item.folder %}
+        <p class="text-xs text-faint mb-1">{{ folder }}/</p>
+        {% endif %}
         <div class="flex flex-wrap items-center gap-2">
             <h2 class="recipe-card-title">{{ item.name }}</h2>
             {% if item.is_menu %}

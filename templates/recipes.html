@@ -23,6 +23,13 @@
             {{ current_name }}
         </h1>
         <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ prefix }}/tags{% if static_mode %}.html{% endif %}" id="all-tags" class="btn">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12V4a1 1 0 011-1h8l9 9-9 9-9-9z"></path>
+                    <circle cx="7.5" cy="7.5" r="1.5" fill="currentColor" stroke="none"></circle>
+                </svg>
+                {{ tr.t("tags-title") }}
+            </a>
             {% if let Some(random_url) = random_recipe_url %}
             <a href="{{ random_url }}" id="random-recipe" class="icon-btn" aria-label="{{ tr.t("random-recipe") }}" title="{{ tr.t("random-recipe") }}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

@@ -87,3 +87,8 @@ random-recipe = Slumpmässigt recept
 
 # Cooking mode note card
 recipe-cooking-note = Anteckning
+
+# Tag pages
+tags-title = Taggar
+tags-empty = Inga taggar än. Lägg till en tags-rad i ett recepts frontmatter, till exempel tags: middag, pasta, för att visa det här.
+tag-empty = Inget recept har den här taggen.
