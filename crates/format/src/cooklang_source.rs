@@ -53,9 +53,9 @@ use regex::Regex;
 /// Errors before writing anything when a quantity cannot be expressed in the
 /// grammar: a negative or non-finite number — a recipe can only hold one by
 /// being scaled by a negative or degenerate factor — would parse back as
-/// text, silently unscaling the recipe (#722). Fractions, and ranges for
-/// consumers parsing with `RANGE_VALUES`, are core syntax and round-trip
-/// fine, so they pass as long as their value is finite and non-negative.
+/// text, silently unscaling the recipe (#722). Fractions and ranges are core
+/// syntax and round-trip fine, so they pass as long as their value is finite
+/// and non-negative.
 pub fn print_cooklang(recipe: &Recipe, mut writer: impl io::Write) -> io::Result<()> {
     let w = &mut writer;
 

@@ -820,9 +820,9 @@ dependencies = [
 
 [[package]]
 name = "cooklang"
-version = "0.22.0"
+version = "0.23.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7094606b41b3384a672826cfe7d63b442a92e06ce6f9d92b593fe654e591a115"
+checksum = "cd2633a1b7474519af12717292a0f83760555c61c3e0c059686f7db58659b8d2"
 dependencies = [
  "bitflags 2.13.0",
  "codesnake",
@@ -899,9 +899,9 @@ dependencies = [
 
 [[package]]
 name = "cooklang-ingredient-parser"
-version = "0.22.0"
+version = "0.23.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3d931fd83045f76f457af474ed053de2a9214ebadfdbb997f279679aebe9bc42"
+checksum = "10e7f6824d673bd9b3bdb7688d18b554b9be4aaf0aa4208b2ec1efe3ec3d1312"
 dependencies = [
  "cooklang",
  "serde",
@@ -911,9 +911,9 @@ dependencies = [
 
 [[package]]
 name = "cooklang-language-server"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef7f60423f7cbfd58b03f882ed80240524415cb90ee3221df6900c892d12def1"
+checksum = "72ca2dc1a31ca52ec10bb5477189dc1d2e0d2d56e378d8cee63da3770d68dce9"
 dependencies = [
  "anyhow",
  "cooklang",
@@ -932,9 +932,9 @@ dependencies = [
 
 [[package]]
 name = "cooklang-reports"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03210ea64cd49b5d524a520bae27c32a4b107238e4898193463d19690955d9b4"
+checksum = "abf9731e71c75350ae0a71d6a3c6f8d660364601d36bfe838fe9630544d9623e"
 dependencies = [
  "anyhow",
  "cooklang",

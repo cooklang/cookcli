@@ -17,11 +17,11 @@
 //!
 //! # Two things `cooklang-reports` does that this crate cannot stop
 //!
-//! - **It parses the recipe itself**, with `CooklangParser::canonical` (every
-//!   extension on, no unit converter) rather than the configuration [`PARSER`]
-//!   uses. So a recipe may render here and fail [`parse_recipe`], or the
-//!   reverse, and the quantities a template sees are not necessarily the ones
-//!   [`recipe::read`] would produce.
+//! - **It parses the recipe itself**, with `CooklangParser::canonical`: no
+//!   extensions, like [`PARSER`], but no unit converter and none of
+//!   [`parse_recipe`]'s options. So a recipe may render here and fail
+//!   [`parse_recipe`], or the reverse, and the quantities a template sees are
+//!   not necessarily the ones [`recipe::read`] would produce.
 //! - **It writes warnings straight to stderr.** Recipe warnings, aisle and
 //!   pantry warnings, and a datastore key it could not find are all
 //!   `eprintln!`ed from inside the render call. Nothing reaches this crate, so
