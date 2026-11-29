@@ -417,7 +417,8 @@ pub struct SearchTemplate {
     pub viewer: Viewer,
 }
 
-/// One tag on the `/tags` page.
+/// One tag in a list of tags: the `/tags` page, or the tags a tag page can
+/// be narrowed down by.
 pub struct TagSummary {
     pub name: String,
     /// The tag as it appears in `/tag/<slug>`: see [`crate::web::tags::tag_slug`].
@@ -425,16 +426,45 @@ pub struct TagSummary {
     pub count: usize,
 }
 
+/// A tag shown as a card on `/tags`, like a collection of recipes.
+pub struct TagCollection {
+    pub name: String,
+    pub slug: String,
+    pub count: usize,
+    /// Up to four pictures of its recipes, for the card's cover.
+    pub pictures: Vec<String>,
+    /// The names of its first recipes.
+    pub recipes: Vec<String>,
+    /// How many of its recipes `recipes` leaves out.
+    pub more: usize,
+}
+
+/// The tags starting with one letter, on `/tags`.
+pub struct TagLetter {
+    /// The letter, without accents, or `#` for a tag that starts otherwise.
+    pub letter: String,
+    pub tags: Vec<TagSummary>,
+}
+
 #[derive(Template)]
 #[template(path = "tags.html")]
 pub struct TagsTemplate {
     pub active: String,
-    pub tags: Vec<TagSummary>,
+    /// How many tags the collection has.
+    pub count: usize,
+    /// The most used tags, as cards.
+    pub popular: Vec<TagCollection>,
+    /// Every tag by its first letter; empty when `popular` already shows
+    /// them all.
+    pub letters: Vec<TagLetter>,
+    /// Every tag, most used first; empty when `letters` is.
+    pub by_count: Vec<TagSummary>,
     pub tr: Tr,
     pub prefix: String,
     pub static_mode: bool,
     pub repo_url: Option<String>,
     pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
     pub viewer: Viewer,
 }
 
@@ -444,9 +474,15 @@ pub struct TagTemplate {
     pub active: String,
     /// The tag's spelling, or the requested slug when no recipe carries it.
     pub name: String,
+    pub slug: String,
+    /// The tag first in each recipe's tags.
     pub items: Vec<RecipeItem>,
     /// `items.len()`, for the plural rules of the count line.
     pub count: usize,
+    /// Up to four pictures of its recipes, for the page's header.
+    pub pictures: Vec<String>,
+    /// The other tags of its recipes, most shared first, to narrow it down.
+    pub related: Vec<TagSummary>,
     pub tr: Tr,
     pub prefix: String,
     pub static_mode: bool,
@@ -454,6 +490,18 @@ pub struct TagTemplate {
     pub features: FeatureFlags,
     /// Who the page is for; decides whether editing controls are shown.
     pub viewer: Viewer,
+}
+
+impl TagTemplate {
+    /// The count line for 0 to `count` recipes, as a JSON array, so the page
+    /// can say how many recipes are left once narrowed down, in the plural
+    /// rules of its language.
+    pub fn count_labels(&self) -> String {
+        let labels: Vec<String> = (0..=self.count)
+            .map(|n| self.tr.tn("recipes-count", &n))
+            .collect();
+        serde_json::to_string(&labels).unwrap_or_else(|_| "[]".to_string())
+    }
 }
 
 /// The servings stepper of a recipe that declares a number of servings.
@@ -1041,6 +1089,19 @@ pub struct RecipeItem {
     /// The folder the recipe is in, on pages that gather recipes from
     /// several folders; `None` in a folder's own listing.
     pub folder: Option<String>,
+    /// How long the recipe takes, from its `time` metadata, as written.
+    pub time: Option<String>,
+    /// Its `servings` metadata, as written.
+    pub servings: Option<String>,
+    /// Its `difficulty` metadata, as written.
+    pub difficulty: Option<String>,
+}
+
+impl RecipeItem {
+    /// Whether the card has a time, servings or difficulty line.
+    pub fn has_facts(&self) -> bool {
+        self.time.is_some() || self.servings.is_some() || self.difficulty.is_some()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -366,7 +366,16 @@ tags: [lunch, dinner, pasta, easy]
 ---
 ```
 
-`/tags` lists every tag in the collection with how many recipes carry it. The **Tags** button on the recipe listing links to it. `/tag/dinner` shows every recipe and menu tagged `dinner`, whatever its folder, and each card shows the folder the recipe is in. The tags on a recipe page link to their tag pages.
+`/tags` lists the tags of the collection. The **Tags** button on the recipe listing links to it. The six most used tags are shown as cards, like collections: a cover made of up to four pictures of their recipes, how many recipes carry them and the first of their names. When there are more tags, all of them follow, A–Z under their first letter (`Été` under `E`), or most used first, with a box to filter them by name.
+
+`/tag/dinner` shows every recipe and menu tagged `dinner`, whatever its folder, and each card shows the folder the recipe is in. On this page:
+
+- **Narrow down** lists the other tags of these recipes. Pick `easy` to keep the recipes tagged both `dinner` and `easy`, then another to narrow further. The tags you pick stay in the address (`/tag/dinner?and=easy`), so the page can be shared or bookmarked that way.
+- The dice button opens one of the recipes shown, at random.
+- The recipes sort by name, modification or creation date, as on the listing.
+- When its recipes have pictures, the tag's cover sits beside its name. Each card marks the tag, and the tags picked to narrow it down.
+
+The tags on a recipe page link to their tag pages. Recipe cards, here, on the listing and in search results, show the recipe's `time`, `servings` and `difficulty` when its metadata has them.
 
 Tags are matched without regard to case or surrounding spaces, so `Dinner` and `dinner` are one tag. The page shows the spelling most recipes use. In the URL, the tag is lowercased, and a character that cannot go in a file name, such as `/`, `:` or `?`, becomes `-`. A tag nothing carries answers `404`. [`cook build web`](build.md) writes the same pages as `tags.html` and `tag/<tag>.html`.
 

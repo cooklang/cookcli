@@ -10,21 +10,166 @@
         </ol>
     </nav>
 
-    <h1 class="text-display font-bold text-text mb-8">{{ tr.t("tags-title") }}</h1>
+    <div class="mb-8">
+        <h1 class="text-display font-bold text-text">{{ tr.t("tags-title") }}</h1>
+        {% if count > 0 %}
+        <p class="text-sm text-muted mt-1">{{ tr.tn("tags-count", count) }}</p>
+        {% endif %}
+    </div>
 
-    {% if tags.is_empty() %}
+    {% if count == 0 %}
     <p class="text-faint text-center py-8">{{ tr.t("tags-empty") }}</p>
     {% else %}
-    <ul id="tags-list" class="flex flex-wrap gap-3">
-        {% for tag in tags %}
-        <li>
-            <a href="{{ prefix }}/tag/{{ tag.slug|urlencode }}{% if static_mode %}.html{% endif %}" class="metadata-pill tag-link gap-2">
-                <span>#{{ tag.name }}</span>
-                <span class="text-faint tabular-nums">{{ tag.count }}</span>
+
+    {% if !letters.is_empty() %}
+    <h2 class="text-title font-bold text-text mb-4">{{ tr.t("tags-popular") }}</h2>
+    {% endif %}
+    <ul id="tag-collections" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
+        {% for tag in popular %}
+        <li class="flex">
+            <a href="{{ prefix }}/tag/{{ tag.slug|urlencode }}{% if static_mode %}.html{% endif %}" class="collection-card" data-tag="{{ tag.slug }}">
+                {% if !tag.pictures.is_empty() %}
+                <div class="tag-mosaic" data-count="{{ tag.pictures.len() }}" aria-hidden="true">
+                    {% for picture in tag.pictures %}
+                    <img src="{{ picture }}" alt="" loading="lazy">
+                    {% endfor %}
+                </div>
+                {% endif %}
+                <div class="p-5">
+                    {% if tag.pictures.is_empty() %}
+                    <div class="collection-icon" aria-hidden="true">#</div>
+                    {% endif %}
+                    {#- An <h3> under the "Popular" heading, an <h2> when the cards are
+                        all there is. -#}
+                    {% if letters.is_empty() %}
+                    <h2 class="recipe-card-title mb-0">#{{ tag.name }}</h2>
+                    {% else %}
+                    <h3 class="recipe-card-title mb-0">#{{ tag.name }}</h3>
+                    {% endif %}
+                    <p class="text-sm text-faint mb-2">{{ tr.tn("recipes-count", tag.count) }}</p>
+                    <p class="collection-recipes">{% for recipe in tag.recipes %}{{ recipe }}{% if !loop.last %} · {% endif %}{% endfor %}{% if tag.more > 0 %} <span class="text-faint">+{{ tag.more }}</span>{% endif %}</p>
+                </div>
             </a>
         </li>
         {% endfor %}
     </ul>
+
+    {% if !letters.is_empty() %}
+    <section id="all-tags" aria-labelledby="all-tags-title">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 id="all-tags-title" class="text-title font-bold text-text">{{ tr.t("tags-all") }}</h2>
+            <div class="flex flex-wrap items-center gap-2">
+                {#- Both need the page's script: hidden until it runs. -#}
+                <input type="search" id="tags-filter" autocomplete="off" hidden
+                       placeholder="{{ tr.t("tags-filter") }}" aria-label="{{ tr.t("tags-filter") }}"
+                       class="w-full sm:w-56 h-10 px-3 rounded-[var(--radius-control)] border border-line-strong bg-surface text-text focus:outline-none focus:border-accent">
+                <div id="tags-order" class="flex items-center gap-1" role="group" aria-label="{{ tr.t("tags-order") }}" hidden>
+                    <button type="button" class="nav-pill active" data-order="name" aria-pressed="true">{{ tr.t("tags-order-name") }}</button>
+                    <button type="button" class="nav-pill" data-order="count" aria-pressed="false">{{ tr.t("tags-order-count") }}</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="tags-list" class="space-y-3">
+            {% for group in letters %}
+            <div class="tag-letter-row" data-letter="{{ group.letter }}">
+                <h3 class="tag-letter">{{ group.letter }}</h3>
+                <ul class="flex flex-wrap gap-2">
+                    {% for tag in group.tags %}
+                    <li data-name="{{ tag.name }}">
+                        <a href="{{ prefix }}/tag/{{ tag.slug|urlencode }}{% if static_mode %}.html{% endif %}" class="metadata-pill tag-link gap-2">
+                            <span>#{{ tag.name }}</span>
+                            <span class="text-faint tabular-nums">{{ tag.count }}</span>
+                        </a>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endfor %}
+        </div>
+
+        <ul id="tags-by-count" class="flex flex-wrap gap-2" hidden>
+            {% for tag in by_count %}
+            <li data-name="{{ tag.name }}">
+                <a href="{{ prefix }}/tag/{{ tag.slug|urlencode }}{% if static_mode %}.html{% endif %}" class="metadata-pill tag-link gap-2">
+                    <span>#{{ tag.name }}</span>
+                    <span class="text-faint tabular-nums">{{ tag.count }}</span>
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+
+        <p id="tags-filter-empty" class="text-faint py-4" hidden>{{ tr.t("tags-filter-empty") }}</p>
+    </section>
+    {% endif %}
+
     {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if !letters.is_empty() %}
+<script>
+// Filtering the list of every tag by name, and ordering it A–Z (by letter)
+// or most used first. Both lists are in the page; this shows one.
+(function () {
+    const filter = document.getElementById('tags-filter');
+    const order = document.getElementById('tags-order');
+    const byName = document.getElementById('tags-list');
+    const byCount = document.getElementById('tags-by-count');
+    const empty = document.getElementById('tags-filter-empty');
+    if (!filter || !order || !byName || !byCount) return;
+    const STORE_KEY = 'tags-order';
+
+    let current = 'name';
+    try {
+        if (sessionStorage.getItem(STORE_KEY) === 'count') current = 'count';
+    } catch (e) {
+        // Private browsing: start A–Z.
+    }
+
+    // Case and accents aside, so "creme" finds "Crème".
+    const fold = text => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+    function apply() {
+        for (const button of order.querySelectorAll('[data-order]')) {
+            const on = button.dataset.order === current;
+            button.classList.toggle('active', on);
+            button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        byName.hidden = current !== 'name';
+        byCount.hidden = current !== 'count';
+
+        const query = fold(filter.value.trim());
+        let any = false;
+        for (const item of document.querySelectorAll('#tags-list li, #tags-by-count li')) {
+            const match = !query || fold(item.dataset.name || '').includes(query);
+            item.hidden = !match;
+            if (match) any = true;
+        }
+        for (const row of byName.querySelectorAll('.tag-letter-row')) {
+            row.hidden = !row.querySelector('li:not([hidden])');
+        }
+        if (empty) empty.hidden = any;
+    }
+
+    for (const button of order.querySelectorAll('[data-order]')) {
+        button.addEventListener('click', () => {
+            current = button.dataset.order;
+            try {
+                sessionStorage.setItem(STORE_KEY, current);
+            } catch (e) {
+                // The order just does not survive navigation.
+            }
+            apply();
+        });
+    }
+    filter.addEventListener('input', apply);
+
+    filter.hidden = false;
+    order.hidden = false;
+    apply();
+})();
+</script>
+{% endif %}
 {% endblock %}

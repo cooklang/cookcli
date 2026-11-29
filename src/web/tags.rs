@@ -7,12 +7,15 @@
 
 use crate::web::builders::{natural_cmp, prune_outside, prune_subtree, recipe_item};
 use crate::web::language::FeatureFlags;
-use crate::web::templates::{RecipeItem, TagSummary, TagTemplate, TagsTemplate, Tr};
+use crate::web::templates::{
+    RecipeItem, TagCollection, TagLetter, TagSummary, TagTemplate, TagsTemplate, Tr,
+};
 use crate::web::viewer::Viewer;
 use anyhow::Result;
 use camino::Utf8Path;
 use std::collections::{BTreeMap, HashSet};
 use unic_langid::LanguageIdentifier;
+use unicode_normalization::UnicodeNormalization;
 
 /// The name of a tag in URLs and in the static site's file names.
 ///
@@ -171,18 +174,53 @@ pub struct TagsBuildInput<'a> {
     pub viewer: Viewer,
 }
 
-/// The `/tags` page.
+/// How many tags `/tags` shows as cards, most used first.
+const POPULAR: usize = 6;
+/// How many pictures a tag's cover holds.
+const COVER: usize = 4;
+/// How many recipe names a tag's card lists.
+const CARD_RECIPES: usize = 3;
+
+/// The `/tags` page: the most used tags as cards, like collections, then,
+/// when there are more, every tag A–Z, or most used first.
 pub fn build_tags_template(input: TagsBuildInput<'_>, groups: &[TagGroup]) -> TagsTemplate {
+    let mut by_count: Vec<&TagGroup> = groups.iter().collect();
+    // `groups` is in name order, and the sort is stable.
+    by_count.sort_by_key(|group| std::cmp::Reverse(group.items.len()));
+
+    let popular = by_count
+        .iter()
+        .take(POPULAR)
+        .map(|group| TagCollection {
+            name: group.name.clone(),
+            slug: group.slug.clone(),
+            count: group.items.len(),
+            pictures: pictures(&group.items),
+            recipes: group
+                .items
+                .iter()
+                .take(CARD_RECIPES)
+                .map(|item| item.name.clone())
+                .collect(),
+            more: group.items.len().saturating_sub(CARD_RECIPES),
+        })
+        .collect();
+
+    let (letters, by_count) = if groups.len() > POPULAR {
+        (
+            by_letter(groups),
+            by_count.into_iter().map(summary).collect(),
+        )
+    } else {
+        (Vec::new(), Vec::new())
+    };
+
     TagsTemplate {
         active: "recipes".to_string(),
-        tags: groups
-            .iter()
-            .map(|group| TagSummary {
-                name: group.name.clone(),
-                slug: group.slug.clone(),
-                count: group.items.len(),
-            })
-            .collect(),
+        count: groups.len(),
+        popular,
+        letters,
+        by_count,
         tr: Tr::new(input.lang),
         prefix: input.url_prefix.to_string(),
         static_mode: input.static_mode,
@@ -192,22 +230,44 @@ pub fn build_tags_template(input: TagsBuildInput<'_>, groups: &[TagGroup]) -> Ta
     }
 }
 
-/// The `/tag/<slug>` page of `group`, or the empty page of `slug` when no
-/// recipe carries it.
+/// The `/tag/<slug>` page of the tag `requested` names, or its empty page
+/// when no recipe carries it.
 pub fn build_tag_template(
     input: TagsBuildInput<'_>,
-    slug: &str,
-    group: Option<TagGroup>,
+    requested: &str,
+    groups: &[TagGroup],
 ) -> TagTemplate {
-    let (name, items) = match group {
-        Some(group) => (group.name, group.items),
-        None => (slug.to_string(), Vec::new()),
+    let slug = tag_slug(requested);
+    let group = groups.iter().find(|group| group.slug == slug);
+    let (name, items, pictures, related) = match group {
+        Some(group) => {
+            let items: Vec<RecipeItem> = group
+                .items
+                .iter()
+                .cloned()
+                .map(|mut item| {
+                    // The page's own tag first, so a card always shows it.
+                    item.tags.sort_by_key(|tag| tag_slug(tag) != group.slug);
+                    item
+                })
+                .collect();
+            (
+                group.name.clone(),
+                items,
+                pictures(&group.items),
+                related(group, groups),
+            )
+        }
+        None => (requested.to_string(), Vec::new(), Vec::new(), Vec::new()),
     };
     TagTemplate {
         active: "recipes".to_string(),
         name,
+        slug,
         count: items.len(),
         items,
+        pictures,
+        related,
         tr: Tr::new(input.lang),
         prefix: input.url_prefix.to_string(),
         static_mode: input.static_mode,
@@ -215,6 +275,89 @@ pub fn build_tag_template(
         features: input.features,
         viewer: input.viewer,
     }
+}
+
+fn summary(group: &TagGroup) -> TagSummary {
+    TagSummary {
+        name: group.name.clone(),
+        slug: group.slug.clone(),
+        count: group.items.len(),
+    }
+}
+
+/// The first pictures of `items`, each once.
+fn pictures(items: &[RecipeItem]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    items
+        .iter()
+        .filter_map(|item| item.image_path.as_ref())
+        .filter(|picture| seen.insert(*picture))
+        .take(COVER)
+        .cloned()
+        .collect()
+}
+
+/// The other tags carried by the recipes of `group`, with how many of them
+/// carry each: most shared first, then by name.
+fn related(group: &TagGroup, groups: &[TagGroup]) -> Vec<TagSummary> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for item in &group.items {
+        let mut seen = HashSet::new();
+        for tag in &item.tags {
+            let slug = tag_slug(tag);
+            if slug.is_empty() || slug == group.slug || !seen.insert(slug.clone()) {
+                continue;
+            }
+            *counts.entry(slug).or_default() += 1;
+        }
+    }
+    // `groups` is in name order: keep it among tags shared as often.
+    let mut related: Vec<TagSummary> = groups
+        .iter()
+        .filter_map(|other| {
+            counts.get(&other.slug).map(|&count| TagSummary {
+                name: other.name.clone(),
+                slug: other.slug.clone(),
+                count,
+            })
+        })
+        .collect();
+    related.sort_by_key(|tag| std::cmp::Reverse(tag.count));
+    related
+}
+
+/// The first letter of a tag in the A–Z list: uppercase and without its
+/// accents, so `Été` is listed under `E`. A tag that does not start with a
+/// letter is listed under `#`.
+pub fn tag_letter(name: &str) -> String {
+    match name.trim().chars().next() {
+        Some(first) if first.is_alphabetic() => {
+            let base = std::iter::once(first).nfd().next().unwrap_or(first);
+            base.to_uppercase().collect()
+        }
+        _ => "#".to_string(),
+    }
+}
+
+/// `groups`, in name order, under their first letters, `#` last.
+fn by_letter(groups: &[TagGroup]) -> Vec<TagLetter> {
+    let mut letters: Vec<TagLetter> = Vec::new();
+    for group in groups {
+        let letter = tag_letter(&group.name);
+        match letters.iter_mut().find(|l| l.letter == letter) {
+            Some(l) => l.tags.push(summary(group)),
+            None => letters.push(TagLetter {
+                letter,
+                tags: vec![summary(group)],
+            }),
+        }
+    }
+    letters.sort_by(|a, b| {
+        (a.letter == "#")
+            .cmp(&(b.letter == "#"))
+            .then_with(|| natural_cmp(&a.letter, &b.letter))
+    });
+    letters
 }
 
 #[cfg(test)]
@@ -307,5 +450,168 @@ mod tests {
         let groups = collect_tags(base, "", false, None).unwrap();
         assert_eq!(names(&groups), [("plan", vec!["Week"])]);
         assert!(groups[0].items[0].is_menu);
+    }
+
+    fn input() -> TagsBuildInput<'static> {
+        TagsBuildInput {
+            url_prefix: "",
+            lang: "en-US".parse().unwrap(),
+            static_mode: false,
+            repo_url: None,
+            features: FeatureFlags::default(),
+            viewer: Viewer::default(),
+        }
+    }
+
+    fn summaries(tags: &[TagSummary]) -> Vec<(&str, usize)> {
+        tags.iter()
+            .map(|tag| (tag.name.as_str(), tag.count))
+            .collect()
+    }
+
+    #[test]
+    fn a_tag_is_listed_under_its_letter_without_accents() {
+        assert_eq!(tag_letter("Été"), "E");
+        assert_eq!(tag_letter("crème"), "C");
+        assert_eq!(tag_letter("  ñoquis"), "N");
+        assert_eq!(tag_letter("δείπνο"), "Δ");
+        assert_eq!(tag_letter("1-pot"), "#");
+        assert_eq!(tag_letter("🎉 party"), "#");
+    }
+
+    #[test]
+    fn the_letters_keep_name_order_with_others_last() {
+        let (_dir, groups) = tree_of(&[
+            ("A.cook", "[été, 30 minutes, entrée, cake]"),
+            ("B.cook", "[Easy]"),
+        ]);
+        let letters = by_letter(&groups);
+        let letters: Vec<(&str, Vec<&str>)> = letters
+            .iter()
+            .map(|letter| {
+                (
+                    letter.letter.as_str(),
+                    letter.tags.iter().map(|tag| tag.name.as_str()).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            letters,
+            [
+                ("C", vec!["cake"]),
+                ("E", vec!["Easy", "entrée", "été"]),
+                ("#", vec!["30 minutes"]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_tag_page_offers_the_other_tags_of_its_recipes_most_shared_first() {
+        let (_dir, groups) = tree_of(&[
+            ("A.cook", "[dinner, quick, pasta]"),
+            ("B.cook", "[dinner, Quick, Quick]"),
+            ("C.cook", "[dinner, soup]"),
+            ("D.cook", "[lunch, quick]"),
+        ]);
+        let page = build_tag_template(input(), "Dinner", &groups);
+        assert_eq!(page.slug, "dinner");
+        assert_eq!(page.count, 3);
+        assert_eq!(
+            summaries(&page.related),
+            [("quick", 2), ("pasta", 1), ("soup", 1)]
+        );
+        // The page's own tag comes first on every card.
+        let firsts: Vec<_> = page
+            .items
+            .iter()
+            .map(|item| item.tags[0].as_str())
+            .collect();
+        assert_eq!(firsts, ["dinner", "dinner", "dinner"]);
+    }
+
+    #[test]
+    fn a_tag_page_of_an_unknown_tag_is_empty() {
+        let (_dir, groups) = tree_of(&[("A.cook", "[dinner]")]);
+        let page = build_tag_template(input(), "Brunch", &groups);
+        assert_eq!(page.name, "Brunch");
+        assert_eq!(page.count, 0);
+        assert!(page.related.is_empty() && page.pictures.is_empty());
+    }
+
+    #[test]
+    fn the_index_shows_the_most_used_tags_as_cards_and_every_tag_below() {
+        let mut files = vec![
+            ("A.cook", "[dinner, quick]"),
+            ("B.cook", "[dinner, quick]"),
+            ("C.cook", "[dinner, soup]"),
+            ("D.cook", "[lunch]"),
+            ("E.cook", "[brunch]"),
+        ];
+        let (_dir, groups) = tree_of(&files);
+        let page = build_tags_template(input(), &groups);
+        // Five tags fit as cards: no list below them.
+        assert_eq!(page.count, 5);
+        assert_eq!(page.popular.len(), 5);
+        assert!(page.letters.is_empty() && page.by_count.is_empty());
+        let dinner = &page.popular[0];
+        assert_eq!((dinner.name.as_str(), dinner.count), ("dinner", 3));
+        assert_eq!(dinner.recipes, ["A", "B", "C"]);
+        assert_eq!(dinner.more, 0);
+
+        files.extend([("F.cook", "[cake, tea]"), ("G.cook", "[dinner, Zest]")]);
+        let (_dir, groups) = tree_of(&files);
+        let page = build_tags_template(input(), &groups);
+        assert_eq!(page.count, 8);
+        let popular: Vec<_> = page
+            .popular
+            .iter()
+            .map(|tag| (tag.name.as_str(), tag.count))
+            .collect();
+        assert_eq!(
+            popular,
+            [
+                ("dinner", 4),
+                ("quick", 2),
+                ("brunch", 1),
+                ("cake", 1),
+                ("lunch", 1),
+                ("soup", 1)
+            ]
+        );
+        assert_eq!(page.popular[0].recipes, ["A", "B", "C"]);
+        assert_eq!(page.popular[0].more, 1);
+        assert_eq!(page.by_count.len(), 8);
+        assert_eq!(page.by_count[0].name, "dinner");
+        let letters: Vec<_> = page.letters.iter().map(|l| l.letter.as_str()).collect();
+        assert_eq!(letters, ["B", "C", "D", "L", "Q", "S", "T", "Z"]);
+    }
+
+    #[test]
+    fn a_cover_takes_the_first_four_pictures() {
+        let (dir, _) = tree_of(&[
+            ("A.cook", "[dinner]"),
+            ("B.cook", "[dinner]"),
+            ("C.cook", "[dinner]"),
+            ("D.cook", "[dinner]"),
+            ("E.cook", "[dinner]"),
+            ("F.cook", "[dinner]"),
+        ]);
+        let base = Utf8Path::from_path(dir.path()).unwrap();
+        for name in ["B", "C", "D", "E", "F"] {
+            std::fs::write(base.join(format!("{name}.jpg")), b"jpg").unwrap();
+        }
+        let groups = collect_tags(base, "", false, None).unwrap();
+        let page = build_tag_template(input(), "dinner", &groups);
+        assert_eq!(
+            page.pictures,
+            [
+                "/api/static/B.jpg",
+                "/api/static/C.jpg",
+                "/api/static/D.jpg",
+                "/api/static/E.jpg"
+            ]
+        );
+        let index = build_tags_template(input(), &groups);
+        assert_eq!(index.popular[0].pictures, page.pictures);
     }
 }

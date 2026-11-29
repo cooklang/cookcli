@@ -151,6 +151,7 @@ tower-lsp = { version = "0.20", optional = true }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unic-langid = "0.9"
+unicode-normalization = "0.1"
 urlencoding = "2"
 url = "2.5"
 walkdir = "2"

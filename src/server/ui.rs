@@ -164,18 +164,17 @@ async fn tag_page(
                 return error_page(lang, &state.url_prefix, &e, features, viewer);
             }
         };
-    let slug = crate::web::tags::tag_slug(&tag);
-    let group = groups.into_iter().find(|group| group.slug == slug);
-    let status = if group.is_some() {
+    let page = crate::web::tags::build_tag_template(
+        tags_build_input(&state, lang, features, viewer),
+        &tag,
+        &groups,
+    );
+    // Every tag that exists has a recipe.
+    let status = if page.count > 0 {
         StatusCode::OK
     } else {
         StatusCode::NOT_FOUND
     };
-    let page = crate::web::tags::build_tag_template(
-        tags_build_input(&state, lang, features, viewer),
-        &tag,
-        group,
-    );
     (status, page).into_response()
 }
 
@@ -338,6 +337,10 @@ fn search_card(
         .name
         .unwrap_or_else(|| hit.path.file_stem().unwrap_or_default().to_string());
 
+    let facts = entry
+        .as_ref()
+        .map(|entry| crate::web::builders::CardFacts::of(entry.metadata()))
+        .unwrap_or_default();
     RecipeItem {
         name,
         path,
@@ -350,6 +353,9 @@ fn search_card(
         modified_at: None,
         created_at: None,
         folder: None,
+        time: facts.time,
+        servings: facts.servings,
+        difficulty: facts.difficulty,
     }
 }
 

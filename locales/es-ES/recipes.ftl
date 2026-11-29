@@ -92,3 +92,17 @@ recipe-cooking-note = Nota
 tags-title = Etiquetas
 tags-empty = Todavía no hay etiquetas. Añade una línea tags al encabezado de una receta, como tags: cena, pasta, para que aparezca aquí.
 tag-empty = Ninguna receta tiene esta etiqueta.
+tags-count =
+    { $count ->
+        [one] { $count } etiqueta
+       *[other] { $count } etiquetas
+    }
+tags-popular = Populares
+tags-all = Todas las etiquetas
+tags-order = Orden
+tags-order-name = A–Z
+tags-order-count = Más usadas
+tags-filter = Filtrar etiquetas
+tags-filter-empty = Ninguna etiqueta coincide con este filtro.
+tag-refine = Afinar
+tag-refine-all = Mostrar todas las etiquetas

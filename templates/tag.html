@@ -14,14 +14,65 @@
         </ol>
     </nav>
 
-    <div class="mb-8">
-        <h1 class="text-display font-bold text-text">#{{ name }}</h1>
-        {% if !items.is_empty() %}
-        <p class="text-sm text-muted mt-1">{{ tr.tn("recipes-count", count) }}</p>
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+        <div class="flex items-center gap-5 min-w-0">
+            {% if !pictures.is_empty() %}
+            {#- The tag's cover, as on its card on /tags. -#}
+            <div class="tag-mosaic tag-cover" data-count="{{ pictures.len() }}" aria-hidden="true">
+                {% for picture in pictures %}
+                <img src="{{ picture }}" alt="">
+                {% endfor %}
+            </div>
+            {% endif %}
+            <div class="min-w-0">
+                <h1 class="text-display font-bold text-text break-words">#{{ name }}</h1>
+                {% if !items.is_empty() %}
+                <p id="tag-count" class="text-sm text-muted mt-1" aria-live="polite" data-labels="{{ self.count_labels() }}">{{ tr.tn("recipes-count", count) }}</p>
+                {% endif %}
+            </div>
+        </div>
+        {% if count > 1 %}
+        <div class="flex flex-wrap items-center gap-2">
+            <div id="sort-controls" class="hidden items-center gap-2">
+                <label for="sort-field" class="text-sm text-muted">{{ tr.t("sort-by") }}</label>
+                <select id="sort-field" class="select">
+                    <option value="name">{{ tr.t("sort-name") }}</option>
+                    <option value="modified">{{ tr.t("sort-modified") }}</option>
+                    <option value="created" id="sort-created-option">{{ tr.t("sort-created") }}</option>
+                </select>
+                <button id="sort-dir" type="button" class="btn" aria-label="{{ tr.t("sort-direction-toggle") }}" title="{{ tr.t("sort-direction-toggle") }}">↑</button>
+            </div>
+            {#- Picks among the cards still shown, so it waits for the page's script. -#}
+            <button id="pick-recipe" type="button" class="icon-btn hidden" aria-label="{{ tr.t("random-recipe") }}" title="{{ tr.t("random-recipe") }}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="4" y="4" width="16" height="16" rx="3" stroke-width="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.25" fill="currentColor" stroke="none"></circle>
+                    <circle cx="15.5" cy="8.5" r="1.25" fill="currentColor" stroke="none"></circle>
+                    <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"></circle>
+                    <circle cx="8.5" cy="15.5" r="1.25" fill="currentColor" stroke="none"></circle>
+                    <circle cx="15.5" cy="15.5" r="1.25" fill="currentColor" stroke="none"></circle>
+                </svg>
+            </button>
+        </div>
         {% endif %}
     </div>
 
-    <div id="recipes-grid" class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+    {% if count > 1 && !related.is_empty() %}
+    {#- Narrowing down needs the page's script: hidden until it runs. -#}
+    <div id="tag-refine" class="hidden flex-wrap items-center gap-2 mb-6" role="group" aria-label="{{ tr.t("tag-refine") }}">
+        <span class="text-sm text-muted mr-1">{{ tr.t("tag-refine") }}</span>
+        {% for tag in related %}
+        <button type="button" class="facet-chip" data-tag="{{ tag.slug }}" aria-pressed="false">
+            <span>#{{ tag.name }}</span>
+            <span class="facet-count tabular-nums">{{ tag.count }}</span>
+        </button>
+        {% endfor %}
+        <button type="button" id="refine-more" class="facet-chip hidden" title="{{ tr.t("tag-refine-all") }}" aria-label="{{ tr.t("tag-refine-all") }}"></button>
+        <button type="button" id="refine-clear" class="btn btn-sm hidden">{{ tr.t("action-clear") }}</button>
+    </div>
+    {% endif %}
+
+    <div id="recipes-grid" class="grid md:grid-cols-2 lg:grid-cols-3 gap-6" data-tag="{{ slug }}">
         {% for item in items %}
         {% include "recipe_card.html" %}
         {% endfor %}
@@ -33,4 +84,143 @@
         {% endif %}
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if !items.is_empty() %}
+<script src="{{ prefix }}/static/js/recipe-sort.js"></script>
+<script>
+// Narrowing the page down by the other tags of its recipes, and picking one
+// of the recipes left. Client-side, so the static site does it too; the
+// chosen tags stay in the URL (?and=quick&and=easy) to share or reload.
+(function () {
+    const grid = document.getElementById('recipes-grid');
+    if (!grid) return;
+    const current = grid.dataset.tag;
+    const cards = Array.from(grid.querySelectorAll('[data-type="recipe"]'));
+    const refine = document.getElementById('tag-refine');
+    const chips = refine ? Array.from(refine.querySelectorAll('.facet-chip[data-tag]')) : [];
+    const more = document.getElementById('refine-more');
+    const clear = document.getElementById('refine-clear');
+    const countLine = document.getElementById('tag-count');
+    const pick = document.getElementById('pick-recipe');
+    // Chips shown before "+N"; the rest wait for it.
+    const LIMIT = 10;
+
+    let labels = [];
+    try {
+        labels = JSON.parse((countLine && countLine.dataset.labels) || '[]');
+    } catch (e) {
+        // The count line just keeps the page's total.
+    }
+
+    const tagsOf = card => (card.dataset.tags || '').split('|').filter(Boolean);
+    const known = new Set(chips.map(chip => chip.dataset.tag));
+    const selected = new Set(
+        new URLSearchParams(location.search).getAll('and').filter(slug => known.has(slug))
+    );
+    let expanded = false;
+
+    const shownCards = () => cards.filter(card => !card.classList.contains('hidden'));
+
+    // Bring the page's tag and the chosen ones to the front of a card,
+    // marked, so the three tags a card shows include them.
+    function markTags(card) {
+        const box = card.querySelector('.recipe-card-tags');
+        if (!box) return;
+        const tags = Array.from(box.querySelectorAll('.tag[data-tag]'));
+        const active = tag => tag.dataset.tag === current || selected.has(tag.dataset.tag);
+        tags.forEach(tag => tag.classList.toggle('tag-active', active(tag)));
+        box.prepend(...tags.filter(active), ...tags.filter(tag => !active(tag)));
+    }
+
+    function apply() {
+        for (const card of cards) {
+            const tags = tagsOf(card);
+            const keep = Array.from(selected).every(slug => tags.includes(slug));
+            card.classList.toggle('hidden', !keep);
+            markTags(card);
+        }
+        const shown = shownCards();
+
+        // How many of the cards left each other tag would keep.
+        const counts = new Map();
+        for (const card of shown) {
+            for (const slug of new Set(tagsOf(card))) {
+                counts.set(slug, (counts.get(slug) || 0) + 1);
+            }
+        }
+        let visible = 0;
+        let held = 0;
+        for (const chip of chips) {
+            const slug = chip.dataset.tag;
+            const on = selected.has(slug);
+            const n = counts.get(slug) || 0;
+            chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+            chip.querySelector('.facet-count').textContent = n;
+            // A tag none of the cards left carries would empty the page.
+            let show = on || n > 0;
+            if (show && !on) {
+                if (!expanded && visible >= LIMIT) {
+                    show = false;
+                    held++;
+                } else {
+                    visible++;
+                }
+            }
+            chip.classList.toggle('hidden', !show);
+        }
+        if (more) {
+            more.textContent = '+' + held;
+            more.classList.toggle('hidden', held === 0);
+        }
+        if (clear) clear.classList.toggle('hidden', selected.size === 0);
+        if (countLine && labels[shown.length] !== undefined) {
+            countLine.textContent = labels[shown.length];
+        }
+        if (pick) pick.classList.toggle('hidden', shown.length < 2);
+    }
+
+    function remember() {
+        const url = new URL(location.href);
+        url.searchParams.delete('and');
+        for (const chip of chips) {
+            if (selected.has(chip.dataset.tag)) url.searchParams.append('and', chip.dataset.tag);
+        }
+        history.replaceState(history.state, '', url);
+    }
+
+    for (const chip of chips) {
+        chip.addEventListener('click', () => {
+            const slug = chip.dataset.tag;
+            if (selected.has(slug)) selected.delete(slug);
+            else selected.add(slug);
+            apply();
+            remember();
+        });
+    }
+    if (more) more.addEventListener('click', () => {
+        expanded = true;
+        apply();
+    });
+    if (clear) clear.addEventListener('click', () => {
+        selected.clear();
+        apply();
+        remember();
+    });
+    if (pick) pick.addEventListener('click', () => {
+        const shown = shownCards();
+        if (shown.length > 0) {
+            location.href = shown[Math.floor(Math.random() * shown.length)].href;
+        }
+    });
+
+    if (refine) {
+        refine.classList.remove('hidden');
+        refine.classList.add('flex');
+    }
+    apply();
+})();
+</script>
+{% endif %}
 {% endblock %}

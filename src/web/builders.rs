@@ -105,6 +105,7 @@ pub(crate) fn recipe_item(
         })
         .unwrap_or((None, None));
 
+    let facts = CardFacts::of(recipe.metadata());
     RecipeItem {
         name: name.to_string(),
         path,
@@ -117,6 +118,43 @@ pub(crate) fn recipe_item(
         modified_at,
         created_at,
         folder: None,
+        time: facts.time,
+        servings: facts.servings,
+        difficulty: facts.difficulty,
+    }
+}
+
+/// What a recipe card says about the recipe besides its name: how long it
+/// takes, for how many and how hard it is, as its front matter writes them.
+#[derive(Default)]
+pub(crate) struct CardFacts {
+    pub time: Option<String>,
+    pub servings: Option<String>,
+    pub difficulty: Option<String>,
+}
+
+impl CardFacts {
+    pub(crate) fn of(metadata: &cooklang_find::Metadata) -> Self {
+        // Keys match whatever their case, as on the recipe page. A `time`
+        // split into `prep` and `cook` is not one duration, so it is left out.
+        let field = |keys: &[&str]| {
+            keys.iter().find_map(|key| {
+                let value = metadata.get_path(key)?;
+                let text = if let Some(s) = value.as_str() {
+                    s.trim().to_string()
+                } else if let Some(n) = value.as_i64() {
+                    n.to_string()
+                } else {
+                    crate::util::format::number::format_number(value.as_f64()?)
+                };
+                (!text.is_empty()).then_some(text)
+            })
+        };
+        CardFacts {
+            time: field(&["time", "duration", "time required"]),
+            servings: field(&["servings", "serves"]),
+            difficulty: field(&["difficulty"]),
+        }
     }
 }
 
@@ -184,9 +222,7 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
                     folder_picture(&child.path)
                         // A linked picture pointing out of the collection is
                         // not served (#698), so do not show a broken card for it.
-                        .filter(|pic| {
-                            static_mode || crate::util::inside_collection(base_path, pic)
-                        })
+                        .filter(|pic| static_mode || crate::util::inside_collection(base_path, pic))
                         .and_then(|pic| get_image_path(base_path, url_prefix, pic.into_string()))
                 } else {
                     None
@@ -203,6 +239,9 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
                     modified_at: None,
                     created_at: None,
                     folder: None,
+                    time: None,
+                    servings: None,
+                    difficulty: None,
                 }
             }
         };

@@ -20,17 +20,29 @@ fn write_fixture(recipes: &Path) {
     for dir in ["Mains/Pasta", "Desserts", "Menus"] {
         std::fs::create_dir_all(recipes.join(dir)).unwrap();
     }
-    for (file, tags) in [
-        ("Omelette.cook", Some("[Breakfast, quick]")),
+    for (file, front) in [
+        (
+            "Omelette.cook",
+            Some("tags: [Breakfast, quick]\ntime: 10 min\nservings: 2\ndifficulty: easy"),
+        ),
         ("Plain.cook", None),
-        ("Mains/Pasta/Carbonara.cook", Some("dinner, pasta, Quick")),
+        (
+            "Mains/Pasta/Carbonara.cook",
+            Some("tags: dinner, pasta, Quick"),
+        ),
         // The same tag twice still lists the recipe once.
-        ("Mains/Steak Frites.cook", Some("[dinner, Dinner]")),
-        ("Desserts/Crème brûlée.cook", Some("[crème]")),
+        ("Mains/Steak Frites.cook", Some("tags: [dinner, Dinner]")),
+        ("Desserts/Crème brûlée.cook", Some("tags: [crème]")),
+        (
+            "Desserts/Tarte Tatin.cook",
+            Some("tags: [french, Été, apple]"),
+        ),
     ] {
-        let front = tags.map_or(String::new(), |t| format!("---\ntags: {t}\n---\n"));
+        let front = front.map_or(String::new(), |f| format!("---\n{f}\n---\n"));
         std::fs::write(recipes.join(file), format!("{front}Mix @flour{{200%g}}.\n")).unwrap();
     }
+    // A picture for the covers of `dinner` and `pasta`.
+    std::fs::write(recipes.join("Mains/Pasta/Carbonara.jpg"), b"jpg").unwrap();
     std::fs::write(
         recipes.join("Menus/Week.menu"),
         "---\ntags: [dinner]\n---\n== Monday ==\n\nDinner:\n- @./Omelette{}\n",
@@ -135,25 +147,83 @@ fn card_titles(html: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The part of `html` from the element with `id` on.
+fn from_id<'a>(html: &'a str, id: &str) -> &'a str {
+    let start = html
+        .find(&format!(r#"id="{id}""#))
+        .unwrap_or_else(|| panic!("no #{id}"));
+    &html[start..]
+}
+
 #[tokio::test]
-async fn the_index_lists_every_tag_with_its_count() {
+async fn the_index_shows_the_most_used_tags_as_cards() {
     let server = start_server(&[]).await;
     let (status, html) = get(&server, "/tags").await;
     assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("8 tags"), "{html}");
+
+    // Most used first, then by name, six of them.
+    let start = html.find(r#"id="tag-collections""#).unwrap();
+    let end = html.find(r#"id="all-tags""#).unwrap();
+    let cards = &html[start..end];
+    let order: Vec<_> = cards
+        .split(r#"class="collection-card" data-tag=""#)
+        .skip(1)
+        .map(|rest| &rest[..rest.find('"').unwrap()])
+        .collect();
+    assert_eq!(
+        order,
+        ["dinner", "quick", "apple", "breakfast", "crème", "french"]
+    );
+    let dinner = link(&html, "/tag/dinner");
+    assert!(dinner.contains("#dinner"), "{dinner}");
+    assert!(dinner.contains("3 recipes"), "{dinner}");
+    assert!(
+        dinner.contains("Carbonara · Steak Frites · Week"),
+        "{dinner}"
+    );
+    assert!(
+        dinner.contains(r#"<img src="/api/static/Mains/Pasta/Carbonara.jpg""#),
+        "{dinner}"
+    );
+    let quick = link(&html, "/tag/quick");
+    assert!(
+        quick.contains("#Quick") && quick.contains("2 recipes"),
+        "{quick}"
+    );
+}
+
+#[tokio::test]
+async fn the_index_lists_every_tag_a_to_z_below_the_cards() {
+    let server = start_server(&[]).await;
+    let (_, html) = get(&server, "/tags").await;
+    let list = from_id(&html, "tags-list");
+    let letters: Vec<_> = list
+        .split(r#"<h3 class="tag-letter">"#)
+        .skip(1)
+        .map(|rest| &rest[..rest.find("</h3>").unwrap()])
+        .collect();
+    // `Été` and `crème` lose their accents to a letter.
+    assert_eq!(letters, ["A", "B", "C", "D", "E", "F", "P", "Q"]);
     for (href, name, count) in [
         ("/tag/breakfast", "#Breakfast", 1),
         ("/tag/quick", "#Quick", 2),
         ("/tag/dinner", "#dinner", 3),
         ("/tag/pasta", "#pasta", 1),
         ("/tag/cr%C3%A8me", "#crème", 1),
+        ("/tag/%C3%A9t%C3%A9", "#Été", 1),
     ] {
-        let a = link(&html, href);
+        let a = link(list, href);
         assert!(a.contains(name), "{href} is not named {name}: {a}");
         assert!(
             a.contains(&format!(">{count}<")),
             "{href} is not {count}: {a}"
         );
     }
+    // The same tags, most used first, for the page to switch to.
+    let by_count = from_id(&html, "tags-by-count");
+    assert!(by_count.find("#dinner").unwrap() < by_count.find("#Quick").unwrap());
+    assert!(by_count.find("#Quick").unwrap() < by_count.find("#apple").unwrap());
 }
 
 #[tokio::test]
@@ -171,6 +241,53 @@ async fn a_tag_page_gathers_recipes_and_menus_from_every_folder() {
     }
     for folder in ["Mains/Pasta/", "Mains/", "Menus/"] {
         assert!(html.contains(&format!(">{folder}<")), "no folder {folder}");
+    }
+}
+
+#[tokio::test]
+async fn a_tag_page_can_be_narrowed_down_by_the_other_tags_of_its_recipes() {
+    let server = start_server(&[]).await;
+    let (_, html) = get(&server, "/tag/quick").await;
+    let refine = from_id(&html, "tag-refine");
+    let chips: Vec<_> = refine
+        .split(r#"class="facet-chip" data-tag=""#)
+        .skip(1)
+        .map(|rest| &rest[..rest.find('"').unwrap()])
+        .collect();
+    assert_eq!(chips, ["breakfast", "dinner", "pasta"]);
+    // Each card says which tags it carries, the page's own first.
+    let carbonara = link(&html, "/recipe/Mains/Pasta/Carbonara");
+    assert!(
+        carbonara.contains(r#"data-tags="quick|dinner|pasta""#),
+        "{carbonara}"
+    );
+    // The count line in every plural, for once it is narrowed down.
+    assert!(
+        html.contains(
+            r#"data-labels="[&quot;0 recipes&quot;,&quot;1 recipe&quot;,&quot;2 recipes&quot;]""#
+        ),
+        "{html}"
+    );
+    // The cover holds Carbonara's picture.
+    assert!(html.contains(r#"class="tag-mosaic tag-cover" data-count="1""#));
+}
+
+#[tokio::test]
+async fn cards_show_the_time_servings_and_difficulty_of_a_recipe() {
+    let server = start_server(&[]).await;
+    for page in ["/", "/tag/breakfast"] {
+        let (_, html) = get(&server, page).await;
+        let omelette = link(&html, "/recipe/Omelette");
+        for fact in [
+            "Time:</span> 10 min",
+            "Servings:</span> 2",
+            "Difficulty:</span> easy",
+        ] {
+            assert!(
+                omelette.contains(fact),
+                "GET {page}: no {fact} in {omelette}"
+            );
+        }
     }
 }
 
@@ -245,12 +362,15 @@ fn the_static_site_has_the_same_tag_pages() {
     let index = std::fs::read_to_string(out.join("tags.html")).unwrap();
     link(&index, "./tag/dinner.html");
     link(&index, "./tag/cr%C3%A8me.html");
+    // The covers' pictures from the site's root, the tag pages' from `tag/`.
+    assert!(index.contains(r#"<img src="./api/static/Mains/Pasta/Carbonara.jpg""#));
 
     let dinner = std::fs::read_to_string(out.join("tag").join("dinner.html")).unwrap();
     assert_eq!(card_titles(&dinner), ["Carbonara", "Steak Frites", "Week"]);
     link(&dinner, "../recipe/Mains/Pasta/Carbonara.html");
     link(&dinner, "../menu/Menus/Week.html");
     link(&dinner, "../tags.html");
+    assert!(dinner.contains(r#"<img src="../api/static/Mains/Pasta/Carbonara.jpg""#));
 
     assert!(out.join("tag").join("crème.html").is_file());
     let creme = std::fs::read_to_string(

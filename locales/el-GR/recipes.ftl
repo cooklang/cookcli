@@ -92,3 +92,17 @@ recipe-cooking-note = Σημείωση
 tags-title = Ετικέτες
 tags-empty = Δεν υπάρχουν ακόμα ετικέτες. Προσθέστε μια γραμμή tags στο frontmatter μιας συνταγής, π.χ. tags: δείπνο, ζυμαρικά, για να εμφανιστεί εδώ.
 tag-empty = Καμία συνταγή δεν έχει αυτή την ετικέτα.
+tags-count =
+    { $count ->
+        [one] { $count } ετικέτα
+       *[other] { $count } ετικέτες
+    }
+tags-popular = Δημοφιλείς
+tags-all = Όλες οι ετικέτες
+tags-order = Σειρά
+tags-order-name = Α–Ω
+tags-order-count = Πιο συχνές
+tags-filter = Φιλτράρισμα ετικετών
+tags-filter-empty = Καμία ετικέτα δεν ταιριάζει με αυτό το φίλτρο.
+tag-refine = Περιορισμός
+tag-refine-all = Εμφάνιση όλων των ετικετών

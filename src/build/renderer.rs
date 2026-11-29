@@ -90,18 +90,21 @@ pub fn render_tags(
     let tag_prefix = compute_prefix(base_url, Utf8Path::new("tag/index.html"));
     let groups = group_by_tag(tree, source, &tag_prefix);
 
+    // The index sits a folder up, so its covers need pictures from its own
+    // prefix, unless the site has an absolute base URL.
     let relpath = Utf8PathBuf::from("tags.html");
     let prefix = compute_prefix(base_url, &relpath);
-    let html = build_tags_template(input(&prefix), &groups).render()?;
+    let index_groups = (prefix != tag_prefix).then(|| group_by_tag(tree, source, &prefix));
+    let html =
+        build_tags_template(input(&prefix), index_groups.as_deref().unwrap_or(&groups)).render()?;
     write_html(output, &relpath, &html)?;
 
     let mut slugs = Vec::with_capacity(groups.len());
-    for group in groups {
+    for group in &groups {
         let relpath = Utf8PathBuf::from(format!("tag/{}.html", group.slug));
-        let slug = group.slug.clone();
-        let html = build_tag_template(input(&tag_prefix), &slug, Some(group)).render()?;
+        let html = build_tag_template(input(&tag_prefix), &group.slug, &groups).render()?;
         write_html(output, &relpath, &html)?;
-        slugs.push(slug);
+        slugs.push(group.slug.clone());
     }
     Ok(slugs)
 }

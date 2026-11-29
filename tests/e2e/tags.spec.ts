@@ -34,4 +34,49 @@ test.describe('Tag pages', () => {
     await italian.click();
     await expect(page).toHaveURL(/\/tag\/italian$/);
   });
+
+  test('a tag page narrows down by a second tag, kept in the URL', async ({ page }) => {
+    await helpers.navigateTo('/tag/italian');
+    const cards = page.locator('#recipes-grid [data-type="recipe"]:visible');
+    await expect(cards).toHaveCount(3);
+
+    const quick = page.locator('#tag-refine .facet-chip', { hasText: '#quick' });
+    await quick.click();
+    await expect(quick).toHaveAttribute('aria-pressed', 'true');
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText('Caprese');
+    await expect(page).toHaveURL(/\/tag\/italian\?and=quick$/);
+    await expect(page.locator('#tag-count')).toHaveText('1 recipe');
+    // Tags no recipe left carries are not offered.
+    await expect(page.locator('#tag-refine .facet-chip', { hasText: '#pizza' })).toBeHidden();
+    // The card brings the chosen tag forward, marked.
+    await expect(cards.first().locator('.tag.tag-active')).toHaveText(['italian', 'quick']);
+
+    await page.reload();
+    await expect(cards).toHaveCount(1);
+
+    await page.locator('#refine-clear').click();
+    await expect(cards).toHaveCount(3);
+    await expect(page).toHaveURL(/\/tag\/italian$/);
+    await expect(page.locator('#tag-count')).toHaveText('3 recipes');
+  });
+
+  test('a tag page picks one of its recipes', async ({ page }) => {
+    await helpers.navigateTo('/tag/italian');
+    await page.locator('#pick-recipe').click();
+    await expect(page).toHaveURL(/\/recipe\/(Salads\/Caprese|Risotto|Neapolitan%20Pizza)$/);
+  });
+
+  test('the index filters and orders every tag', async ({ page }) => {
+    await helpers.navigateTo('/tags');
+    await expect(page.locator('#tag-collections .collection-card').first()).toContainText('#italian');
+
+    await page.locator('#tags-filter').fill('ITA');
+    await expect(page.locator('#tags-list li:visible')).toHaveText(['#italian 3']);
+    await page.locator('#tags-filter').fill('');
+
+    await page.locator('#tags-order [data-order="count"]').click();
+    await expect(page.locator('#tags-list')).toBeHidden();
+    await expect(page.locator('#tags-by-count li').first()).toContainText('#italian');
+  });
 });
