@@ -83,3 +83,22 @@ random-recipe = Ausazko errezeta
 
 # Cooking mode note card
 recipe-cooking-note = Oharra
+
+# Tag pages
+tags-title = Etiketak
+tags-empty = Oraindik ez dago etiketarik. Gehitu tags lerro bat errezeta baten goiburuan, adibidez tags: afaria, pasta, hemen ager dadin.
+tag-empty = Ez dago etiketa hau duen errezetarik.
+tags-count =
+    { $count ->
+        [one] { $count } etiketa
+       *[other] { $count } etiketa
+    }
+tags-popular = Ezagunenak
+tags-all = Etiketa guztiak
+tags-order = Ordena
+tags-order-name = A–Z
+tags-order-count = Erabilienak
+tags-filter = Iragazi etiketak
+tags-filter-empty = Ez dago iragazki honekin bat datorren etiketarik.
+tag-refine = Fintu
+tag-refine-all = Erakutsi etiketa guztiak

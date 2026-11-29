@@ -505,6 +505,16 @@
         color: var(--text-muted);
     }
 
+    /* A tag or tag pill that links to its tag page. */
+    .tag-link {
+        text-decoration: none;
+    }
+
+    .tag-link:hover {
+        color: var(--text);
+        border-color: var(--text-faint);
+    }
+
     /* Neutral bordered pill. The metadata-* key classes stay in the markup as
        hooks but carry no colour of their own any more. */
     .metadata-pill {
@@ -579,6 +589,161 @@
     .recipe-card-sub {
         display: block;
         font-size: var(--text-meta);
+        color: var(--text-faint);
+    }
+
+    /* Time, servings and difficulty under a card's title. */
+    .recipe-card-facts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .25rem 1rem;
+        margin: 0;
+        font-size: var(--text-meta);
+        color: var(--text-muted);
+    }
+
+    .recipe-card-tags {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+        margin-top: .75rem;
+    }
+
+    /* Every tag is in the markup (a tag page reorders them); a card shows
+       three, then the "+N" after them. */
+    .recipe-card-tags > .tag:nth-child(n+4) { display: none; }
+
+    /* The tag a page is about, or that it is narrowed down by. */
+    .tag.tag-active {
+        background: var(--accent-soft);
+        border-color: transparent;
+        color: var(--accent-text);
+    }
+
+    /* ---------- Tag pages ---------- */
+
+    /* A tag to narrow a tag page down by: pressed, it is one of the tags
+       every recipe shown carries. */
+    .facet-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        height: 32px;
+        padding: 0 .75rem;
+        border-radius: 9999px;
+        font-size: var(--text-ui);
+        font-weight: 500;
+        white-space: nowrap;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        color: var(--text-muted);
+        cursor: pointer;
+    }
+
+    .facet-chip:hover {
+        border-color: var(--border-strong);
+        color: var(--text);
+    }
+
+    .facet-chip[aria-pressed="true"] {
+        background: var(--accent-soft);
+        border-color: transparent;
+        color: var(--accent-text);
+    }
+
+    .facet-count { color: var(--text-faint); }
+
+    .facet-chip[aria-pressed="true"] .facet-count { color: inherit; }
+
+    /* A tag on /tags shown like a collection of recipes. */
+    .collection-card {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        overflow: hidden;
+        text-decoration: none;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
+    }
+
+    .collection-card:hover { border-color: var(--border-strong); }
+
+    .collection-icon {
+        width: 48px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background: var(--accent-soft);
+        color: var(--accent-text);
+        font-size: 22px;
+        font-weight: 700;
+        margin-bottom: .875rem;
+    }
+
+    .collection-recipes {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        margin: 0;
+        font-size: var(--text-body);
+        color: var(--text-muted);
+    }
+
+    /* Up to four pictures of a tag's recipes, as its cover on /tags and on its
+       page: one, two side by side, one beside two, or two by two. */
+    .tag-mosaic {
+        display: grid;
+        gap: 2px;
+        height: 9rem;
+        background: var(--surface-sunk);
+        overflow: hidden;
+    }
+
+    .tag-mosaic img {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        object-fit: cover;
+    }
+
+    .tag-mosaic[data-count="2"] { grid-template-columns: 1fr 1fr; }
+    .tag-mosaic[data-count="3"] { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
+    .tag-mosaic[data-count="3"] img:first-child { grid-row: span 2; }
+    .tag-mosaic[data-count="4"] { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+
+    /* The cover beside a tag page's title. */
+    .tag-cover {
+        flex-shrink: 0;
+        width: 6rem;
+        height: 6rem;
+        border-radius: var(--radius-card);
+        border: 1px solid var(--border);
+    }
+
+    @media (min-width: 640px) {
+        .tag-cover { width: 8.5rem; height: 8.5rem; }
+    }
+
+    /* A letter of the A–Z list on /tags, beside its tags. */
+    .tag-letter-row {
+        display: grid;
+        grid-template-columns: 2rem 1fr;
+        align-items: start;
+        gap: .75rem;
+    }
+
+    .tag-letter {
+        margin: 0;
+        padding-top: .3rem;
+        font-size: var(--text-title);
+        font-weight: 700;
+        line-height: 1.35;
         color: var(--text-faint);
     }
 

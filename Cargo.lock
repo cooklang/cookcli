@@ -755,6 +755,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unic-langid",
+ "unicode-normalization",
  "url",
  "urlencoding",
  "uuid",
