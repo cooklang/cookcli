@@ -138,7 +138,7 @@ async fn lists_every_hit_as_a_card_with_its_picture() {
         "no picture on the soup's card: {html}"
     );
     assert!(
-        html.contains(r#"<span class="tag">dinner</span>"#),
+        html.contains(r#"<span class="tag" data-tag="dinner">dinner</span>"#),
         "{html}"
     );
     assert!(!html.contains("Omelette"), "{html}");

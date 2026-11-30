@@ -87,3 +87,22 @@ random-recipe = Willekeurig recept
 
 # Cooking mode note card
 recipe-cooking-note = Opmerking
+
+# Tag pages
+tags-title = Labels
+tags-empty = Nog geen labels. Voeg een tags-regel toe aan de frontmatter van een recept, zoals tags: diner, pasta, om het hier te tonen.
+tag-empty = Geen enkel recept heeft dit label.
+tags-count =
+    { $count ->
+        [one] { $count } label
+       *[other] { $count } labels
+    }
+tags-popular = Populair
+tags-all = Alle labels
+tags-order = Volgorde
+tags-order-name = A–Z
+tags-order-count = Meest gebruikt
+tags-filter = Labels filteren
+tags-filter-empty = Geen label komt overeen met dit filter.
+tag-refine = Verfijnen
+tag-refine-all = Alle labels tonen

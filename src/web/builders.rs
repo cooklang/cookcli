@@ -89,6 +89,91 @@ pub fn prune_outside(tree: &mut cooklang_find::RecipeTree, base: &Utf8Path) {
     }
 }
 
+/// The card of one recipe or menu in a listing: its tags, title image, kind
+/// and file timestamps. `path` is the URL path, without the extension.
+pub(crate) fn recipe_item(
+    base_path: &Utf8Path,
+    url_prefix: &str,
+    name: &str,
+    path: String,
+    recipe: &cooklang_find::RecipeEntry,
+) -> RecipeItem {
+    let image_path = recipe
+        .title_image()
+        .clone()
+        .and_then(|img| get_image_path(base_path, url_prefix, img));
+
+    let (modified_at, created_at) = recipe
+        .path()
+        .map(|p| {
+            let meta = std::fs::metadata(p).ok();
+            let modified = meta
+                .as_ref()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs());
+            let created = meta
+                .as_ref()
+                .and_then(|m| m.created().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs());
+            (modified, created)
+        })
+        .unwrap_or((None, None));
+
+    let facts = CardFacts::of(recipe.metadata());
+    RecipeItem {
+        name: name.to_string(),
+        path,
+        is_directory: false,
+        count: None,
+        description: None,
+        tags: recipe.tags(),
+        image_path,
+        is_menu: recipe.is_menu(),
+        modified_at,
+        created_at,
+        folder: None,
+        time: facts.time,
+        servings: facts.servings,
+        difficulty: facts.difficulty,
+    }
+}
+
+/// What a recipe card says about the recipe besides its name: how long it
+/// takes, for how many and how hard it is, as its front matter writes them.
+#[derive(Default)]
+pub(crate) struct CardFacts {
+    pub time: Option<String>,
+    pub servings: Option<String>,
+    pub difficulty: Option<String>,
+}
+
+impl CardFacts {
+    pub(crate) fn of(metadata: &cooklang_find::Metadata) -> Self {
+        // Keys match whatever their case, as on the recipe page. A `time`
+        // split into `prep` and `cook` is not one duration, so it is left out.
+        let field = |keys: &[&str]| {
+            keys.iter().find_map(|key| {
+                let value = metadata.get_path(key)?;
+                let text = if let Some(s) = value.as_str() {
+                    s.trim().to_string()
+                } else if let Some(n) = value.as_i64() {
+                    n.to_string()
+                } else {
+                    crate::util::format::number::format_number(value.as_f64()?)
+                };
+                (!text.is_empty()).then_some(text)
+            })
+        };
+        CardFacts {
+            time: field(&["time", "duration", "time required"]),
+            servings: field(&["servings", "serves"]),
+            difficulty: field(&["difficulty"]),
+        }
+    }
+}
+
 /// Build a [`RecipesTemplate`] for either the root or a subdirectory.
 pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTemplate> {
     let RecipesBuildInput {
@@ -146,59 +231,41 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
             }
         };
 
-        // Extract tags, image, is_menu, and file timestamps if this is a recipe
-        let (tags, image_path, is_menu, modified_at, created_at) =
-            if let Some(ref recipe) = child.recipe {
-                let img_path = recipe
-                    .title_image()
-                    .clone()
-                    .and_then(|img| get_image_path(base_path, url_prefix, img));
-
-                let (modified_at, created_at) = recipe
-                    .path()
-                    .map(|p| {
-                        let meta = std::fs::metadata(p).ok();
-                        let modified = meta
-                            .as_ref()
-                            .and_then(|m| m.modified().ok())
-                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                            .map(|d| d.as_secs());
-                        let created = meta
-                            .as_ref()
-                            .and_then(|m| m.created().ok())
-                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                            .map(|d| d.as_secs());
-                        (modified, created)
-                    })
-                    .unwrap_or((None, None));
-
-                (
-                    recipe.tags(),
-                    img_path,
-                    recipe.is_menu(),
-                    modified_at,
-                    created_at,
-                )
-            } else {
-                (Vec::new(), None, false, None, None)
-            };
-
-        items.push(RecipeItem {
-            name: name.to_string(),
-            path: item_path,
-            is_directory: is_dir,
-            count: if is_dir {
-                count_recipes_tree(child)
-            } else {
-                None
-            },
-            description: None,
-            tags,
-            image_path,
-            is_menu,
-            modified_at,
-            created_at,
-        });
+        let mut item = match child.recipe {
+            Some(ref recipe) => recipe_item(base_path, url_prefix, name, item_path, recipe),
+            None => {
+                let image_path = if is_dir {
+                    folder_picture(&child.path)
+                        // A linked picture pointing out of the collection is
+                        // not served (#698), so do not show a broken card for it.
+                        .filter(|pic| static_mode || crate::util::inside_collection(base_path, pic))
+                        .and_then(|pic| get_image_path(base_path, url_prefix, pic.into_string()))
+                } else {
+                    None
+                };
+                RecipeItem {
+                    name: name.to_string(),
+                    path: item_path,
+                    is_directory: false,
+                    count: None,
+                    description: None,
+                    tags: Vec::new(),
+                    image_path,
+                    is_menu: false,
+                    modified_at: None,
+                    created_at: None,
+                    folder: None,
+                    time: None,
+                    servings: None,
+                    difficulty: None,
+                }
+            }
+        };
+        if is_dir {
+            item.is_directory = true;
+            item.count = count_recipes_tree(child);
+        }
+        items.push(item);
     }
 
     items.sort_by(|a, b| match (a.is_directory, b.is_directory) {
@@ -338,7 +405,7 @@ fn natural_key(name: &str) -> Vec<NaturalChunk> {
 
 /// Case-insensitive natural ordering. Ties (names that differ only in case
 /// or leading zeros) fall back to byte order so the sort stays deterministic.
-fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+pub(crate) fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     natural_key(a).cmp(&natural_key(b)).then_with(|| a.cmp(b))
 }
 
@@ -1342,6 +1409,23 @@ fn count_recipes_tree(tree: &cooklang_find::RecipeTree) -> Option<usize> {
     Some(count)
 }
 
+/// The picture to show on the card of the folder at `dir`, if it has one.
+///
+/// cooklang-find finds the folder's pictures as the Cooklang conventions
+/// define them: `folder` plus jpg, jpeg, png, webp or heic, name and extension
+/// in any ASCII case (Windows Media Player writes `Folder.jpg`), best first,
+/// with the file's own spelling, which a case-sensitive file system needs to
+/// serve it. Browsers don't show HEIC, so it is skipped and the next picture
+/// is used, as the conventions allow.
+fn folder_picture(dir: &Utf8Path) -> Option<Utf8PathBuf> {
+    cooklang_find::folder_pictures(dir)
+        .into_iter()
+        .find(|path| {
+            path.extension()
+                .is_some_and(|ext| !ext.eq_ignore_ascii_case("heic"))
+        })
+}
+
 /// The URL a recipe's title or step picture is served at.
 ///
 /// An `http(s)` address from the metadata is passed through. A file becomes
@@ -1408,6 +1492,79 @@ fn static_url(prefix: &str, relative: &Utf8Path) -> String {
         .map(|component| urlencoding::encode(component.as_str()))
         .collect();
     format!("{prefix}/api/static/{}", segments.join("/"))
+}
+
+#[cfg(test)]
+mod folder_picture_tests {
+    use super::folder_picture;
+    use camino::Utf8PathBuf;
+
+    fn dir() -> (tempfile::TempDir, Utf8PathBuf) {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = Utf8PathBuf::from_path_buf(tmp.path().to_path_buf()).unwrap();
+        (tmp, path)
+    }
+
+    #[test]
+    fn a_folder_without_a_picture_has_none() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("Soup.jpg"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), None);
+    }
+
+    #[test]
+    fn folder_jpg_is_the_folders_picture() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("folder.jpg"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("folder.jpg")));
+    }
+
+    #[test]
+    fn jpg_wins_over_the_other_extensions() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("folder.png"), b"").unwrap();
+        std::fs::write(dir.join("folder.jpg"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("folder.jpg")));
+    }
+
+    #[test]
+    fn the_name_matches_in_any_case() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("Folder.JPG"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("Folder.JPG")));
+    }
+
+    #[test]
+    fn the_order_holds_whatever_the_case() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("FOLDER.PNG"), b"").unwrap();
+        std::fs::write(dir.join("Folder.jpeg"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("Folder.jpeg")));
+    }
+
+    #[test]
+    fn a_hidden_file_is_not_a_folder_picture() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join(".folder.jpg"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), None);
+    }
+
+    #[test]
+    fn heic_is_skipped_for_the_next_picture() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("folder.heic"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), None);
+        std::fs::write(dir.join("Folder.WEBP"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("Folder.WEBP")));
+    }
+
+    #[test]
+    fn a_directory_named_like_a_picture_is_not_one() {
+        let (_tmp, dir) = dir();
+        std::fs::create_dir(dir.join("folder.jpg")).unwrap();
+        std::fs::write(dir.join("folder.webp"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("folder.webp")));
+    }
 }
 
 #[cfg(test)]

@@ -87,3 +87,22 @@ random-recipe = Recette au hasard
 
 # Cooking mode note card
 recipe-cooking-note = Remarque
+
+# Tag pages
+tags-title = Étiquettes
+tags-empty = Aucune étiquette pour l'instant. Ajoutez une ligne tags à l'en-tête d'une recette, par exemple tags: dîner, pâtes, pour la retrouver ici.
+tag-empty = Aucune recette ne porte cette étiquette.
+tags-count =
+    { $count ->
+        [one] { $count } étiquette
+       *[other] { $count } étiquettes
+    }
+tags-popular = Populaires
+tags-all = Toutes les étiquettes
+tags-order = Ordre
+tags-order-name = A–Z
+tags-order-count = Les plus utilisées
+tags-filter = Filtrer les étiquettes
+tags-filter-empty = Aucune étiquette ne correspond à ce filtre.
+tag-refine = Affiner
+tag-refine-all = Afficher toutes les étiquettes

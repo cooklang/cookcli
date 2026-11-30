@@ -87,3 +87,22 @@ random-recipe = Zufälliges Rezept
 
 # Cooking mode note card
 recipe-cooking-note = Hinweis
+
+# Tag pages
+tags-title = Schlagwörter
+tags-empty = Noch keine Schlagwörter. Füge dem Frontmatter eines Rezepts eine tags-Zeile hinzu, etwa tags: Abendessen, Pasta, damit es hier erscheint.
+tag-empty = Kein Rezept hat dieses Schlagwort.
+tags-count =
+    { $count ->
+        [one] { $count } Schlagwort
+       *[other] { $count } Schlagwörter
+    }
+tags-popular = Beliebt
+tags-all = Alle Schlagwörter
+tags-order = Reihenfolge
+tags-order-name = A–Z
+tags-order-count = Meistgenutzt
+tags-filter = Schlagwörter filtern
+tags-filter-empty = Kein Schlagwort passt zu diesem Filter.
+tag-refine = Eingrenzen
+tag-refine-all = Alle Schlagwörter zeigen

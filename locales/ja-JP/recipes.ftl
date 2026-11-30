@@ -79,3 +79,18 @@ random-recipe = ランダムなレシピ
 
 # Cooking mode note card
 recipe-cooking-note = メモ
+
+# Tag pages
+tags-title = タグ
+tags-empty = タグはまだありません。レシピのフロントマターに tags: 夕食, パスタ のような行を追加すると、ここに表示されます。
+tag-empty = このタグが付いたレシピはありません。
+tags-count = { $count } 件のタグ
+tags-popular = よく使うタグ
+tags-all = すべてのタグ
+tags-order = 並び順
+tags-order-name = 名前順
+tags-order-count = 使用数順
+tags-filter = タグを絞り込む
+tags-filter-empty = この条件に一致するタグはありません。
+tag-refine = 絞り込み
+tag-refine-all = すべてのタグを表示

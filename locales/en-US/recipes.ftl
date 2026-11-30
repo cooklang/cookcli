@@ -87,3 +87,22 @@ random-recipe = Random recipe
 
 # Cooking mode note card
 recipe-cooking-note = Note
+
+# Tag pages
+tags-title = Tags
+tags-empty = No tags yet. Add a tags line to a recipe's frontmatter, like tags: dinner, pasta, to list it here.
+tag-empty = No recipe has this tag.
+tags-count =
+    { $count ->
+        [one] { $count } tag
+       *[other] { $count } tags
+    }
+tags-popular = Popular
+tags-all = All tags
+tags-order = Order
+tags-order-name = A–Z
+tags-order-count = Most used
+tags-filter = Filter tags
+tags-filter-empty = No tag matches this filter.
+tag-refine = Narrow down
+tag-refine-all = Show every tag
