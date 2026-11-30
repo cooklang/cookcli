@@ -34,7 +34,7 @@ cooklang-ingredient-parser = "0.23.0"
 unicode-normalization = "0.1"
 # Recipe lookup by path or bare name. Keep this declaration in step with the
 # root manifest's, so both crates resolve the same version.
-cooklang-find = { version = "0.12.0", default-features = false }
+cooklang-find = { version = "0.13.0", default-features = false }
 # The output formatters, split out so other projects can render recipes
 # without depending on the CLI's internals. `version` + `path`: local builds
 # use the workspace copy, the published crate resolves from crates.io.

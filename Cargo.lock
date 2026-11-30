@@ -705,7 +705,7 @@ dependencies = [
  "console",
  "cookcli-core",
  "cooklang",
- "cooklang-find",
+ "cooklang-find 0.13.0",
  "cooklang-import",
  "cooklang-language-server",
  "cooklang-reports",
@@ -771,7 +771,7 @@ dependencies = [
  "camino",
  "chrono",
  "cooklang",
- "cooklang-find",
+ "cooklang-find 0.13.0",
  "cooklang-format",
  "cooklang-ingredient-parser",
  "cooklang-reports",
@@ -859,6 +859,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "cooklang-find"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77a75a2e284c947ef82603ab1389566a1d8524551f3e1f0c45a19c7a9935dd56"
+dependencies = [
+ "camino",
+ "glob",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "thiserror",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "cooklang-format"
 version = "0.41.1"
 dependencies = [
@@ -939,7 +955,7 @@ checksum = "abf9731e71c75350ae0a71d6a3c6f8d660364601d36bfe838fe9630544d9623e"
 dependencies = [
  "anyhow",
  "cooklang",
- "cooklang-find",
+ "cooklang-find 0.12.1",
  "minijinja",
  "serde",
  "serde_json",

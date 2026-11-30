@@ -1402,34 +1402,21 @@ fn count_recipes_tree(tree: &cooklang_find::RecipeTree) -> Option<usize> {
     Some(count)
 }
 
-/// File names, in order of preference, of the picture shown on a folder's card.
-///
-/// `folder.jpg` is the name Windows Explorer, Kodi and Plex already use for a
-/// folder's cover, so a collection may have one already. The extensions are the
-/// ones browsers show and `cook build` copies to a static site. Names match in
-/// any ASCII case, as Cooklang proposal 0032 has it: Windows Media Player
-/// writes `Folder.jpg`.
-const FOLDER_PICTURES: [&str; 4] = ["folder.jpg", "folder.jpeg", "folder.png", "folder.webp"];
-
 /// The picture to show on the card of the folder at `dir`, if it has one.
 ///
-/// The folder is listed once and each name compared without regard to case,
-/// so the path keeps the file's own spelling, which a case-sensitive file
-/// system needs to serve it. Two files that differ only in case are settled
-/// by name, not by the order the listing happens to give.
+/// cooklang-find finds the folder's pictures as the Cooklang conventions
+/// define them: `folder` plus jpg, jpeg, png, webp or heic, name and extension
+/// in any ASCII case (Windows Media Player writes `Folder.jpg`), best first,
+/// with the file's own spelling, which a case-sensitive file system needs to
+/// serve it. Browsers don't show HEIC, so it is skipped and the next picture
+/// is used, as the conventions allow.
 fn folder_picture(dir: &Utf8Path) -> Option<Utf8PathBuf> {
-    dir.read_dir_utf8()
-        .ok()?
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let rank = FOLDER_PICTURES
-                .iter()
-                .position(|name| entry.file_name().eq_ignore_ascii_case(name))?;
-            Some((rank, entry.into_path()))
+    cooklang_find::folder_pictures(dir)
+        .into_iter()
+        .find(|path| {
+            path.extension()
+                .is_some_and(|ext| !ext.eq_ignore_ascii_case("heic"))
         })
-        .filter(|(_, path)| path.is_file())
-        .min()
-        .map(|(_, path)| path)
 }
 
 /// The URL a recipe's title or step picture is served at.
@@ -1553,6 +1540,15 @@ mod folder_picture_tests {
         let (_tmp, dir) = dir();
         std::fs::write(dir.join(".folder.jpg"), b"").unwrap();
         assert_eq!(folder_picture(&dir), None);
+    }
+
+    #[test]
+    fn heic_is_skipped_for_the_next_picture() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("folder.heic"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), None);
+        std::fs::write(dir.join("Folder.WEBP"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("Folder.WEBP")));
     }
 
     #[test]
