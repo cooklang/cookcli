@@ -1419,6 +1419,51 @@ fn extract_ingredients_accumulates_across_calls() {
 // Optional ingredients
 // ---------------------------------------------------------------------------
 
+/// #866: a stored `? ./path` line means the optional linked recipe was
+/// accepted. Naming it in `included_references` must follow it even though
+/// other optional ingredients stay suggestions.
+#[test]
+fn an_accepted_optional_reference_is_expanded() {
+    let dir = dir_with(&[
+        (
+            "Dinner/Baked potato.cook",
+            "Bake @potato{2}. Top with @?chives{2} and @?./Sauces/Aioli{1}.\n",
+        ),
+        (
+            "Sauces/Aioli.cook",
+            "Crush @garlic{1%clove} into @mayonnaise{100%g}.\n",
+        ),
+    ]);
+    let included = vec!["Sauces/Aioli".to_string()];
+    let mut list = ShoppingIngredients::default();
+    extract_ingredients(
+        &ctx(&dir),
+        &at_path("Dinner/Baked potato.cook"),
+        &ExtractOptions {
+            ignore_references: false,
+            included_references: Some(&included),
+            include_optional: false,
+            confined: true,
+            within: None,
+        },
+        &mut list,
+    )
+    .expect("expands");
+
+    let required: Vec<&str> = list
+        .required
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert!(required.contains(&"potato"), "{required:?}");
+    assert!(required.contains(&"garlic"), "{required:?}");
+    assert!(required.contains(&"mayonnaise"), "{required:?}");
+    assert!(
+        !required.contains(&"chives"),
+        "optional ingredient stayed a suggestion: {required:?}"
+    );
+}
+
 const EGGS_ON_TOAST: &str = "\
 Fry @eggs{2} in @butter{10%g}.
 

@@ -789,6 +789,10 @@ pub fn extract_ingredients(
             Some((_, days::Kept::Ingredients(kept))) => Some(kept),
             _ => None,
         },
+        // A stored list that names its references has already decided which
+        // optional linked recipes were accepted. Keep them for `expand`, which
+        // filters out every path the caller did not list.
+        options.included_references.is_some(),
     );
     if let Some((range, kept)) = &kept {
         let is_menu = starting_entry.as_ref().is_some_and(RecipeEntry::is_menu);
@@ -1061,6 +1065,7 @@ type PendingReference = (usize, bool);
 /// `kept`, when given, narrows the recipe to the ingredients some days of a
 /// menu use (see [`ScaledRecipe::days`]): the rest is neither listed nor
 /// returned, and a group adds only what its kept members amount to.
+#[allow(clippy::too_many_arguments)] // top-level accepted references and nested optional refs are distinct flags
 fn add_ingredients(
     list: &mut ShoppingIngredients,
     recipe: &Recipe,
@@ -1069,6 +1074,7 @@ fn add_ingredients(
     include_optional: bool,
     all_optional: bool,
     kept: Option<&std::collections::HashSet<usize>>,
+    keep_optional_refs: bool,
 ) -> Vec<PendingReference> {
     let mut references = Vec::new();
     for entry in recipe.group_ingredients(converter) {
@@ -1082,7 +1088,11 @@ fn add_ingredients(
         };
         let optional = all_optional || ingredient.modifiers().is_optional();
         if optional && !include_optional {
-            continue;
+            // Optional ingredients stay suggestions, but an optional recipe
+            // reference named by the caller was accepted and must be followed.
+            if !(keep_optional_refs && ingredient.reference.is_some()) {
+                continue;
+            }
         }
 
         if ingredient.reference.is_some() {
@@ -1246,6 +1256,11 @@ impl Expansion<'_> {
                     continue;
                 }
             }
+
+            // Reaching here means the caller stored this path, including the
+            // `? ./path` lines for recipes someone accepted. What such a recipe
+            // adds belongs on the list, not among suggestions.
+            let optional = if included.is_some() { false } else { optional };
 
             // `ancestors` holds one recipe per level, so its length is how deep
             // this reference sits. Stop well above anything a real collection
@@ -1411,6 +1426,7 @@ impl Expansion<'_> {
                 self.include_optional,
                 optional,
                 None,
+                false,
             );
             tracing::debug!("Found {} nested references to process", nested.len());
             self.expand(&ref_recipe, &nested, ref_scale, None, &ancestors)?;

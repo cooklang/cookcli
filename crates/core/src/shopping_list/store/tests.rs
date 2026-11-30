@@ -165,10 +165,10 @@ fn optional_ingredients_are_stored_as_selection_lines_and_read_back() {
 }
 
 /// A list written by another app may accept an optional recipe with a
-/// `? ./path` line. This store does not write those, and must not mistake one
-/// for a reference to include.
+/// `? ./path` line. That recipe was chosen, so it is an included reference;
+/// a `? name{quantity}` line remains an optional ingredient instead.
 #[test]
-fn an_optional_recipe_selection_is_not_an_included_reference() {
+fn an_accepted_optional_recipe_is_an_included_reference() {
     let dir = temp();
     write(
         &base(&dir).join(".shopping-list"),
@@ -178,9 +178,28 @@ fn an_optional_recipe_selection_is_not_an_included_reference() {
     let items = store(&dir).load().expect("loads");
     assert_eq!(
         items[0].included_references.as_deref(),
-        Some(&["Sides/Rice".to_string()][..])
+        Some(&["sauces/chimichurri".to_string(), "Sides/Rice".to_string()][..])
     );
     assert!(items[0].optional_ingredients.is_empty());
+}
+
+/// The exact list from #866: `chives` is an optional ingredient, while the
+/// accepted Aioli recipe is a reference whose ingredients must be bought.
+#[test]
+fn an_accepted_optional_linked_recipe_is_kept_for_generation() {
+    let dir = temp();
+    write(
+        &base(&dir).join(".shopping-list"),
+        "./Dinner/Baked potato\n  ? chives{2}\n  ? ./Sauces/Aioli\n",
+    );
+
+    let items = store(&dir).load().expect("loads");
+    assert_eq!(
+        items[0].included_references.as_deref(),
+        Some(&["Sauces/Aioli".to_string()][..])
+    );
+    assert_eq!(items[0].optional_ingredients.len(), 1);
+    assert_eq!(items[0].optional_ingredients[0].name, "chives");
 }
 
 #[test]
