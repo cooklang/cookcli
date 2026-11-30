@@ -1647,6 +1647,114 @@ fn optional_selections_are_scaled_and_summed() {
     );
 }
 
+/// A selection line holds the exact amount, written as the iOS and Android
+/// apps write it: a third is `1/3`, never the `0.333` shown on screen, a half
+/// is `0.5`, and the noise of scaling (`0.1` × 3) is gone.
+#[test]
+fn optional_selections_are_exact() {
+    let dir = dir_with(&[(
+        "a.cook",
+        "Add @?chilli flakes{1/3-1/2%tsp}, @?pepper{1/3%tsp} and @?lemon zest{0.1%tbsp}.\n",
+    )]);
+
+    for (scale, expected) in [
+        (1.0, ["1/3-0.5%tsp", "1/3%tsp", "0.1%tbsp"]),
+        (2.0, ["2/3-1%tsp", "2/3%tsp", "0.2%tbsp"]),
+        (3.0, ["1-1.5%tsp", "1%tsp", "0.3%tbsp"]),
+        (4.0, ["1 1/3-2%tsp", "1 1/3%tsp", "0.4%tbsp"]),
+    ] {
+        let selections = optional_selections(
+            &ctx(&dir),
+            &ScaledRecipe::scaled(RecipeSource::Path("a.cook".into()), scale),
+            &[
+                "chilli flakes".to_string(),
+                "lemon zest".to_string(),
+                "pepper".to_string(),
+            ],
+            false,
+        )
+        .expect("reads the recipe")
+        .value;
+
+        let got: Vec<&str> = selections
+            .iter()
+            .map(|s| s.quantity.as_deref().unwrap())
+            .collect();
+        assert_eq!(got, expected, "at ×{scale}");
+    }
+}
+
+/// The rule [`stored_number`] shares with the apps, on the cases the
+/// bindings test (`amounts_in_cooklang_syntax`) and on noise only rounding
+/// removes.
+#[test]
+fn stored_numbers_match_the_apps() {
+    let written =
+        |value: f64| Quantity::new(Value::Number(stored_number(value)), None).to_cooklang();
+    assert_eq!(written(2.0), "2");
+    assert_eq!(written(0.5), "0.5");
+    assert_eq!(written(1.0 / 3.0), "1/3");
+    assert_eq!(written(2.0 / 3.0 * 2.0), "1 1/3");
+    assert_eq!(written(0.1 + 0.2), "0.3");
+    // 21/100 is no fraction the writer uses, so only rounding cleans it.
+    assert_eq!(written(0.07 * 3.0), "0.21");
+    // A seventh is no fraction the writer uses either: twelve decimals.
+    assert_eq!(written(1.0 / 7.0), "0.142857142857");
+}
+
+/// A range selection goes through the `.shopping-list` file and back into
+/// the list as the same range.
+#[test]
+fn a_range_selection_reads_back_as_the_same_range() {
+    let dir = dir_with(&[("a.cook", "Add @?chilli flakes{1/3-1/2%tsp}.\n")]);
+    let selections = optional_selections(
+        &ctx(&dir),
+        &at_path("a.cook"),
+        &["chilli flakes".to_string()],
+        false,
+    )
+    .expect("reads the recipe")
+    .value;
+
+    let store = ShoppingListStore::new(&base(&dir));
+    store
+        .add(StoredEntry {
+            name: "a".to_string(),
+            path: "a.cook".to_string(),
+            scale: 1.0,
+            included_references: None,
+            included_reference_names: None,
+            included_reference_scales: None,
+            recipes: None,
+            optional_ingredients: selections,
+        })
+        .unwrap();
+    let file = std::fs::read_to_string(base(&dir).join(".shopping-list").as_std_path()).unwrap();
+    assert_eq!(file, "./a.cook\n  ? chilli flakes{1/3-0.5%tsp}\n");
+
+    let stored = store.load().unwrap().remove(0).optional_ingredients;
+    let mut list = ShoppingIngredients::default();
+    let diagnostics = add_optional_selections(&mut list, &stored);
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let (name, quantity) = list.optional.iter().next().unwrap();
+    let component = quantity.iter().next().unwrap();
+    assert_eq!(name, "chilli flakes");
+    assert_eq!(component.unit(), Some("tsp"));
+    assert_eq!(
+        component.value(),
+        &Value::Range {
+            start: Number::Fraction {
+                whole: 0,
+                num: 1,
+                den: 3,
+                err: 0.0
+            },
+            end: Number::Regular(0.5),
+        }
+    );
+}
+
 /// Only optional ingredients can be selected, and only by a name the recipe
 /// has.
 #[test]
