@@ -62,8 +62,13 @@ use crate::{
 };
 use camino::{Utf8Path, Utf8PathBuf};
 use cooklang::{
-    aisle::AisleConf, convert::Converter, ingredient_list::IngredientList, metadata::StdKey,
-    pantry::PantryConf, quantity::GroupedQuantity, quantity::Value, Recipe,
+    aisle::AisleConf,
+    convert::Converter,
+    ingredient_list::IngredientList,
+    metadata::StdKey,
+    pantry::PantryConf,
+    quantity::{GroupedQuantity, Number, Quantity, Value},
+    Recipe,
 };
 use cooklang_find::RecipeEntry;
 use serde::{Deserialize, Serialize};
@@ -911,17 +916,87 @@ pub fn optional_selections(
             });
         }
         for component in components {
-            let quantity = match component.unit() {
-                Some(unit) => format!("{}%{unit}", component.value()),
-                None => component.value().to_string(),
-            };
             selections.push(OptionalSelection {
                 name: name.clone(),
-                quantity: Some(quantity),
+                quantity: Some(selection_amount(component)),
             });
         }
     }
     Ok(Outcome::with_diagnostics(selections, diagnostics))
+}
+
+/// A selection line's amount in Cooklang syntax, written as the iOS and
+/// Android apps write one, so a list reads the same whichever wrote it:
+/// `1/3-0.5%tsp`, `2%pinch`, `0.3%cup`.
+///
+/// A number is exact, never rounded for display: see [`stored_number`]. Text
+/// is written as the recipe has it.
+fn selection_amount(quantity: &Quantity) -> String {
+    let value = match quantity.value() {
+        Value::Number(n) => Value::Number(stored_number(n.value())),
+        Value::Range { start, end } => Value::Range {
+            start: stored_number(start.value()),
+            end: stored_number(end.value()),
+        },
+        Value::Text(_) => {
+            return match quantity.unit() {
+                Some(unit) => format!("{}%{unit}", quantity.value()),
+                None => quantity.value().to_string(),
+            };
+        }
+    };
+    Quantity::new(value, quantity.unit().map(str::to_string)).to_cooklang()
+}
+
+/// A scaled or added-up number as a shopping list stores it, the same as the
+/// apps: first without the noise of the arithmetic (rounded to 12 decimals,
+/// so `0.1` three times over is `0.3`), then a fraction when its decimal
+/// would be long and it is a fraction with a denominator up to 16 (`1/3`,
+/// `1 1/3`), else the shortest decimal (`0.5`, and `0.142857142857` for a
+/// seventh).
+///
+/// The apps round in `storedValue` (iOS) and `withoutNoise` (Android), and
+/// write through cooklang-rs's bindings, whose `number_from_f64` makes the
+/// fraction. This is a copy of both: keep them in step.
+fn stored_number(value: f64) -> Number {
+    let scaled = value * 1e12;
+    let value = if scaled.is_finite() {
+        scaled.round() / 1e12
+    } else {
+        value
+    };
+    let shortest = format!("{value}");
+    let decimals = shortest.split_once('.').map_or(0, |(_, d)| d.len());
+    if decimals > 6 {
+        if let Some(Number::Fraction {
+            whole,
+            num,
+            den,
+            err,
+        }) = Number::new_approx(value, 1e-9, 16, u32::MAX - 1)
+        {
+            if num != 0 && err.abs() <= 1e-9 * value {
+                let mut odd = den;
+                while odd % 2 == 0 {
+                    odd /= 2;
+                }
+                while odd % 5 == 0 {
+                    odd /= 5;
+                }
+                // A denominator of only 2s and 5s has a short decimal.
+                if odd == 1 {
+                    return Number::Regular(f64::from(whole) + f64::from(num) / f64::from(den));
+                }
+                return Number::Fraction {
+                    whole,
+                    num,
+                    den,
+                    err: 0.0,
+                };
+            }
+        }
+    }
+    Number::Regular(value)
 }
 
 /// Add stored selection lines to the optional ingredients of `list`.
