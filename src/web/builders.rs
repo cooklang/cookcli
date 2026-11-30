@@ -155,15 +155,11 @@ impl CardFacts {
         // split into `prep` and `cook` is not one duration, so it is left out.
         let field = |keys: &[&str]| {
             keys.iter().find_map(|key| {
-                let value = metadata.get_path(key)?;
-                let text = if let Some(s) = value.as_str() {
-                    s.trim().to_string()
-                } else if let Some(n) = value.as_i64() {
-                    n.to_string()
-                } else {
-                    crate::util::format::number::format_number(value.as_f64()?)
-                };
-                (!text.is_empty()).then_some(text)
+                metadata
+                    .get_path(key)
+                    .and_then(value_to_text)
+                    .map(|text| text.trim().to_string())
+                    .filter(|text| !text.is_empty())
             })
         };
         CardFacts {
@@ -1067,7 +1063,10 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
         let mut custom_metadata = Vec::new();
         for (key, value) in recipe.metadata.map_filtered() {
             if let Some(key_str) = key.as_str() {
-                if key_str.starts_with("source.") || key_str.starts_with("time.") {
+                if key_str.starts_with("source.") || key_str.starts_with("time.")
+                    // aliases `get_field` reads that cooklang's `StdKey` does not know
+                    || matches!(key_str, "preptime" | "cooktime")
+                {
                     continue;
                 }
 
