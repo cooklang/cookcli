@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Bug Fixes
+
+* **shopping-list:** buy a linked recipe accepted with a `? ./path` line instead of dropping it ([#866](https://github.com/cooklang/cookcli/issues/866))
+
 ## [0.41.1](https://github.com/cooklang/cookcli/compare/v0.41.0...v0.41.1) (2026-11-09)
 
 
