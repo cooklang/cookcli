@@ -110,7 +110,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 hmac = { version = "0.13", optional = true }
 mime_guess = "2.0"
 notify = { version = "8", optional = true }
-notify-debouncer-full = { version = "0.7", optional = true }
+notify-debouncer-full = { version = "0.8", optional = true }
 open = { version = "5.3", optional = true }
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
