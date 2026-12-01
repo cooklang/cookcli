@@ -98,6 +98,7 @@ cook server --host
 - `--no-csrf-check` turns that same-origin enforcement off entirely: the `Host` check, the API, the web UI's new-recipe form and the editor's language server. Its former spelling, `--no-cors`, still works.
 - The built-in editor gets its diagnostics and completions from a `cook lsp` subprocess, one per open edit tab, and the endpoint that starts them has no authentication unless [sign-in](#signing-in-to-make-changes) is on. `--max-lsp-sessions` caps how many run at once (8 by default) so that a client which is not that editor cannot spawn them without bound; beyond the cap the websocket handshake is refused with `503` and the editor retries. Under `--host`, consider `--max-lsp-sessions 0`, which serves the recipes but never starts a subprocess for a remote client.
 - The web interface supports recipe browsing, scaling, search, editing, and shopping list management
+- Items no recipe calls for can be typed into the shopping list ("Milk 2 l", "2l milk"), or pasted as a list. The amount is recognised as you type, the name takes the aisle file's spelling, and the item is stored as a free-hand line of `.shopping-list` that the Cooklang apps read too. Edit or remove them under **Other items**
 - The server does not follow links out of the recipe directory. A `Linked` folder pointing elsewhere is left out of listings, search and stats, and a request, recipe reference or stored shopping-list entry that resolves through it reads as missing — a linked collection is still yours to share, but the CLI (`cook shopping-list`, `cook report`, `cook doctor`) follows links normally since it runs as you
 - A recipe or menu that declares a whole number of `servings` is scaled by servings: the stepper starts at its own servings and goes from half a serving up, with no upper limit (`/recipe/Pizza?servings=3`). Any other keeps the multiplier (`?scale=1.5`, from 0.5 to 200). `?scale=` links still work on both and, on a recipe with servings, show as the servings they give. A menu links each recipe it references by servings when that recipe declares them (`?servings=4`), and by its factor otherwise (`?scale=2`)
 - A menu can use another menu as a meal (`- @./Brunches/Sunday.menu{}`): its link opens that menu, marked **Menu**, and **Add All to Shopping List** adds what that menu needs too. The editor's **Add recipe** offers menus as well as recipes
@@ -355,6 +356,29 @@ Dinner: \
   - A meal whose lines the calendar cannot match one for one with the file, such as one with free text between bullets, can still be added to, but its lines are only changed in the editor. The calendar uses [`POST /api/plans/{*path}`](api.md).
 - **Some days to the shopping list.** Those who may change the shopping list get a checkbox on each day, with **All**, **Next 7 days** and **None** shortcuts, and **Add days to shopping list**. Only those days' recipes go on the list, at the plan's servings, and the ingredients written straight into those days (`@almonds{50%g}`) go on as items of their own, added up when several days name them. **Add All to Shopping List** still adds the whole plan as one entry. Both are written in the `.shopping-list` format the Cooklang apps share: the days' recipes as ordinary recipe lines and their ingredients as free-hand lines, so the list removes them one by one rather than as a menu.
 
+## Tags
+
+A folder gives a recipe one place. Its `tags` give it as many as it has:
+
+```yaml
+---
+tags: [lunch, dinner, pasta, easy]
+---
+```
+
+`/tags` lists the tags of the collection. The **Tags** button on the recipe listing links to it. The six most used tags are shown as cards, like collections: a cover made of up to four pictures of their recipes, how many recipes carry them and the first of their names. When there are more tags, all of them follow, A–Z under their first letter (`Été` under `E`), or most used first, with a box to filter them by name.
+
+`/tag/dinner` shows every recipe and menu tagged `dinner`, whatever its folder, and each card shows the folder the recipe is in. On this page:
+
+- **Narrow down** lists the other tags of these recipes. Pick `easy` to keep the recipes tagged both `dinner` and `easy`, then another to narrow further. The tags you pick stay in the address (`/tag/dinner?and=easy`), so the page can be shared or bookmarked that way.
+- The dice button opens one of the recipes shown, at random.
+- The recipes sort by name, modification or creation date, as on the listing.
+- When its recipes have pictures, the tag's cover sits beside its name. Each card marks the tag, and the tags picked to narrow it down.
+
+The tags on a recipe page link to their tag pages. Recipe cards, here, on the listing and in search results, show the recipe's `time`, `servings` and `difficulty` when its metadata has them.
+
+Tags are matched without regard to case or surrounding spaces, so `Dinner` and `dinner` are one tag. The page shows the spelling most recipes use. In the URL, the tag is lowercased, and a character that cannot go in a file name, such as `/`, `:` or `?`, becomes `-`. A tag nothing carries answers `404`. [`cook build web`](build.md) writes the same pages as `tags.html` and `tag/<tag>.html`.
+
 ## Web feeds
 
 The server publishes an Atom feed at `/atom.xml`, an RSS 2.0 feed at `/rss.xml` and a [JSON Feed](https://jsonfeed.org/version/1.1) at `/feed.json`, with one item per recipe and menu, newest first. They are built from the recipe files on each request, so they are always up to date. Every page advertises them with `<link rel="alternate">` tags, so a feed reader finds them from the site's address alone.
@@ -377,3 +401,21 @@ The recipe editor's **Picture** button adds, replaces or removes a recipe's pict
 - A recipe whose metadata names a picture (`image:` in its frontmatter) shows that one as its title picture instead. The dialog says so; remove the line to use an uploaded picture.
 
 The dialog uses `/api/recipe_image/{*path}`; see [the API reference](api.md).
+
+### Folder pictures
+
+A folder's card in the recipe list shows a picture in place of the folder icon when the folder holds a `folder.jpg`, the name Windows Explorer, Kodi and Plex use for a folder's cover. `folder.jpeg`, `folder.png` and `folder.webp` work too, tried in that order. A `folder.heic` is skipped, as browsers can't show it, and the next one is used. The name matches in any case, so `Folder.jpg` counts. There is no upload button for it: put the file in the folder. A static site built with `cook build` shows it the same way.
+
+## Notes in cooking mode
+
+Select **Cook** on a recipe to read it one page at a time. Recipe notes (`>` lines)
+appear between the steps, in the same order as in the recipe. Adjacent notes share
+a page, with a paragraph for each note. A section containing only notes also gets
+its own note page.
+
+Notes have no step number and do not change the numbers on the steps. Progress
+includes note pages, and the section buttons, arrow keys and swipes navigate
+through them. Long notes scroll within their card. HTTP and HTTPS links in a note
+open in a separate tab, in cooking mode and on the recipe page alike; the rest of
+the note stays plain text. A timer started on a step keeps running while you read
+a note.

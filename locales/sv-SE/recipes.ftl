@@ -84,3 +84,25 @@ sort-modified = Ändrad
 sort-created = Skapad
 sort-direction-toggle = Byt sorteringsriktning
 random-recipe = Slumpmässigt recept
+
+# Cooking mode note card
+recipe-cooking-note = Anteckning
+
+# Tag pages
+tags-title = Taggar
+tags-empty = Inga taggar än. Lägg till en tags-rad i ett recepts frontmatter, till exempel tags: middag, pasta, för att visa det här.
+tag-empty = Inget recept har den här taggen.
+tags-count =
+    { $count ->
+        [one] { $count } tagg
+       *[other] { $count } taggar
+    }
+tags-popular = Populära
+tags-all = Alla taggar
+tags-order = Ordning
+tags-order-name = A–Ö
+tags-order-count = Mest använda
+tags-filter = Filtrera taggar
+tags-filter-empty = Ingen tagg matchar filtret.
+tag-refine = Avgränsa
+tag-refine-all = Visa alla taggar

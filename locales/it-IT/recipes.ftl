@@ -84,3 +84,25 @@ sort-modified = Data di modifica
 sort-created = Data di creazione
 sort-direction-toggle = Inverti l'ordine
 random-recipe = Ricetta a caso
+
+# Cooking mode note card
+recipe-cooking-note = Nota
+
+# Tag pages
+tags-title = Etichette
+tags-empty = Ancora nessuna etichetta. Aggiungi una riga tags all'intestazione di una ricetta, per esempio tags: cena, pasta, per vederla qui.
+tag-empty = Nessuna ricetta ha questa etichetta.
+tags-count =
+    { $count ->
+        [one] { $count } etichetta
+       *[other] { $count } etichette
+    }
+tags-popular = Più popolari
+tags-all = Tutte le etichette
+tags-order = Ordine
+tags-order-name = A–Z
+tags-order-count = Più usate
+tags-filter = Filtra etichette
+tags-filter-empty = Nessuna etichetta corrisponde a questo filtro.
+tag-refine = Restringi
+tag-refine-all = Mostra tutte le etichette

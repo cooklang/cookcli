@@ -349,9 +349,7 @@ fn build_step(recipe: &Recipe, step: &cooklang::model::Step, step_number: usize)
                     step_text.push_str(&format_quantity_with_unit(quantity));
 
                     // Accumulate timer duration for timeRequired.
-                    // Range values are averaged (e.g. 15-30 min → 22.5 min).
-                    // Note: the parser produces Range only from scaling operations,
-                    // not from syntax like ~{15-30%min} (which parses as Text).
+                    // Range values (~{15-30%min}) are averaged: 15-30 min → 22.5 min.
                     let seconds = match quantity.value() {
                         cooklang::quantity::Value::Number(n) => Some(n.value()),
                         cooklang::quantity::Value::Range { start, end } => {

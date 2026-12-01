@@ -305,7 +305,8 @@ mod tests {
     /// warning in the original buffer lands on the right text.
     #[test]
     fn a_utf8_bom_keeps_spans_in_file_coordinates() {
-        let recipe = "Cook @salt{=1}.\n";
+        // A timer without a unit is a warning.
+        let recipe = "Cook for ~{30}.\n";
         let plain = parse_recipe(recipe, "a", 1.0).expect("parses");
         let bommed = parse_recipe(&format!("\u{feff}{recipe}"), "a", 1.0).expect("parses");
 
