@@ -36,7 +36,7 @@ cook search -b ~/recipes pasta
 ## Notes
 
 - Searches file names and the whole recipe text, including metadata
-- Case-insensitive
+- Ignores case and accents: `crepes` finds `Crêpes`, and `crêpes` finds `crepes`
 - Every term must match, in the recipe text or in the file name, so extra
   terms narrow the results
 - Results are ranked by relevance, best first: a file name matching the whole
