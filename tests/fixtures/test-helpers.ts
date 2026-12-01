@@ -42,12 +42,16 @@ export class TestHelpers {
    */
   async scaleRecipe(scale: number) {
     const scaleInput = this.page.locator('#scale');
-    await scaleInput.fill(scale.toString());
-    // Trigger change event to update URL
-    await scaleInput.evaluate((input: HTMLInputElement, val: string) => {
-      input.value = val;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    }, scale.toString());
+    // A change navigates to `?scale=`. Wait for that page: the old one is
+    // already idle, so `networkidle` alone returns at once and the next
+    // click can land on the page being replaced.
+    await Promise.all([
+      this.page.waitForEvent('framenavigated'),
+      scaleInput.evaluate((input: HTMLInputElement, val: string) => {
+        input.value = val;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }, scale.toString()),
+    ]);
     await this.page.waitForLoadState('networkidle');
   }
 
