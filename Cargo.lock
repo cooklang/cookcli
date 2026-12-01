@@ -894,9 +894,9 @@ dependencies = [
 
 [[package]]
 name = "cooklang-import"
-version = "0.12.0"
+version = "0.13.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "100db4f48b4d21a4573424ad50701a7d05756422ce7515680758854794cb59c4"
+checksum = "7d0357bd29a25f1b82c813a1b47640a190d5ac3014d8b7fd5fc306b260c1db09"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
