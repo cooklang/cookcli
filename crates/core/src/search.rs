@@ -638,7 +638,10 @@ mod tests {
         std::fs::write(&path, b"Bake @tuna{1%can} with cr\xe8me.\n").unwrap();
 
         let matches = |query: &str| {
-            let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+            let terms: Vec<String> = query
+                .split_whitespace()
+                .map(cooklang_find::normalize_for_search)
+                .collect();
             matches_every_term(&path, &terms).expect("a bad byte is not an i/o failure")
         };
 
