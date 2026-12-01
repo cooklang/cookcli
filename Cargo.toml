@@ -109,7 +109,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # Signs `cook server` session cookies. 0.13 pairs with sha2 0.11 (digest 0.11).
 hmac = { version = "0.13", optional = true }
 mime_guess = "2.0"
-notify = { version = "8", optional = true }
+notify = { version = "9", optional = true }
 notify-debouncer-full = { version = "0.7", optional = true }
 open = { version = "5.3", optional = true }
 regex = "1"
