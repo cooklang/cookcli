@@ -54,8 +54,8 @@ pub fn spawn(auth: Arc<Auth>) -> Result<()> {
 }
 
 /// Whether a batch of events may have changed the users file. Reads are
-/// ignored: on Linux every read arrives as an event, and reloading on it
-/// would reload again on the reload's own read.
+/// ignored: were one to arrive as an event, reloading on it would reload again
+/// on the reload's own read.
 fn touches_users_file(auth: &Auth, events: &[DebouncedEvent]) -> bool {
     let name = auth.users_path().file_name();
     events.iter().any(|event| event.need_rescan())
