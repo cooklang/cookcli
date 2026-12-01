@@ -157,6 +157,7 @@ impl CardFacts {
             keys.iter().find_map(|key| {
                 metadata
                     .get_path(key)
+                    .filter(|v| !v.is_bool())
                     .and_then(value_to_text)
                     .map(|text| text.trim().to_string())
                     .filter(|text| !text.is_empty())
@@ -1057,8 +1058,13 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
         None
     } else {
         // Get standard metadata fields (handle string, number and boolean types)
-        let get_field =
-            |key: &str| -> Option<String> { recipe.metadata.get(key).and_then(value_to_text) };
+        let get_field = |key: &str| -> Option<String> {
+            recipe
+                .metadata
+                .get(key)
+                .filter(|v| !v.is_bool())
+                .and_then(value_to_text)
+        };
 
         let mut custom_metadata = Vec::new();
         for (key, value) in recipe.metadata.map_filtered() {
@@ -1299,8 +1305,12 @@ fn build_menu_template_inner(
     let metadata = if menu.metadata == cooklang_find::Metadata::default() {
         None
     } else {
-        let get_field =
-            |key: &str| -> Option<String> { menu.metadata.get(key).and_then(value_to_text) };
+        let get_field = |key: &str| -> Option<String> {
+            menu.metadata
+                .get(key)
+                .filter(|v| !v.is_bool())
+                .and_then(value_to_text)
+        };
 
         // `Metadata` keeps its entries in a `HashMap` and offers no iterator,
         // so custom fields come from its serialised form, sorted by key to
