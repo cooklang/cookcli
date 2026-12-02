@@ -1806,6 +1806,55 @@ mod servings_tests {
         assert!(html.contains("tested: true"), "{html}");
     }
 
+    /// #838: boolean values must stay out of the standard fields on the
+    /// recipe page (only custom metadata pills may show them).
+    #[test]
+    fn booleans_stay_out_of_the_recipe_page_standard_fields() {
+        let template = page(
+            "---\nservings: true\nauthor: false\ntime: false\ntested: true\n---\n\nMix @flour{200%g}.\n",
+            1.0,
+            None,
+        );
+        let metadata = template.recipe.metadata.as_ref().unwrap();
+        assert_eq!(metadata.servings, None);
+        assert_eq!(metadata.author, None);
+        assert_eq!(metadata.time, None);
+        assert_eq!(metadata.custom, [("tested".into(), "true".into())]);
+    }
+
+    /// #838: boolean values must stay out of the standard fields on the
+    /// menu page.
+    #[test]
+    fn booleans_stay_out_of_the_menu_page_standard_fields() {
+        let (template, _) = menu_html(
+            "servings: true\nauthor: false\ntime: false\ntested: true\n",
+            1.0,
+            None,
+        );
+        let metadata = template.metadata.as_ref().unwrap();
+        assert_eq!(metadata.servings, None);
+        assert_eq!(metadata.author, None);
+        assert_eq!(metadata.time, None);
+        assert_eq!(metadata.custom, [("tested".into(), "true".into())]);
+    }
+
+    /// #838: boolean values must stay out of the card facts.
+    #[test]
+    fn booleans_stay_out_of_the_card_facts() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let base = Utf8Path::from_path(dir.path()).unwrap();
+        std::fs::write(
+            base.join("Soup.cook"),
+            "---\nservings: true\ntime: false\ndifficulty: true\n---\n\nMix @flour{200%g}.\n",
+        )
+        .unwrap();
+        let entry = cooklang_find::get_recipe(vec![base], Utf8Path::new("Soup")).unwrap();
+        let facts = CardFacts::of(entry.metadata());
+        assert_eq!(facts.servings, None);
+        assert_eq!(facts.time, None);
+        assert_eq!(facts.difficulty, None);
+    }
+
     #[test]
     fn servings_set_the_factor() {
         let template = page(SERVES_FOUR, 1.0, Some(6.0));
