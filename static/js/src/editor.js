@@ -3,7 +3,7 @@ import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLi
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { syntaxHighlighting, HighlightStyle, bracketMatching } from "@codemirror/language";
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
-import { linter } from "@codemirror/lint";
+import { setDiagnostics as setLintDiagnostics } from "@codemirror/lint";
 import { autocompletion, snippet } from "@codemirror/autocomplete";
 import { tags as t } from "@lezer/highlight";
 import { cooklang, quantityTag } from "./cooklang-mode.js";
@@ -22,21 +22,15 @@ import {
 } from "./toolbar.js";
 import { initRecipePicker } from "./picker.js";
 
-// Diagnostics support
-let currentDiagnostics = [];
-
+// Diagnostics support. The language server answers asynchronously, so hand
+// its answer to CodeMirror when it arrives instead of waiting for a linter
+// source to be re-run (that only happens on a document change). CodeMirror
+// maps the underlines through later edits until the next answer replaces them.
 export function setDiagnostics(view, diagnostics) {
-    currentDiagnostics = diagnostics;
-    // Trigger a state update to rerun the linter
     if (view) {
-        view.dispatch({
-            effects: []
-        });
+        view.dispatch(setLintDiagnostics(view.state, diagnostics));
     }
 }
-
-// Linter that returns current diagnostics
-const cooklangLinter = linter((view) => currentDiagnostics, { delay: 0 });
 
 // Completion support
 let completionResolver = null;
@@ -175,7 +169,6 @@ export function initEditor(container, initialContent, onChange, { menu = false, 
       cooklang,
       syntaxHighlighting(cooklangHighlightStyle),
       cooklangBaseTheme,
-      cooklangLinter,
       autocompletion({
         override: [cooklangCompletions],
         activateOnTyping: true
