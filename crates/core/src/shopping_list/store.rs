@@ -760,14 +760,14 @@ fn selection_line(selection: OptionalSelection) -> ShoppingListItem {
     })
 }
 
-/// The paths of an item's direct recipe children, ignoring any free-hand
-/// ingredients among them and any optional recipe selected with a `? ./path`
-/// line, which this store does not write.
+/// The paths of an item's direct recipe children, including an optional
+/// recipe accepted with a `? ./path` line. A `? name{quantity}` selection is a
+/// free-hand ingredient, not a reference, and stays out.
 fn child_paths(item: &RecipeItem) -> Vec<String> {
     item.children
         .iter()
         .filter_map(|child| match child {
-            ShoppingListItem::Recipe(recipe) if !recipe.optional => Some(recipe.path.clone()),
+            ShoppingListItem::Recipe(recipe) => Some(recipe.path.clone()),
             _ => None,
         })
         .collect()
