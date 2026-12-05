@@ -379,6 +379,18 @@ The tags on a recipe page link to their tag pages. Recipe cards, here, on the li
 
 Tags are matched without regard to case or surrounding spaces, so `Dinner` and `dinner` are one tag. The page shows the spelling most recipes use. In the URL, the tag is lowercased, and a character that cannot go in a file name, such as `/`, `:` or `?`, becomes `-`. A tag nothing carries answers `404`. [`cook build web`](build.md) writes the same pages as `tags.html` and `tag/<tag>.html`.
 
+## Filtering the listing
+
+Under **Sort by**, the recipe listing offers the values its recipes carry, each with how many recipes carry it:
+
+- **Can make now**: the recipes the [pantry](pantry.md) holds every ingredient for, as `cook pantry recipes` matches them, except that an item listed at zero has run out. Optional ingredients (`@?chives`) are not needed. Shown only when the server has a pantry.
+- **Course**, **Cuisine** and **Diet**, from the recipe's `course`, `cuisine` and `diet` metadata. `diet` can be a list (`diet: [vegan, gluten-free]`) or comma-separated.
+- **Tags**.
+
+Pick two courses or cuisines to see recipes of either; two diets or tags, recipes with both. Different kinds combine, so `dinner` and `quick` shows quick dinners. Values the recipes left do not carry are hidden, so the listing never goes empty. The choice stays in the address (`/?course=dinner&tag=quick`). Values are matched like tags, ignoring case and surrounding spaces.
+
+A folder's listing filters the recipes in that folder. [`cook build web`](build.md) builds the same filters, without **Can make now**, which would be out of date as soon as the pantry changed.
+
 ## Web feeds
 
 The server publishes an Atom feed at `/atom.xml`, an RSS 2.0 feed at `/rss.xml` and a [JSON Feed](https://jsonfeed.org/version/1.1) at `/feed.json`, with one item per recipe and menu, newest first. They are built from the recipe files on each request, so they are always up to date. Every page advertises them with `<link rel="alternate">` tags, so a feed reader finds them from the site's address alone.

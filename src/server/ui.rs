@@ -90,6 +90,7 @@ async fn recipes_handler(
     features: FeatureFlags,
     viewer: Viewer,
 ) -> axum::response::Response {
+    let cookable = cookable_recipes(&state).await;
     let input = crate::web::builders::RecipesBuildInput {
         base_path: &state.base_path,
         url_prefix: &state.url_prefix,
@@ -100,12 +101,39 @@ async fn recipes_handler(
         features,
         viewer: viewer.clone(),
         exclude: None,
+        cookable: cookable.as_ref(),
     };
     match crate::web::builders::build_recipes_template(input) {
         Ok(template) => template.into_response(),
         Err(e) => {
             tracing::error!("Failed to build recipes template: {:?}", e);
             error_page(lang, &state.url_prefix, &e, features, viewer)
+        }
+    }
+}
+
+/// The files of the recipes the pantry can cook, for the listing's "can make
+/// now" filter. `None` — no filter — without a pantry, or when it or the
+/// collection cannot be read: the listing still works, so that is a warning
+/// in the log rather than an error page.
+async fn cookable_recipes(
+    state: &AppState,
+) -> Option<std::collections::BTreeSet<camino::Utf8PathBuf>> {
+    let pantry = state.pantry_path.clone()?;
+    let ctx = cookcli_core::Context::new(state.base_path.clone())
+        .with_pantry(cookcli_core::ConfigSource::Path(pantry));
+    match tokio::task::spawn_blocking(move || cookcli_core::pantry::cookable(&ctx)).await {
+        Ok(Ok(outcome)) => Some(outcome.into_value()),
+        Ok(Err(error)) => {
+            tracing::warn!(
+                "Not offering \"can make now\": {}",
+                super::private_paths::hide(&error.to_string())
+            );
+            None
+        }
+        Err(error) => {
+            tracing::error!("Working out what the pantry can cook did not finish: {error}");
+            None
         }
     }
 }
@@ -356,6 +384,10 @@ fn search_card(
         time: facts.time,
         servings: facts.servings,
         difficulty: facts.difficulty,
+        course: facts.course,
+        cuisine: facts.cuisine,
+        diet: facts.diet,
+        cookable: false,
     }
 }
 

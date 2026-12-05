@@ -585,34 +585,21 @@ pub struct RecipeMatches {
 ///   [`CoreError::Io`] if a file in it cannot be listed — as
 ///   `doctor::validate`.
 pub fn recipes(ctx: &Context, req: RecipesRequest) -> Result<Outcome<RecipeMatches>, CoreError> {
-    let loaded = load(ctx)?;
-    let mut diagnostics = loaded.diagnostics;
-    let stocked: BTreeSet<String> = loaded
-        .value
-        .items()
-        .map(|item| item.name.to_lowercase())
-        .collect();
-
-    let tree = build_tree(ctx.base_path())?;
+    let Stock {
+        stocked,
+        recipes: wants,
+        diagnostics,
+    } = stock(ctx, Held::Listed)?;
     let mut matches = RecipeMatches::default();
 
-    for entry in walk(&tree) {
-        let Some(recipe) = parse_or_skip(entry, &mut diagnostics) else {
-            continue;
-        };
-        // Lowercased into the set, so a recipe naming `Salt` and `salt` wants
-        // one ingredient rather than two.
-        let wanted: BTreeSet<String> = required_ingredients(&recipe)
-            .iter()
-            .map(|name| name.to_lowercase())
-            .collect();
-        if wanted.is_empty() {
-            continue;
-        }
-
+    for Wants {
+        name,
+        ingredients: wanted,
+        ..
+    } in wants
+    {
         let available = wanted.iter().filter(|name| stocked.contains(*name)).count();
         let percentage = available * 100 / wanted.len();
-        let name = recipe_name(entry);
 
         if available == wanted.len() {
             matches.full.push(name);
@@ -636,6 +623,94 @@ pub fn recipes(ctx: &Context, req: RecipesRequest) -> Result<Outcome<RecipeMatch
     matches.partial.sort();
 
     Ok(Outcome::with_diagnostics(matches, diagnostics))
+}
+
+/// The files of the recipes the pantry can cook now: [`recipes`]'s full
+/// matches, named by path rather than title, except that an item which has
+/// run out ([`PantryItem::is_out`]) does not count as in stock. Two recipes
+/// in different folders may share a title; a listing showing one of them
+/// needs to know which.
+///
+/// # Errors
+///
+/// As [`recipes`].
+pub fn cookable(ctx: &Context) -> Result<Outcome<BTreeSet<Utf8PathBuf>>, CoreError> {
+    let Stock {
+        stocked,
+        recipes,
+        diagnostics,
+    } = stock(ctx, Held::NotRunOut)?;
+    let paths = recipes
+        .into_iter()
+        .filter(|recipe| recipe.ingredients.iter().all(|name| stocked.contains(name)))
+        .filter_map(|recipe| recipe.path)
+        .collect();
+    Ok(Outcome::with_diagnostics(paths, diagnostics))
+}
+
+/// What the pantry holds and what each recipe needs, the ground both
+/// [`recipes`] and [`cookable`] judge from.
+struct Stock {
+    /// Every pantry item's name, lowercased.
+    stocked: BTreeSet<String>,
+    /// Every recipe that parsed and needs at least one ingredient.
+    recipes: Vec<Wants>,
+    diagnostics: Vec<Diagnostic>,
+}
+
+struct Wants {
+    name: String,
+    path: Option<Utf8PathBuf>,
+    /// Never empty: a recipe needing nothing matches nothing.
+    ingredients: BTreeSet<String>,
+}
+
+/// Which pantry items count as in stock.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// Every item the pantry lists, as `cook pantry recipes` has always
+    /// counted them.
+    Listed,
+    /// Every item but those it lists at zero.
+    NotRunOut,
+}
+
+fn stock(ctx: &Context, held: Held) -> Result<Stock, CoreError> {
+    let loaded = load(ctx)?;
+    let mut diagnostics = loaded.diagnostics;
+    let stocked: BTreeSet<String> = loaded
+        .value
+        .items()
+        .filter(|item| held == Held::Listed || !item.is_out())
+        .map(|item| item.name.to_lowercase())
+        .collect();
+
+    let tree = build_tree(ctx.base_path())?;
+    let mut recipes = Vec::new();
+    for entry in walk(&tree) {
+        let Some(recipe) = parse_or_skip(entry, &mut diagnostics) else {
+            continue;
+        };
+        // Lowercased into the set, so a recipe naming `Salt` and `salt` wants
+        // one ingredient rather than two.
+        let ingredients: BTreeSet<String> = required_ingredients(&recipe)
+            .iter()
+            .map(|name| name.to_lowercase())
+            .collect();
+        if ingredients.is_empty() {
+            continue;
+        }
+        recipes.push(Wants {
+            name: recipe_name(entry),
+            path: entry.path().cloned(),
+            ingredients,
+        });
+    }
+    Ok(Stock {
+        stocked,
+        recipes,
+        diagnostics,
+    })
 }
 
 // ---------------------------------------------------------------------------
