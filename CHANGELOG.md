@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.42.1](https://github.com/cooklang/cookcli/compare/v0.42.0...v0.42.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **editor:** draw language-server diagnostics when they arrive ([#886](https://github.com/cooklang/cookcli/issues/886)) ([83feab9](https://github.com/cooklang/cookcli/commit/83feab96a1a632afffe9838e0e8bbbc268dd7ef2))
+* **import:** cooklang-import 0.13.5, amounts in two units as two tags ([#881](https://github.com/cooklang/cookcli/issues/881)) ([6ca22e8](https://github.com/cooklang/cookcli/commit/6ca22e8ee61bde2062d6e4204ff48af3ceba9d51))
+* **search:** ignore accents when matching ([#845](https://github.com/cooklang/cookcli/issues/845)) ([d5c0fa5](https://github.com/cooklang/cookcli/commit/d5c0fa56375d1859b79142e1472e1d5e1f0350b2)), closes [#844](https://github.com/cooklang/cookcli/issues/844)
+* **web:** show number and boolean custom metadata as pills ([#839](https://github.com/cooklang/cookcli/issues/839)) ([020370e](https://github.com/cooklang/cookcli/commit/020370e5f0e521708122987e7f08928897bd7dac))
+
 ## [0.42.0](https://github.com/cooklang/cookcli/compare/v0.41.1...v0.42.0) (2026-12-01)
 
 
