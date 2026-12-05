@@ -106,3 +106,5 @@ tags-filter = Filter tags
 tags-filter-empty = No tag matches this filter.
 tag-refine = Narrow down
 tag-refine-all = Show every tag
+filter-title = Filter
+filter-cookable = Can make now

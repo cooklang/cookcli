@@ -94,3 +94,5 @@ tags-filter = タグを絞り込む
 tags-filter-empty = この条件に一致するタグはありません。
 tag-refine = 絞り込み
 tag-refine-all = すべてのタグを表示
+filter-title = 絞り込み
+filter-cookable = 今すぐ作れる

@@ -106,3 +106,5 @@ tags-filter = Filtrera taggar
 tags-filter-empty = Ingen tagg matchar filtret.
 tag-refine = Avgränsa
 tag-refine-all = Visa alla taggar
+filter-title = Filtrera
+filter-cookable = Kan lagas nu

@@ -102,3 +102,5 @@ tags-filter = Iragazi etiketak
 tags-filter-empty = Ez dago iragazki honekin bat datorren etiketarik.
 tag-refine = Fintu
 tag-refine-all = Erakutsi etiketa guztiak
+filter-title = Iragazi
+filter-cookable = Orain egin daiteke

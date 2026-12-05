@@ -106,3 +106,5 @@ tags-filter = Φιλτράρισμα ετικετών
 tags-filter-empty = Καμία ετικέτα δεν ταιριάζει με αυτό το φίλτρο.
 tag-refine = Περιορισμός
 tag-refine-all = Εμφάνιση όλων των ετικετών
+filter-title = Φίλτρο
+filter-cookable = Μπορώ να το φτιάξω τώρα

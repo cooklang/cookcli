@@ -106,3 +106,5 @@ tags-filter = Labels filteren
 tags-filter-empty = Geen label komt overeen met dit filter.
 tag-refine = Verfijnen
 tag-refine-all = Alle labels tonen
+filter-title = Filteren
+filter-cookable = Nu te maken
