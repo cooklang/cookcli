@@ -175,11 +175,15 @@ impl CardFacts {
                     .filter(|text| !text.is_empty())
             })
         };
-        // `diet: [vegan, gluten-free]` or `diet: vegan, gluten-free`.
+        // `diet: [vegan, gluten-free]` or `diet: vegan, gluten-free`. A
+        // boolean is not a diet in either form (#838), and a comma inside a
+        // list entry is part of its name, while a plain value is a list.
         let mut diet: Vec<String> = match metadata.get_path("diet") {
-            Some(serde_yaml::Value::Sequence(items)) => {
-                items.iter().filter_map(value_to_text).collect()
-            }
+            Some(serde_yaml::Value::Sequence(items)) => items
+                .iter()
+                .filter(|item| !item.is_bool())
+                .filter_map(value_to_text)
+                .collect(),
             Some(value) if !value.is_bool() => value_to_text(value)
                 .map(|text| text.split(',').map(str::to_string).collect())
                 .unwrap_or_default(),
@@ -300,7 +304,7 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
             cookable,
             child.recipe.as_ref().and_then(|recipe| recipe.path()),
         ) {
-            item.cookable = cookable.contains(path);
+            item.cookable = is_cookable(cookable, path);
         }
         items.push(item);
     }
@@ -394,6 +398,20 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
         filters,
         cookable_count,
     })
+}
+
+/// Whether the pantry covers the recipe at `path`.
+///
+/// A subfolder's paths carry the URL's spelling of the folder, and on a
+/// case-insensitive filesystem `/directory/breakfast` still lists a folder
+/// named `Breakfast`, so a miss falls back to comparing without regard to
+/// ASCII case. On a case-sensitive filesystem the fallback changes nothing:
+/// a listing that renders was read with the set's own spelling.
+fn is_cookable(cookable: &std::collections::BTreeSet<Utf8PathBuf>, path: &Utf8Path) -> bool {
+    cookable.contains(path)
+        || cookable
+            .iter()
+            .any(|p| p.as_str().eq_ignore_ascii_case(path.as_str()))
 }
 
 /// The values a folder's recipe cards can be filtered by: each course,
@@ -1967,14 +1985,15 @@ mod servings_tests {
         assert_eq!(metadata.custom, [("tested".into(), "true".into())]);
     }
 
-    /// #838: boolean values must stay out of the card facts.
+    /// #838: boolean values must stay out of the card facts, the `diet`
+    /// list included.
     #[test]
     fn booleans_stay_out_of_the_card_facts() {
         let dir = tempfile::TempDir::new().unwrap();
         let base = Utf8Path::from_path(dir.path()).unwrap();
         std::fs::write(
             base.join("Soup.cook"),
-            "---\nservings: true\ntime: false\ndifficulty: true\n---\n\nMix @flour{200%g}.\n",
+            "---\nservings: true\ntime: false\ndifficulty: true\ncourse: true\ncuisine: false\ndiet: [vegetarian, true]\n---\n\nMix @flour{200%g}.\n",
         )
         .unwrap();
         let entry = cooklang_find::get_recipe(vec![base], Utf8Path::new("Soup")).unwrap();
@@ -1982,6 +2001,31 @@ mod servings_tests {
         assert_eq!(facts.servings, None);
         assert_eq!(facts.time, None);
         assert_eq!(facts.difficulty, None);
+        assert_eq!(facts.course, None);
+        assert_eq!(facts.cuisine, None);
+        assert_eq!(facts.diet, ["vegetarian"]);
+    }
+
+    /// On a case-insensitive filesystem `/directory/breakfast` lists a
+    /// folder named `Breakfast`, so the lookup falls back to comparing
+    /// without regard to ASCII case.
+    #[test]
+    fn a_cookable_path_matches_whatever_case_the_url_spelt_it_in() {
+        let cookable = std::collections::BTreeSet::from([Utf8PathBuf::from(
+            "/r/Breakfast/Easy Pancakes.cook",
+        )]);
+        assert!(is_cookable(
+            &cookable,
+            Utf8Path::new("/r/Breakfast/Easy Pancakes.cook")
+        ));
+        assert!(is_cookable(
+            &cookable,
+            Utf8Path::new("/r/breakfast/Easy Pancakes.cook")
+        ));
+        assert!(!is_cookable(
+            &cookable,
+            Utf8Path::new("/r/Breakfast/Toast.cook")
+        ));
     }
 
     #[test]

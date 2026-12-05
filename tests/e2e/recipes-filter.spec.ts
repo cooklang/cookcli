@@ -73,6 +73,12 @@ test.describe('Recipes index filters', () => {
     await expect(page.locator('#filter-clear')).toBeHidden();
   });
 
+  test('URL values match ignoring case and surrounding spaces', async ({ page }) => {
+    await helpers.navigateTo('/?cuisine=Thai%20');
+    await expect(chip(page, 'cuisine', 'thai')).toHaveAttribute('aria-pressed', 'true');
+    expect(await shownNames(page)).toEqual(['Thai Green Curry']);
+  });
+
   test('can make now keeps the cards the pantry covers', async ({ page }) => {
     await helpers.navigateTo('/');
     const cookable = await page

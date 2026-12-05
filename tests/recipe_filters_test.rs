@@ -80,15 +80,19 @@ fn free_port() -> u16 {
 
 /// Retries on a fresh port, as another test may take the one reserved.
 async fn start_server(pantry: Option<&str>) -> ServerGuard {
+    start_server_with(pantry, &[]).await
+}
+
+async fn start_server_with(pantry: Option<&str>, args: &[&str]) -> ServerGuard {
     for _ in 0..5 {
-        if let Some(server) = try_start_server(pantry).await {
+        if let Some(server) = try_start_server(pantry, args).await {
             return server;
         }
     }
     panic!("could not start cook server on a free port after 5 attempts");
 }
 
-async fn try_start_server(pantry: Option<&str>) -> Option<ServerGuard> {
+async fn try_start_server(pantry: Option<&str>, args: &[&str]) -> Option<ServerGuard> {
     let dir = TempDir::new().expect("temp dir");
     let recipes = dir.path().join("recipes");
     write_fixture(&recipes, pantry);
@@ -98,7 +102,8 @@ async fn try_start_server(pantry: Option<&str>) -> Option<ServerGuard> {
     cmd.arg("server")
         .arg(&recipes)
         .arg("--port")
-        .arg(port.to_string());
+        .arg(port.to_string())
+        .args(args);
     let child = common::with_isolated_config(&mut cmd, dir.path())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -263,6 +268,19 @@ async fn an_unreadable_pantry_only_drops_the_can_make_filter() {
 
     assert!(!html.contains(r#"data-filter-group="cookable""#));
     assert_eq!(chips(&html, "course").len(), 2);
+}
+
+/// A `--recipes-only` guest cannot open the pantry page, so their listing
+/// must not say what the pantry stocks either. The other filters only
+/// repeat what the cards already show, so they stay.
+#[tokio::test]
+async fn a_recipes_only_guest_is_not_told_what_the_pantry_stocks() {
+    let server = start_server_with(Some(PANTRY), &["--recipes-only"]).await;
+    let html = listing(&server).await;
+
+    assert!(!html.contains(r#"data-filter-group="cookable""#));
+    assert!(!html.contains("data-cookable"));
+    assert_eq!(chips(&html, "course").len(), 2, "the rest still filters");
 }
 
 #[test]

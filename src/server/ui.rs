@@ -90,7 +90,13 @@ async fn recipes_handler(
     features: FeatureFlags,
     viewer: Viewer,
 ) -> axum::response::Response {
-    let cookable = cookable_recipes(&state).await;
+    // A `--recipes-only` guest cannot open the pantry page, so their listing
+    // must not say what the pantry stocks either.
+    let cookable = if viewer.recipes_only() {
+        None
+    } else {
+        cookable_recipes(&state).await
+    };
     let input = crate::web::builders::RecipesBuildInput {
         base_path: &state.base_path,
         url_prefix: &state.url_prefix,

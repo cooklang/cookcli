@@ -40,12 +40,14 @@
     }
 
     // key -> Set of chosen values, from the URL, keeping only values a chip
-    // offers so a stale link cannot empty the page.
+    // offers so a stale link cannot empty the page. Values are matched as
+    // the slugs are made: ignoring case and surrounding spaces.
     const selected = new Map();
     const params = new URLSearchParams(location.search);
     for (const chip of chips) {
         const key = chip.dataset.filter;
-        if (params.getAll(key).includes(chip.dataset.value)) {
+        const wanted = params.getAll(key).map(value => value.trim().toLowerCase());
+        if (wanted.includes(chip.dataset.value)) {
             if (!selected.has(key)) selected.set(key, new Set());
             selected.get(key).add(chip.dataset.value);
         }
@@ -82,11 +84,17 @@
             // A value none of the cards left carries would empty the page.
             chip.classList.toggle('hidden', !on && n === 0);
         }
+        let anyGroup = false;
         for (const group of groups) {
             const shown = group.querySelector('.facet-chip[data-filter]:not(.hidden)');
             group.classList.toggle('hidden', !shown);
             group.classList.toggle('flex', !!shown);
+            if (shown) anyGroup = true;
         }
+        // With every group empty — a cookable chip counting zero and nothing
+        // else — the panel itself would be a blank strip.
+        panel.classList.toggle('hidden', !anyGroup);
+        panel.classList.toggle('flex', anyGroup);
 
         const any = Array.from(selected.values()).some(chosen => chosen.size > 0);
         if (clear) clear.classList.toggle('hidden', !any);
@@ -121,7 +129,5 @@
         remember();
     });
 
-    panel.classList.remove('hidden');
-    panel.classList.add('flex');
     apply();
 })();
