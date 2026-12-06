@@ -23,6 +23,7 @@ fn entry(path: &str, scale: f64) -> StoredEntry {
         included_reference_scales: None,
         recipes: None,
         optional_ingredients: Vec::new(),
+        optional_references: Vec::new(),
     }
 }
 
@@ -164,11 +165,11 @@ fn optional_ingredients_are_stored_as_selection_lines_and_read_back() {
     );
 }
 
-/// A list written by another app may accept an optional recipe with a
-/// `? ./path` line. This store does not write those, and must not mistake one
-/// for a reference to include.
+/// A list may accept an optional recipe with a `? ./path{n}` line. It is
+/// stored in `optional_references` rather than `included_references`, and
+/// round-trips on both plain recipes and menu entries.
 #[test]
-fn an_optional_recipe_selection_is_not_an_included_reference() {
+fn an_optional_recipe_selection_is_stored_separately_from_included_references() {
     let dir = temp();
     write(
         &base(&dir).join(".shopping-list"),
@@ -181,6 +182,43 @@ fn an_optional_recipe_selection_is_not_an_included_reference() {
         Some(&["Sides/Rice".to_string()][..])
     );
     assert!(items[0].optional_ingredients.is_empty());
+    assert_eq!(
+        items[0].optional_references,
+        vec![OptionalReference {
+            path: "sauces/chimichurri".to_string(),
+            scale: 2.0,
+        }]
+    );
+
+    let dir2 = temp();
+    let store2 = store(&dir2);
+    store2
+        .add_menu(
+            "Plans/Week 1.menu".to_string(),
+            1.0,
+            vec![StoredEntry {
+                included_references: Some(vec!["Sides/Rice".to_string()]),
+                optional_references: vec![OptionalReference {
+                    path: "./sauces/chimichurri".to_string(),
+                    scale: 3.0,
+                }],
+                ..entry("Steak.cook", 2.0)
+            }],
+        )
+        .unwrap();
+    let loaded = store2.load().expect("loads");
+    let recipes = loaded[0].recipes.as_ref().expect("menu recipes");
+    assert_eq!(
+        recipes[0].included_references.as_deref(),
+        Some(&["Sides/Rice".to_string()][..])
+    );
+    assert_eq!(
+        recipes[0].optional_references,
+        vec![OptionalReference {
+            path: "sauces/chimichurri".to_string(),
+            scale: 3.0,
+        }]
+    );
 }
 
 #[test]

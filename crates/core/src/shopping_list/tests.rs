@@ -1727,6 +1727,7 @@ fn a_range_selection_reads_back_as_the_same_range() {
             included_reference_scales: None,
             recipes: None,
             optional_ingredients: selections,
+            optional_references: Vec::new(),
         })
         .unwrap();
     let file = std::fs::read_to_string(base(&dir).join(".shopping-list").as_std_path()).unwrap();
@@ -2996,5 +2997,57 @@ fn a_menu_expanded_within_another_does_not_count_it_again() {
             .iter()
             .any(|d| d.message.contains("A.menu → B.menu → C.menu → A.menu")),
         "the cycle is named: {diagnostics:?}"
+    );
+}
+
+#[test]
+fn add_optional_references_scales_keeps_optional_and_warns_when_missing() {
+    let dir = dir_with(&[
+        (
+            "Sauces/Aioli.cook",
+            "Mix @garlic{1%clove} and @mayonnaise{50%g}.\n",
+        ),
+        ("Dinner.cook", "Serve @?./Sauces/Aioli{1}.\n"),
+    ]);
+    let mut list = ShoppingIngredients::default();
+    let diagnostics = add_optional_references(
+        &ctx(&dir),
+        &[
+            OptionalReference {
+                path: "./Sauces/Aioli".to_string(),
+                scale: 3.0,
+            },
+            OptionalReference {
+                path: "./Sauces/Missing".to_string(),
+                scale: 1.0,
+            },
+        ],
+        2.0,
+        Some("Dinner.cook"),
+        true,
+        &mut list,
+    );
+
+    assert!(list.required.is_empty());
+    let optional: Vec<(String, String)> = list
+        .optional
+        .iter()
+        .map(|(name, q)| {
+            let q = q.iter().map(quantity_fmt).collect::<Vec<_>>().join(", ");
+            (name.clone(), q)
+        })
+        .collect();
+    assert!(
+        optional.contains(&("garlic".to_string(), "6 clove".to_string())),
+        "entry scale 2 * reference scale 3 = 6 cloves: {optional:?}"
+    );
+    assert!(
+        optional.contains(&("mayonnaise".to_string(), "300 g".to_string())),
+        "{optional:?}"
+    );
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert!(
+        diagnostics[0].message.contains("Sauces/Missing"),
+        "{diagnostics:?}"
     );
 }

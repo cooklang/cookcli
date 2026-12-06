@@ -42,6 +42,9 @@ pub fn resolve_recipe_info(base_path: &Utf8Path, recipe_path: &str) -> anyhow::R
 
     let mut sub_refs = Vec::new();
     for ingredient in &recipe.ingredients {
+        if ingredient.modifiers().is_optional() {
+            continue;
+        }
         if let Some(ref recipe_ref) = ingredient.reference {
             let path = if recipe_ref.components.is_empty() {
                 recipe_ref.name.clone()
