@@ -7,6 +7,10 @@
    {% if let Some(ts) = item.modified_at %}data-modified="{{ ts }}"{% endif %}
    {% if let Some(ts) = item.created_at %}data-created="{{ ts }}"{% endif %}
    {% if !item.tags.is_empty() %}data-tags="{% for tag in item.tags %}{{ tag|tag_slug }}{% if !loop.last %}|{% endif %}{% endfor %}"{% endif %}
+   {% if let Some(course) = item.course %}data-course="{{ course|tag_slug }}"{% endif %}
+   {% if let Some(cuisine) = item.cuisine %}data-cuisine="{{ cuisine|tag_slug }}"{% endif %}
+   {% if !item.diet.is_empty() %}data-diet="{% for diet in item.diet %}{{ diet|tag_slug }}{% if !loop.last %}|{% endif %}{% endfor %}"{% endif %}
+   {% if item.cookable %}data-cookable="yes"{% endif %}
    class="recipe-card">
     {% match item.image_path %}
     {% when Some with (img) %}

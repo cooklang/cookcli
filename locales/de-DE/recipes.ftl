@@ -106,3 +106,5 @@ tags-filter = Schlagwörter filtern
 tags-filter-empty = Kein Schlagwort passt zu diesem Filter.
 tag-refine = Eingrenzen
 tag-refine-all = Alle Schlagwörter zeigen
+filter-title = Filtern
+filter-cookable = Jetzt kochbar
