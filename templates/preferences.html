@@ -51,6 +51,10 @@
                         class="language-btn btn {% if tr.lang_string() == "el-GR" %}btn-primary{% endif %}">
                     🇬🇷 Ελληνικά
                 </button>
+                <button onclick="setLanguage('zh-CN')" aria-pressed="{% if tr.lang_string() == "zh-CN" %}true{% else %}false{% endif %}"
+                        class="language-btn btn {% if tr.lang_string() == "zh-CN" %}btn-primary{% endif %}">
+                    🇨🇳 简体中文
+                </button>
             </div>
             <p class="text-sm text-muted mt-3">Your language preference will be saved in a cookie.</p>
         </div>
