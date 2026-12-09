@@ -1222,7 +1222,10 @@ async fn aisles_page(
     .into_response()
 }
 
+/// Shows the cook.md email and full paths, so like `/api/sync/status` it
+/// answers only the server's own pages and named origins.
 async fn preferences_page(
+    _origin: super::cors::TrustedOrigin,
     State(state): State<Arc<AppState>>,
     Extension(lang): Extension<LanguageIdentifier>,
     Extension(features): Extension<FeatureFlags>,

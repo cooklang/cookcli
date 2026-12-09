@@ -8,7 +8,7 @@ Start the server with [`cook server`](server.md); every endpoint below is served
 
 - **Base URL:** `http://localhost:9080/api`
 - **Authentication:** Off unless the server has a users file (`cook server user add <name>`). Without one, anyone who can reach the server can read and modify your recipes — think twice before using `--host` on an untrusted network. With one, reads stay open, and every request that changes something needs the session cookie that signing in sets: `curl -c jar -d username=<name> --data-urlencode password=<password> <server>/login`, then pass `-b jar` to later requests. `GET /api/ws/lsp` and `/api/sync/*` need it too.
-- **CORS:** Off unless the server was started with `--cors-origin`: no other origin can read its answers. `--cors-origin '*'` lets any origin `GET`; a cross-origin request that would modify recipes is still refused with `403` unless it comes from an origin named explicitly. Requests with no `Origin` header — `curl` and other non-browser clients — are unaffected. `content-type` is always an allowed request header. Every request, from a browser or not, has to be sent to `localhost`, an IP address, or the host of a `--cors-origin`; any other `Host` is refused with `403`.
+- **CORS:** Off unless the server was started with `--cors-origin`: no other origin can read its answers. `--cors-origin '*'` lets any origin `GET`; a cross-origin request that would modify recipes, or read `/api/sync/status`, is still refused with `403` unless it comes from an origin named explicitly. Requests with no `Origin` header — `curl` and other non-browser clients — are unaffected. `content-type` is always an allowed request header. Every request, from a browser or not, has to be sent to `localhost`, an IP address, or the host of a `--cors-origin`; any other `Host` is refused with `403`.
 - **Request size limit:** 1 MB, except a title or step picture upload (`PUT /api/recipe_image/{*path}`), which takes up to 10 MB.
 - **Content type:** JSON in and out, except where noted — raw recipe text is `text/plain`.
 
@@ -22,7 +22,7 @@ Every failure returns the same shape, with the status code carrying the meaning:
 
 - `400` — malformed input: an invalid path, a bad query parameter, or a recipe that failed to parse.
 - `401` — the server requires signing in to make changes, and the request carried no valid session cookie. The response carries `X-Cook-Refused: sign-in`, and its `error` is written in the language of the `lang` cookie or `Accept-Language`.
-- `403` — the signed-in user's role does not allow this request (`Your role does not allow this change`, marked `X-Cook-Refused: role` and translated like the `401`); signing in again as the same user will not help. Also: the request was sent to a host name other than `localhost` or an IP address, or a browser request tried to modify recipes from an origin the server does not trust (another site). Start the server with `--cors-origin <ORIGIN>` to allow that origin and its host.
+- `403` — the signed-in user's role does not allow this request (`Your role does not allow this change`, marked `X-Cook-Refused: role` and translated like the `401`); signing in again as the same user will not help. Also: the request was sent to a host name other than `localhost` or an IP address, or a browser request tried to modify recipes, or to read the cook.md sign-in state, from an origin the server does not trust (another site). Start the server with `--cors-origin <ORIGIN>` to allow that origin and its host.
 - `404` — the recipe, menu, or pantry section does not exist, or no pantry file is configured.
 - `413` — the request body is over the size limit, or a picture has more pixels than the server will decode.
 - `415` — a picture in a format the server cannot read. The body adds a `code`; see `PUT /api/recipe_image/{*path}`.
@@ -1477,7 +1477,7 @@ Sign in to Cook Cloud and sync recipes across devices (Cook Basic). These four e
 
 Current sync and login state *(requires a build with the `sync` feature)*
 
-`pending_login` is non-null while a device-code login is in progress; poll this endpoint to detect completion. `expires_in_secs` counts down to when the pending login expires. Captured live against a fresh server with no session.
+`pending_login` is non-null while a device-code login is in progress; poll this endpoint to detect completion. `expires_in_secs` counts down to when the pending login expires. A page on another site gets `403` unless its origin is named with `--cors-origin`; `--cors-origin '*'` is not enough, because a page that read the pending `user_code` could approve it with its own account. Captured live against a fresh server with no session.
 
 Response:
 

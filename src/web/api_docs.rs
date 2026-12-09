@@ -61,8 +61,9 @@ pub fn preamble() -> ApiPreamble {
                 "CORS",
                 "Off unless the server was started with `--cors-origin`: no other origin can \
                  read its answers. `--cors-origin '*'` lets any origin `GET`; a cross-origin \
-                 request that would modify recipes is still refused with `403` unless it comes \
-                 from an origin named explicitly. Requests with no `Origin` header — `curl` and \
+                 request that would modify recipes, or read `/api/sync/status`, is still \
+                 refused with `403` unless it comes from an origin named explicitly. Requests \
+                 with no `Origin` header — `curl` and \
                  other non-browser clients — are unaffected. `content-type` is always an \
                  allowed request header. Every request, from a browser or not, has to be sent \
                  to `localhost`, an IP address, or the host of a `--cors-origin`; any other \
@@ -100,8 +101,8 @@ pub fn preamble() -> ApiPreamble {
                  allow this change`, marked `X-Cook-Refused: role` and translated like the \
                  `401`); signing in again as the same user will not help. Also: \
                  the request was sent to a host name other than `localhost` or an IP address, \
-                 or a browser request tried to modify recipes from an origin the server does \
-                 not trust (another site). Start the server with `--cors-origin <ORIGIN>` to \
+                 or a browser request tried to modify recipes, or to read the cook.md sign-in \
+                 state, from an origin the server does not trust (another site). Start the server with `--cors-origin <ORIGIN>` to \
                  allow that origin and its host.",
             ),
             note(
@@ -2373,7 +2374,10 @@ fn sync() -> ApiSection {
                 "Current sync and login state",
                 "`pending_login` is non-null while a device-code login is in progress; poll \
                  this endpoint to detect completion. `expires_in_secs` counts down to when the \
-                 pending login expires. Captured live against a fresh server with no session.",
+                 pending login expires. A page on another site gets `403` unless its origin is \
+                 named with `--cors-origin`; `--cors-origin '*'` is not enough, because a page \
+                 that read the pending `user_code` could approve it with its own account. \
+                 Captured live against a fresh server with no session.",
             )
             .requires("sync")
             .response(
