@@ -39,10 +39,28 @@
                         class="language-btn btn {% if tr.lang_string() == "sv-SE" %}btn-primary{% endif %}">
                     🇸🇪 Svenska
                 </button>
+                <button onclick="setLanguage('it-IT')" aria-pressed="{% if tr.lang_string() == "it-IT" %}true{% else %}false{% endif %}"
+                        class="language-btn btn {% if tr.lang_string() == "it-IT" %}btn-primary{% endif %}">
+                    🇮🇹 Italiano
+                </button>
+                <button onclick="setLanguage('ja-JP')" aria-pressed="{% if tr.lang_string() == "ja-JP" %}true{% else %}false{% endif %}"
+                        class="language-btn btn {% if tr.lang_string() == "ja-JP" %}btn-primary{% endif %}">
+                    🇯🇵 日本語
+                </button>
+                <button onclick="setLanguage('el-GR')" aria-pressed="{% if tr.lang_string() == "el-GR" %}true{% else %}false{% endif %}"
+                        class="language-btn btn {% if tr.lang_string() == "el-GR" %}btn-primary{% endif %}">
+                    🇬🇷 Ελληνικά
+                </button>
+                <button onclick="setLanguage('zh-CN')" aria-pressed="{% if tr.lang_string() == "zh-CN" %}true{% else %}false{% endif %}"
+                        class="language-btn btn {% if tr.lang_string() == "zh-CN" %}btn-primary{% endif %}">
+                    🇨🇳 简体中文
+                </button>
             </div>
             <p class="text-sm text-muted mt-3">Your language preference will be saved in a cookie.</p>
         </div>
 
+        {# --recipes-only: a guest only picks a language. #}
+        {% if !viewer.recipes_only() %}
         <!-- Features -->
         {% if !static_mode %}
         <div class="card p-6">
@@ -115,14 +133,21 @@
                 <div>
                     <span class="font-medium">{{ tr.t("pref-aisle-path") }}:</span>
                     <span class="text-muted ml-2">{{ aisle_path }}</span>
+                    {% if !viewer.recipes_only() %}
+                    <a href="{{ prefix }}/aisles" class="ml-2 text-accent-text hover:underline">{{ tr.t("aisles-manage") }} →</a>
+                    {% endif %}
                 </div>
                 <div>
                     <span class="font-medium">{{ tr.t("pref-pantry-path") }}:</span>
                     <span class="text-muted ml-2">{{ pantry_path }}</span>
+                    {% if !viewer.recipes_only() %}
+                    <a href="{{ prefix }}/pantry" class="ml-2 text-accent-text hover:underline">{{ tr.t("pantry-manage") }} →</a>
+                    {% endif %}
                 </div>
             </div>
         </div>
 
+        {% if !base_path.is_empty() %}
         <div class="card p-6">
             <h2 class="text-title font-semibold mb-3 text-text">Recipe Directory</h2>
             <div class="text-sm">
@@ -130,6 +155,7 @@
                 <span class="text-muted ml-2">{{ base_path }}</span>
             </div>
         </div>
+        {% endif %}
 
         <div class="card p-6">
             <h2 class="text-title font-semibold mb-3 text-text">About</h2>
@@ -187,6 +213,7 @@
                 </div>
             </div>
         </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}
@@ -201,9 +228,10 @@
     }
 
     function setLanguage(lang) {
-        // Set cookie for 1 year
+        // Set cookie for 1 year. Not `lang`: cookies ignore the port, so
+        // another app on this host could own that one (#799).
         const maxAge = 365 * 24 * 60 * 60;
-        document.cookie = `lang=${lang}; path={{ prefix }}/; max-age=${maxAge}; SameSite=Lax`;
+        document.cookie = `cook_lang=${lang}; path={{ prefix }}/; max-age=${maxAge}; SameSite=Lax`;
 
         // Reload page to apply new language
         window.location.reload();

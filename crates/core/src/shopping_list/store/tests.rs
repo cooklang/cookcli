@@ -19,7 +19,10 @@ fn entry(path: &str, scale: f64) -> StoredEntry {
         path: path.to_string(),
         scale,
         included_references: None,
+        included_reference_names: None,
+        included_reference_scales: None,
         recipes: None,
+        optional_ingredients: Vec::new(),
     }
 }
 
@@ -122,6 +125,87 @@ fn included_references_are_stored_as_children_and_read_back() {
     );
 }
 
+fn selection(name: &str, quantity: Option<&str>) -> OptionalSelection {
+    OptionalSelection {
+        name: name.to_string(),
+        quantity: quantity.map(str::to_string),
+    }
+}
+
+/// Chosen optional ingredients are `? name{quantity}` selection lines under
+/// the recipe, written before its references, and read back as they were.
+#[test]
+fn optional_ingredients_are_stored_as_selection_lines_and_read_back() {
+    let dir = temp();
+    let store = store(&dir);
+    let chosen = vec![
+        selection("chilli flakes", Some("2%pinch")),
+        selection("chives", None),
+    ];
+    store
+        .add(StoredEntry {
+            included_references: Some(vec!["Components/Salsa".to_string()]),
+            optional_ingredients: chosen.clone(),
+            ..entry("Breakfast/Eggs on toast.cook", 2.0)
+        })
+        .unwrap();
+
+    assert_eq!(
+        list_file(&dir),
+        "./Breakfast/Eggs on toast.cook{2}\n  ? chilli flakes{2%pinch}\n  ? chives\n  ./Components/Salsa\n"
+    );
+
+    let items = store.load().expect("loads");
+    assert_eq!(items[0].optional_ingredients, chosen);
+    assert_eq!(
+        items[0].included_references.as_deref(),
+        Some(&["Components/Salsa".to_string()][..]),
+        "a selection line is not a reference"
+    );
+}
+
+/// A list written by another app may accept an optional recipe with a
+/// `? ./path` line. This store does not write those, and must not mistake one
+/// for a reference to include.
+#[test]
+fn an_optional_recipe_selection_is_not_an_included_reference() {
+    let dir = temp();
+    write(
+        &base(&dir).join(".shopping-list"),
+        "./Steak.cook\n  ? ./sauces/chimichurri{2}\n  ./Sides/Rice\n",
+    );
+
+    let items = store(&dir).load().expect("loads");
+    assert_eq!(
+        items[0].included_references.as_deref(),
+        Some(&["Sides/Rice".to_string()][..])
+    );
+    assert!(items[0].optional_ingredients.is_empty());
+}
+
+#[test]
+fn a_menu_recipe_keeps_its_optional_ingredients() {
+    let dir = temp();
+    let store = store(&dir);
+    store
+        .add_menu(
+            "Plans/Week 1.menu".to_string(),
+            1.0,
+            vec![StoredEntry {
+                optional_ingredients: vec![selection("parmesan", Some("50%g"))],
+                ..entry("Risotto.cook", 1.0)
+            }],
+        )
+        .unwrap();
+
+    let items = store.load().expect("loads");
+    let recipes = items[0].recipes.as_ref().expect("a menu carries recipes");
+    assert_eq!(
+        recipes[0].optional_ingredients,
+        vec![selection("parmesan", Some("50%g"))]
+    );
+}
+
 #[test]
 fn a_menu_reads_back_with_its_recipes_nested() {
     let dir = temp();
@@ -195,6 +279,74 @@ fn removing_something_that_is_not_there_changes_nothing() {
     assert_eq!(paths, ["Soup.cook"]);
 }
 
+/// The same recipe twice, the first with its stock and the second without —
+/// what a page that adds a recipe, unticks a sub-recipe and adds it again
+/// stores.
+fn soup_twice(store: &ShoppingListStore) {
+    store
+        .add(StoredEntry {
+            included_references: Some(vec!["./Stock.cook".into()]),
+            ..entry("Soup.cook", 1.0)
+        })
+        .unwrap();
+    store
+        .add(StoredEntry {
+            included_references: Some(vec![]),
+            ..entry("Soup.cook", 2.0)
+        })
+        .unwrap();
+}
+
+#[test]
+fn remove_at_takes_that_entry_and_not_the_first_with_its_path() {
+    let dir = temp();
+    let store = store(&dir);
+    soup_twice(&store);
+
+    assert!(store.remove_at(1, "Soup.cook").expect("removes"));
+
+    let items = store.load().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].scale, 1.0, "the first entry stays");
+    assert_eq!(
+        items[0].included_references.as_deref(),
+        Some(&["Stock.cook".to_string()][..]),
+        "with its sub-recipe"
+    );
+}
+
+#[test]
+fn remove_at_changes_nothing_when_the_entry_is_not_there_any_more() {
+    let dir = temp();
+    let store = store(&dir);
+    soup_twice(&store);
+    store.add(entry("Cake.cook", 1.0)).unwrap();
+    let before = list_file(&dir);
+
+    // Another path at that position: the list changed under the caller.
+    assert!(!store.remove_at(2, "Soup.cook").unwrap());
+    // Past the end.
+    assert!(!store.remove_at(3, "Soup.cook").unwrap());
+
+    assert_eq!(list_file(&dir), before);
+}
+
+#[test]
+fn remove_at_counts_the_entries_load_lists() {
+    let dir = temp();
+    let store = store(&dir);
+    // A free-hand ingredient, written by one of the apps, comes first in the
+    // file but is not one of the entries `load` returns.
+    write(
+        &base(&dir).join(".shopping-list"),
+        "salt\n./Soup.cook\n./Cake.cook\n",
+    );
+
+    assert!(store.remove_at(1, "Cake.cook").expect("removes"));
+
+    assert_eq!(list_file(&dir), "salt\n./Soup.cook\n");
+}
+
 #[test]
 fn clear_empties_the_list_and_the_checked_log() {
     let dir = temp();
@@ -206,9 +358,10 @@ fn clear_empties_the_list_and_the_checked_log() {
 
     assert!(store.load().unwrap().is_empty());
     assert!(store.checked_set().unwrap().is_empty());
-    assert!(
-        !base(&dir).join(".shopping-checked").exists(),
-        "the checked log is removed, not emptied"
+    assert_eq!(
+        std::fs::read_to_string(base(&dir).join(".shopping-checked").as_std_path()).unwrap(),
+        "",
+        "the checked log is emptied, not removed, so it keeps its owner"
     );
 }
 
@@ -463,4 +616,483 @@ fn a_rewrite_never_shortens_the_file_in_place() {
     }
     #[cfg(not(unix))]
     let _ = (before, after);
+}
+
+// -- Free-hand items -------------------------------------------------------
+
+fn free_hand(name: &str, quantity: Option<&str>) -> FreeHandItem {
+    FreeHandItem {
+        name: name.to_string(),
+        quantity: quantity.map(String::from),
+    }
+}
+
+#[test]
+fn add_all_appends_recipes_then_free_hand_items_in_one_write() {
+    let dir = temp();
+    let store = store(&dir);
+    store.add(entry("Soup.cook", 1.0)).unwrap();
+
+    store
+        .add_all(
+            vec![entry("Risotto.cook", 2.0), entry("Salad.cook", 1.0)],
+            vec![
+                free_hand("almonds", Some("100%g")),
+                free_hand("paper towels", None),
+            ],
+        )
+        .expect("adds");
+
+    assert_eq!(
+        list_file(&dir),
+        "./Soup.cook\n./Risotto.cook{2}\n./Salad.cook\nalmonds{100%g}\npaper towels\n"
+    );
+    let paths: Vec<String> = store.load().unwrap().into_iter().map(|e| e.path).collect();
+    assert_eq!(paths, ["Soup.cook", "Risotto.cook", "Salad.cook"]);
+    assert_eq!(
+        store.load_free_hand().unwrap(),
+        [
+            free_hand("almonds", Some("100%g")),
+            free_hand("paper towels", None)
+        ]
+    );
+}
+
+#[test]
+fn free_hand_lines_written_by_another_app_are_read() {
+    let dir = temp();
+    write(
+        &base(&dir).join(".shopping-list"),
+        "salt\n./Pancakes{2}\n  flour{500%g}\nmilk{1%l}\n",
+    );
+    let store = store(&dir);
+
+    // Only the top level: `flour` belongs to the pancakes.
+    assert_eq!(
+        store.load_free_hand().unwrap(),
+        [free_hand("salt", None), free_hand("milk", Some("1%l"))]
+    );
+    assert_eq!(store.load().unwrap().len(), 1);
+}
+
+#[test]
+fn remove_free_hand_takes_the_first_item_with_that_name_and_amount() {
+    let dir = temp();
+    let store = store(&dir);
+    store
+        .add_all(
+            vec![entry("Soup.cook", 1.0)],
+            vec![
+                free_hand("coffee", Some("1%cup")),
+                free_hand("coffee", Some("2%cup")),
+                free_hand("coffee", Some("1%cup")),
+            ],
+        )
+        .unwrap();
+
+    store
+        .remove_free_hand(&free_hand("coffee", Some("1%cup")))
+        .expect("removes");
+    store
+        .remove_free_hand(&free_hand("coffee", None))
+        .expect("nothing to remove is fine");
+
+    assert_eq!(
+        list_file(&dir),
+        "./Soup.cook\ncoffee{2%cup}\ncoffee{1%cup}\n"
+    );
+}
+
+#[test]
+fn removing_a_recipe_leaves_free_hand_items_alone() {
+    let dir = temp();
+    let store = store(&dir);
+    store
+        .add_all(
+            vec![entry("Soup.cook", 1.0)],
+            vec![free_hand("Soup.cook", None)],
+        )
+        .unwrap();
+
+    store.remove("Soup.cook").unwrap();
+
+    assert_eq!(list_file(&dir), "Soup.cook\n");
+}
+
+#[test]
+fn a_free_hand_item_spec_is_its_shopping_list_line() {
+    assert_eq!(free_hand("almonds", Some("50%g")).spec(), "almonds{50%g}");
+    assert_eq!(free_hand("paper towels", None).spec(), "paper towels{}");
+}
+
+/// Names that would be Cooklang markup in a recipe — a tag, a timer, an
+/// ingredient sigil — are only names on the list, and are ticked as such.
+#[test]
+fn free_hand_names_that_look_like_markup_round_trip_and_tick() {
+    let dir = temp();
+    let store = store(&dir);
+    let items = vec![
+        free_hand("#1 flour", Some("2")),
+        free_hand("~ramen", None),
+        free_hand("@milk", Some("1%l")),
+    ];
+    store.add_all(Vec::new(), items.clone()).unwrap();
+
+    assert_eq!(list_file(&dir), "#1 flour{2}\n~ramen\n@milk{1%l}\n");
+    assert_eq!(store.load_free_hand().unwrap(), items);
+
+    for item in &items {
+        store.check(&item.name).unwrap();
+    }
+    store.compact(items.iter().map(|i| i.name.clone())).unwrap();
+    let checked = store.checked_set().unwrap();
+    for name in ["#1 flour", "~ramen", "@milk"] {
+        assert!(checked.contains(name), "{name} ticked: {checked:?}");
+    }
+    for item in &items {
+        store.uncheck(&item.name).unwrap();
+    }
+    assert!(store.checked_set().unwrap().is_empty());
+}
+
+/// A quantity is matched by what it reads as, so a client holding another
+/// spelling of the stored amount still finds the line; a rewrite then stores
+/// the amount in the format's own spelling.
+#[test]
+fn a_free_hand_quantity_is_matched_by_value_and_normalised_on_rewrite() {
+    let dir = temp();
+    write(
+        &base(&dir).join(".shopping-list"),
+        "sugar{0.50%kg}\nsalt{2}\n",
+    );
+    let store = store(&dir);
+
+    assert_eq!(
+        store.load_free_hand().unwrap()[0],
+        free_hand("sugar", Some("0.5%kg"))
+    );
+    store
+        .remove_free_hand(&free_hand("sugar", Some("0.50%kg")))
+        .unwrap();
+    assert_eq!(list_file(&dir), "salt{2}\n");
+}
+
+/// Text that is no quantity — or that the format could not hold between
+/// braces — never matches a line without one.
+#[test]
+fn an_unreadable_quantity_does_not_match_a_bare_line() {
+    let dir = temp();
+    write(&base(&dir).join(".shopping-list"), "salt\n");
+    let store = store(&dir);
+
+    for text in ["%", "[- open", "a -- b"] {
+        store
+            .remove_free_hand(&free_hand("salt", Some(text)))
+            .unwrap();
+        assert_eq!(list_file(&dir), "salt\n", "{text:?}");
+    }
+}
+
+// -- Typed items ---------------------------------------------------------------
+
+fn free(name: &str, quantity: Option<&str>) -> FreeHandItem {
+    FreeHandItem {
+        name: name.to_string(),
+        quantity: quantity.map(str::to_string),
+    }
+}
+
+#[test]
+fn typed_items_are_written_as_free_hand_lines() {
+    let dir = temp();
+    let store = store(&dir);
+    store.add(entry("Soup.cook", 1.0)).unwrap();
+    let written = store
+        .add_typed(vec![free("sugar", Some("1.5%kg")), free("bread", None)])
+        .unwrap();
+    assert_eq!(
+        written,
+        [free("sugar", Some("1.5%kg")), free("bread", None)]
+    );
+    assert_eq!(list_file(&dir), "./Soup.cook\nsugar{1.5%kg}\nbread\n");
+}
+
+#[test]
+fn the_same_name_and_unit_add_up_ignoring_case() {
+    let dir = temp();
+    let store = store(&dir);
+    store
+        .add_typed(vec![free("Sugar", Some("1.5%kg"))])
+        .unwrap();
+    let written = store.add_typed(vec![free("sugar", Some("1%kg"))]).unwrap();
+    assert_eq!(written, [free("Sugar", Some("2.5%kg"))]);
+    assert_eq!(list_file(&dir), "Sugar{2.5%kg}\n");
+}
+
+#[test]
+fn a_different_unit_is_a_second_line() {
+    let dir = temp();
+    let store = store(&dir);
+    store.add_typed(vec![free("milk", Some("2%l"))]).unwrap();
+    store
+        .add_typed(vec![free("milk", Some("500%ml")), free("milk", Some("2"))])
+        .unwrap();
+    assert_eq!(list_file(&dir), "milk{2%l}\nmilk{500%ml}\nmilk{2}\n");
+}
+
+#[test]
+fn two_lines_without_an_amount_are_one() {
+    let dir = temp();
+    let store = store(&dir);
+    store
+        .add_typed(vec![free("bread", None), free("Bread", None)])
+        .unwrap();
+    assert_eq!(list_file(&dir), "bread\n");
+}
+
+#[test]
+fn a_typed_item_merges_into_a_menu_day_line_too() {
+    let dir = temp();
+    let store = store(&dir);
+    store
+        .add_all(Vec::new(), vec![free("almonds", Some("50%g"))])
+        .unwrap();
+    store
+        .add_typed(vec![free("almonds", Some("100%g"))])
+        .unwrap();
+    assert_eq!(list_file(&dir), "almonds{150%g}\n");
+}
+
+#[test]
+fn an_edit_replaces_the_line_in_place() {
+    let dir = temp();
+    let store = store(&dir);
+    store
+        .add_typed(vec![free("milk", Some("2%l")), free("bread", None)])
+        .unwrap();
+    let found = store
+        .replace_free_hand(
+            &free("milk", Some("2%l")),
+            free("oat milk", Some("1%l")),
+            true,
+        )
+        .unwrap();
+    assert_eq!(found, Some(free("oat milk", Some("1%l"))));
+    assert_eq!(list_file(&dir), "oat milk{1%l}\nbread\n");
+}
+
+#[test]
+fn an_edit_that_matches_another_line_folds_into_it() {
+    let dir = temp();
+    let store = store(&dir);
+    store
+        .add_typed(vec![
+            free("sugar", Some("1%kg")),
+            free("flour", Some("2%kg")),
+        ])
+        .unwrap();
+    store
+        .replace_free_hand(
+            &free("flour", Some("2%kg")),
+            free("Sugar", Some("2%kg")),
+            true,
+        )
+        .unwrap();
+    assert_eq!(list_file(&dir), "sugar{3%kg}\n");
+}
+
+#[test]
+fn an_edit_of_a_line_that_is_gone_changes_nothing() {
+    let dir = temp();
+    let store = store(&dir);
+    store.add_typed(vec![free("bread", None)]).unwrap();
+    let found = store
+        .replace_free_hand(&free("milk", Some("2%l")), free("milk", Some("3%l")), true)
+        .unwrap();
+    assert_eq!(found, None);
+    assert_eq!(list_file(&dir), "bread\n");
+}
+
+#[test]
+fn an_unchanged_edit_writes_nothing() {
+    let dir = temp();
+    let store = store(&dir);
+    store.add_typed(vec![free("bread", None)]).unwrap();
+    let path = base(&dir).join(".shopping-list");
+    let before = std::fs::metadata(path.as_std_path())
+        .unwrap()
+        .modified()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    assert_eq!(
+        store
+            .replace_free_hand(&free("bread", None), free("bread", None), true)
+            .unwrap(),
+        Some(free("bread", None))
+    );
+    let after = std::fs::metadata(path.as_std_path())
+        .unwrap()
+        .modified()
+        .unwrap();
+    assert_eq!(before, after);
+}
+
+fn mtime(dir: &tempfile::TempDir) -> std::time::SystemTime {
+    std::fs::metadata(base(dir).join(".shopping-list").as_std_path())
+        .unwrap()
+        .modified()
+        .unwrap()
+}
+
+#[test]
+fn a_batch_is_written_once_and_an_empty_one_not_at_all() {
+    let dir = temp();
+    let store = store(&dir);
+    store
+        .add_typed(vec![
+            free("a", None),
+            free("b", Some("1")),
+            free("c", Some("2%g")),
+        ])
+        .unwrap();
+    assert_eq!(list_file(&dir), "a\nb{1}\nc{2%g}\n");
+    let before = mtime(&dir);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    assert!(store.add_typed(vec![]).unwrap().is_empty());
+    assert_eq!(mtime(&dir), before);
+}
+
+#[test]
+fn an_item_without_a_name_is_skipped() {
+    let dir = temp();
+    let store = store(&dir);
+    let written = store
+        .add_typed(vec![
+            free("", Some("2")),
+            free("  ", None),
+            free("tea", None),
+        ])
+        .unwrap();
+    assert_eq!(written, [free("tea", None)]);
+    assert_eq!(list_file(&dir), "tea\n");
+
+    let dir = temp();
+    let store = self::store(&dir);
+    assert!(store
+        .add_typed(vec![free("", Some("2"))])
+        .unwrap()
+        .is_empty());
+    assert!(!base(&dir).join(".shopping-list").exists());
+}
+
+#[test]
+fn an_edit_to_no_name_is_refused() {
+    let dir = temp();
+    let store = store(&dir);
+    store.add_typed(vec![free("milk", Some("2"))]).unwrap();
+    let err = store
+        .replace_free_hand(&free("milk", Some("2")), free(" ", Some("2")), true)
+        .unwrap_err();
+    assert!(matches!(err, CoreError::EmptyItemName), "{err:?}");
+    assert_eq!(list_file(&dir), "milk{2}\n");
+}
+
+#[test]
+fn names_compare_ignoring_unicode_composition() {
+    let dir = temp();
+    let store = store(&dir);
+    store.add_typed(vec![free("caf\u{e9}", Some("1"))]).unwrap();
+    store
+        .add_typed(vec![free("cafe\u{301}", Some("1"))])
+        .unwrap();
+    assert_eq!(list_file(&dir), "caf\u{e9}{2}\n");
+}
+
+#[test]
+fn a_recipes_nested_ingredient_is_left_alone() {
+    let dir = temp();
+    write(
+        &base(&dir).join(".shopping-list"),
+        "./Soup.cook\n  milk{1%l}\n",
+    );
+    let store = store(&dir);
+    store.add_typed(vec![free("milk", Some("1%l"))]).unwrap();
+    assert_eq!(list_file(&dir), "./Soup.cook\n  milk{1%l}\nmilk{1%l}\n");
+}
+
+#[test]
+fn an_edit_keeping_a_text_quantity_does_not_fold() {
+    let dir = temp();
+    let store = store(&dir);
+    write(
+        &base(&dir).join(".shopping-list"),
+        "salt{a pinch}\nsea salt{1%tbsp}\n",
+    );
+    let old = free("salt", Some("a pinch"));
+    let typed = crate::shopping_list::edited_item(&old, "sea salt", None).unwrap();
+    assert_eq!(typed.item, free("sea salt", Some("a pinch")));
+    assert!(typed.keeps_quantity);
+    let written = store
+        .replace_free_hand(&old, typed.item, !typed.keeps_quantity)
+        .unwrap();
+    assert_eq!(written, Some(free("sea salt", Some("a pinch"))));
+    assert_eq!(list_file(&dir), "sea salt{a pinch}\nsea salt{1%tbsp}\n");
+}
+
+#[test]
+fn a_kept_quantity_is_not_folded_into_a_same_name_line() {
+    let dir = temp();
+    let store = store(&dir);
+    write(
+        &base(&dir).join(".shopping-list"),
+        "parsley{2%bunches}\nflat parsley{1%bunches}\n",
+    );
+    let old = free("parsley", Some("2%bunches"));
+    let typed = crate::shopping_list::edited_item(&old, "flat parsley", None).unwrap();
+    store
+        .replace_free_hand(&old, typed.item, !typed.keeps_quantity)
+        .unwrap();
+    assert_eq!(
+        list_file(&dir),
+        "flat parsley{2%bunches}\nflat parsley{1%bunches}\n"
+    );
+}
+
+#[test]
+fn a_fold_target_after_the_edited_line_takes_the_sum() {
+    let dir = temp();
+    let store = store(&dir);
+    store
+        .add_typed(vec![
+            free("flour", Some("2%kg")),
+            free("Sugar", Some("1%kg")),
+        ])
+        .unwrap();
+    let written = store
+        .replace_free_hand(
+            &free("flour", Some("2%kg")),
+            free("sugar", Some("2%kg")),
+            true,
+        )
+        .unwrap();
+    assert_eq!(written, Some(free("Sugar", Some("3%kg"))));
+    assert_eq!(list_file(&dir), "Sugar{3%kg}\n");
+}
+
+#[test]
+fn a_fold_skips_a_first_line_with_another_unit() {
+    let dir = temp();
+    let store = store(&dir);
+    store
+        .add_typed(vec![
+            free("milk", Some("2%l")),
+            free("bread", None),
+            free("milk", Some("1%ml")),
+        ])
+        .unwrap();
+    let written = store
+        .replace_free_hand(&free("bread", None), free("Milk", Some("500%ml")), true)
+        .unwrap();
+    assert_eq!(written, Some(free("milk", Some("501%ml"))));
+    assert_eq!(list_file(&dir), "milk{2%l}\nmilk{501%ml}\n");
 }

@@ -74,6 +74,8 @@
         }
 
         const staticMode = window.__STATIC_MODE__ === true;
+        // `cook server --recipes-only` and nobody signed in: recipes alone.
+        const recipesOnly = window.__RECIPES_ONLY__ === true;
         const kbd = 'class="px-2 py-1 bg-sunk rounded text-sm font-mono"';
         const row = (label, keys) => `
             <div class="flex justify-between items-center">
@@ -87,16 +89,21 @@
             row('Navigate search results', `${k('&uarr;')} ${k('&darr;')} ${k('Enter')}`),
             row('Go to recipes', `${k('g')} ${k('h')}`),
         ];
-        if (!staticMode) {
+        if (!staticMode && !recipesOnly) {
             navRows.push(
                 row('Go to shopping list', `${k('g')} ${k('s')}`),
-                row('Go to pantry', `${k('g')} ${k('p')}`),
-                row('Go to preferences', `${k('g')} ${k('x')}`)
+                row('Go to pantry', `${k('g')} ${k('p')}`)
             );
         }
+        if (!staticMode) {
+            navRows.push(row('Go to preferences', `${k('g')} ${k('x')}`));
+        }
+
+        // A guest on a server that requires signing in cannot change anything.
+        const canEdit = !staticMode && !recipesOnly && window.__CAN_EDIT__ !== false;
 
         const recipeRows = [row('Start cooking mode', k('c'))];
-        if (!staticMode) {
+        if (canEdit) {
             recipeRows.push(
                 row('Edit recipe', k('e')),
                 row('Add to shopping list', k('a'))
@@ -110,7 +117,7 @@
             );
         }
 
-        const shoppingSection = staticMode ? '' : `
+        const shoppingSection = !canEdit ? '' : `
             <div>
                 <h3 class="font-semibold text-text mb-3">Shopping List</h3>
                 <div class="space-y-2">
@@ -203,6 +210,7 @@
             clearPendingKey();
             const pfx = window.__PREFIX__ || '';
             const staticMode = window.__STATIC_MODE__ === true;
+            const recipesOnly = window.__RECIPES_ONLY__ === true;
             switch (key) {
                 case 'h':
                 case 'r':
@@ -210,12 +218,12 @@
                     window.location.href = pfx + '/';
                     return;
                 case 's':
-                    if (staticMode) break;
+                    if (staticMode || recipesOnly) break;
                     event.preventDefault();
                     window.location.href = pfx + '/shopping-list';
                     return;
                 case 'p':
-                    if (staticMode) break;
+                    if (staticMode || recipesOnly) break;
                     event.preventDefault();
                     window.location.href = pfx + '/pantry';
                     return;
@@ -357,22 +365,32 @@
         }
     }
 
-    // Adjust recipe scale
+    // Steps land on multiples of this, whatever the scale started at.
+    const SCALE_GRID = 0.5;
+
+    // Adjust recipe scale by `delta`, onto the 0.5 grid. A scale on the grid
+    // moves by exactly `delta`; one between steps, such as 1.667 from a menu,
+    // stops at the nearest step in that direction: + gives 2, − gives 1.5.
     function adjustScale(delta) {
-        const scaleInput = document.getElementById('scale');
+        // A recipe that declares servings has a servings stepper instead.
+        const scaleInput = document.getElementById('scale') || document.getElementById('servings');
         if (!scaleInput) return;
 
         const min = parseFloat(scaleInput.min) || 0.5;
-        const max = parseFloat(scaleInput.max) || 200;
+        // The servings stepper has no max.
+        const max = scaleInput.max === '' ? Infinity : parseFloat(scaleInput.max);
 
         let newValue = parseFloat(scaleInput.value) + delta;
         if (!Number.isFinite(newValue)) newValue = min;
 
-        // Clamp to valid range
-        newValue = Math.max(min, Math.min(max, newValue));
+        // Round back toward where the step started. The epsilon keeps a value
+        // already on the grid (up to floating point noise) where it is.
+        const steps = newValue / SCALE_GRID;
+        newValue = (delta > 0 ? Math.floor(steps + 1e-9) : Math.ceil(steps - 1e-9)) * SCALE_GRID;
 
-        // Round to avoid floating point issues
-        newValue = Math.round(newValue * 10) / 10;
+        // Clamp to valid range, after snapping: a recipe opened from a menu
+        // can have a minimum such as 0.25, below the first step.
+        newValue = Math.max(min, Math.min(max, newValue));
 
         if (newValue !== parseFloat(scaleInput.value)) {
             scaleInput.value = newValue;
@@ -389,6 +407,7 @@
     function handleShoppingListShortcuts(event, key) {
         switch (key) {
             case 'c':
+                if (window.__CAN_EDIT__ === false) return;
                 event.preventDefault();
                 // Clear the list (if the function exists)
                 if (typeof clearList === 'function') {

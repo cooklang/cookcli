@@ -1,0 +1,51 @@
+# Shopping List
+shopping-title = 购物清单
+shopping-empty = 你的购物清单是空的
+shopping-no-items = 购物清单里没有物品。添加食谱即可开始。
+shopping-no-recipes = 还未选择食谱。请从食谱页面添加。
+shopping-item-count =
+    { $count ->
+       *[other] { $count } 项
+    }
+shopping-from-recipe = 来自 { $recipeName }
+shopping-clear-confirm = 确定要清空所有物品吗？
+shopping-added = 已将 { $itemName } 加入购物清单
+shopping-removed = 已从购物清单移除 { $itemName }
+shopping-cleared = 购物清单已清空
+shopping-export = 导出
+shopping-import = 导入
+shopping-mark-done = 标记为已完成
+shopping-mark-undone = 标记为未完成
+shopping-selected-recipes = 已选食谱
+shopping-clear-all = 全部清空
+shopping-in-pantry = 你库存中的
+shopping-pantry-unused = 无法读取库存文件，因此没有从清单中扣除库存里的物品。
+shopping-pantry-open = 打开库存进行修复
+shopping-remove = 移除
+shopping-extra-items = 其他物品
+shopping-add-placeholder = 添加物品，例如：牛奶 2 l
+shopping-add-label = 向购物清单添加物品
+shopping-paste-title = 粘贴的物品
+shopping-paste-add = 添加物品
+shopping-paste-remove = 不包含此行
+shopping-paste-restore = 恢复此行
+shopping-item-changed = 此物品已在别处更改，列表已重新加载。请重试编辑。
+shopping-add-recipes-first = 请先添加一些食谱
+shopping-failed-to-generate = 无法生成购物清单
+shopping-warnings = 有些食谱需要检查，清单可能缺少内容：
+shopping-warning-not-a-number = { $recipe }：食谱 { $reference } 无法换算到 { $amount }，因为它不是数字。它会按原文列入清单，而不是按食材。
+shopping-warning-no-servings = { $recipe }：食谱 { $reference } 无法换算到 { $amount }：它没有整数份数，例如 `servings: 4`。它会按原文列入清单，而不是按食材。
+shopping-warning-no-yield = { $recipe }：食谱 { $reference } 无法换算到 { $amount }：它没有说明产量。请添加 yield，写作 数字%单位，例如 `yield: 500%{ $unit }`。它会按原文列入清单，而不是按食材。
+shopping-warning-yield-unit = { $recipe }：食谱 { $reference } 无法换算到 { $amount }：它的产量单位是 { $unit }，请以 { $unit } 请求。它会按原文列入清单，而不是按食材。
+shopping-warning-non-positive-base = { $recipe }：食谱 { $reference } 无法换算到 { $amount }：它声明了 `{ $declared }`，因此没有可换算的基础。它会按原文列入清单，而不是按食材。
+shopping-failed-to-add = 无法加入购物清单
+shopping-error = 错误
+shopping-print = 打印
+shopping-include-in-list = 包含在购物清单中
+shopping-optional = （可选）
+shopping-copy = 复制
+shopping-copied = 已复制！
+shopping-copy-failed = 复制失败
+shopping-copy-options = 复制选项
+shopping-copy-include-aisles = 包含分区名称
+shopping-copy-include-amounts = 包含用量

@@ -30,10 +30,13 @@
 use rust_embed::RustEmbed;
 
 pub mod builders;
-mod i18n;
+pub(crate) mod i18n;
 pub mod language;
 pub mod menus;
+pub mod plan;
+pub mod tags;
 pub mod templates;
+pub mod viewer;
 
 /// API reference content for the `/api-docs` page. Server-only.
 #[cfg(feature = "server")]

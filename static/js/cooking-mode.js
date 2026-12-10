@@ -64,8 +64,9 @@
 
         data.sections.forEach(function(section, sectionIndex) {
             const sectionName = section.name || (data.sections.length > 1 ? 'Main' : null);
+            const stepCount = section.items.filter(function(item) { return item.type === 'step'; }).length;
 
-            if (section.ingredients.length > 0 || sectionName) {
+            if (section.ingredients.length > 0 || (sectionName && stepCount > 0)) {
                 cards.push({
                     type: 'section',
                     sectionIndex: sectionIndex,
@@ -74,13 +75,27 @@
                 });
             }
 
-            section.steps.forEach(function(step) {
+            section.items.forEach(function(step) {
+                if (step.type === 'note') {
+                    const previous = cards[cards.length - 1];
+                    if (previous && previous.type === 'note' && previous.sectionIndex === sectionIndex) {
+                        previous.notes.push(step.text);
+                    } else {
+                        cards.push({
+                            type: 'note',
+                            sectionIndex: sectionIndex,
+                            sectionName: sectionName,
+                            notes: [step.text]
+                        });
+                    }
+                    return;
+                }
                 cards.push({
                     type: 'step',
                     sectionIndex: sectionIndex,
                     sectionName: sectionName,
                     number: step.number,
-                    totalInSection: section.steps.length,
+                    totalInSection: stepCount,
                     image: step.image,
                     html: stepHTMLs[stepHTMLIndex] || '',
                     ingredients: step.ingredients
@@ -100,10 +115,37 @@
 
     // ─── Rendering ────────────────────────────────────────────────
 
+    // Safe in text and in quoted attribute values alike. The previous version
+    // went through `textContent` -> `innerHTML`, which only encodes `&`, `<`
+    // and `>`: a `"` in a value placed inside an attribute ended it (#548).
+    const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
     function escapeHTML(str) {
-        const div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
+        return String(str).replace(/[&<>"']/g, function(ch) {
+            return HTML_ESCAPES[ch];
+        });
+    }
+
+    // Keep notes plain text, with only explicit HTTP(S) URLs turned into links.
+    function noteHTML(text) {
+        const pattern = /https?:\/\/[^\s<>"']+/g;
+        let html = '';
+        let offset = 0;
+        let match;
+        while ((match = pattern.exec(text)) !== null) {
+            const url = match[0].replace(/[.,;:!?]+$/, '');
+            html += escapeHTML(text.slice(offset, match.index));
+            let valid = false;
+            try {
+                const parsed = new URL(url);
+                valid = (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !!parsed.hostname;
+            } catch (_) { /* Malformed URLs remain text. */ }
+            html += valid
+                ? '<a href="' + escapeHTML(url) + '" target="_blank" rel="noopener noreferrer">' + escapeHTML(url) + '</a>'
+                : escapeHTML(url);
+            offset = match.index + url.length;
+        }
+        return html + escapeHTML(text.slice(offset));
     }
 
     function renderCard(card) {
@@ -118,8 +160,9 @@
                     const qty = [ing.quantity, ing.unit].filter(Boolean).join(' ');
                     const optional = ing.is_optional ? '<span class="cooking-mise-note">(Optional) </span>' : '';
                     const note = ing.note ? '<span class="cooking-mise-note">(' + escapeHTML(ing.note) + ')</span>' : '';
+                    const optional = ing.optional ? ' <span class="cooking-mise-note">' + escapeHTML(state.optionalLabel) + '</span>' : '';
                     return '<div class="cooking-mise-item">' +
-                        '<span class="cooking-mise-name">' + escapeHTML(ing.name) + ' ' + optional + note + '</span>' +
+                        '<span class="cooking-mise-name">' + escapeHTML(ing.name) + ' ' + note + optional + '</span>' +
                         (qty ? '<span class="cooking-mise-qty">' + escapeHTML(qty) + '</span>' : '') +
                         '</div>';
                 }).join('');
@@ -134,9 +177,6 @@
         }
         else if (card.type === 'step') {
             div.classList.add('cooking-card-step');
-            const imageHTML = card.image
-                ? '<img class="cooking-step-image" src="' + escapeHTML(card.image) + '" alt="Step ' + card.number + '" />'
-                : '';
             let ingredientsHTML = '';
             if (card.ingredients.length > 0) {
                 ingredientsHTML = '<div class="cooking-step-ingredients">' +
@@ -148,9 +188,26 @@
                     }).join('') + '</div>';
             }
             div.innerHTML =
-                imageHTML +
                 '<div class="cooking-step-text"><span class="cooking-step-number">' + card.number + '</span>' + card.html + '</div>' +
                 ingredientsHTML;
+            if (card.image) {
+                // Built as an element, not markup: the path comes from folder
+                // and file names, and an attribute set this way is only ever
+                // a value (#548).
+                const img = document.createElement('img');
+                img.className = 'cooking-step-image';
+                img.setAttribute('src', card.image);
+                img.setAttribute('alt', 'Step ' + card.number);
+                div.insertBefore(img, div.firstChild);
+            }
+        }
+        else if (card.type === 'note') {
+            div.classList.add('cooking-card-note');
+            div.innerHTML = '<h2 class="cooking-note-heading">' + escapeHTML(state.noteLabel) + '</h2>' +
+                (card.sectionName ? '<p class="cooking-note-section">' + escapeHTML(card.sectionName) + '</p>' : '') +
+                '<div class="cooking-note-text">' + card.notes.map(function(text) {
+                    return '<p>' + noteHTML(text) + '</p>';
+                }).join('') + '</div>';
         }
         else if (card.type === 'done') {
             div.classList.add('cooking-card-done');
@@ -199,6 +256,11 @@
             sectionsNav.appendChild(pill);
         });
 
+        // Populated by static/js/timers.js while any timer is active for this recipe.
+        const timerStrip = document.createElement('div');
+        timerStrip.id = 'cooking-timer-strip';
+        timerStrip.className = 'hidden items-center gap-1 flex-shrink-0 overflow-x-auto max-w-[35vw]';
+
         const closeBtn = document.createElement('button');
         closeBtn.className = 'cooking-close-btn';
         closeBtn.setAttribute('aria-label', 'Close cooking mode');
@@ -209,6 +271,7 @@
         if (data.sections.length > 1 || (data.sections[0] && data.sections[0].name)) {
             header.appendChild(sectionsNav);
         }
+        header.appendChild(timerStrip);
         header.appendChild(closeBtn);
 
         // Carousel
@@ -320,6 +383,8 @@
             message = 'Ingredients for ' + currentCard.name;
         } else if (currentCard.type === 'step') {
             message = 'Step ' + currentCard.number + ' of ' + currentCard.totalInSection;
+        } else if (currentCard.type === 'note') {
+            message = state.noteLabel + (currentCard.sectionName ? ': ' + currentCard.sectionName : '');
         } else if (currentCard.type === 'done') {
             message = 'Recipe complete. Bon Appetit!';
         }
@@ -532,6 +597,8 @@
         state.triggerElement = document.activeElement;
 
         const stepHTMLs = captureStepHTML();
+        state.optionalLabel = data.optionalLabel || '(optional)';
+        state.noteLabel = data.noteLabel || 'Note';
         state.cards = buildCards(data, stepHTMLs);
         if (state.cards.length === 0) return;
 
@@ -542,6 +609,10 @@
         document.body.style.overflow = 'hidden';
 
         updateCards();
+
+        // Let static/js/timers.js know it can refresh #cooking-timer-strip and
+        // any timer badges in the freshly-built cards.
+        document.dispatchEvent(new CustomEvent('cookingmode:opened'));
 
         // Add event listeners
         const carousel = document.getElementById('cooking-carousel');

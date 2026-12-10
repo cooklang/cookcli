@@ -1,28 +1,36 @@
-import { EditorState } from "@codemirror/state";
+import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { syntaxHighlighting, HighlightStyle, bracketMatching } from "@codemirror/language";
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
-import { linter } from "@codemirror/lint";
+import { setDiagnostics as setLintDiagnostics } from "@codemirror/lint";
 import { autocompletion, snippet } from "@codemirror/autocomplete";
 import { tags as t } from "@lezer/highlight";
-import { cooklang } from "./cooklang-mode.js";
+import { cooklang, quantityTag } from "./cooklang-mode.js";
+import {
+    initToolbar,
+    recipeActions,
+    wrapSelection,
+    prefixLines,
+    insertBlock,
+    findFrontmatter,
+    ensureFrontmatter,
+    menuActions,
+    pickerActions,
+    insertMenuItem,
+    continueMeal
+} from "./toolbar.js";
+import { initRecipePicker } from "./picker.js";
 
-// Diagnostics support
-let currentDiagnostics = [];
-
+// Diagnostics support. The language server answers asynchronously, so hand
+// its answer to CodeMirror when it arrives instead of waiting for a linter
+// source to be re-run (that only happens on a document change). CodeMirror
+// maps the underlines through later edits until the next answer replaces them.
 export function setDiagnostics(view, diagnostics) {
-    currentDiagnostics = diagnostics;
-    // Trigger a state update to rerun the linter
     if (view) {
-        view.dispatch({
-            effects: []
-        });
+        view.dispatch(setLintDiagnostics(view.state, diagnostics));
     }
 }
-
-// Linter that returns current diagnostics
-const cooklangLinter = linter((view) => currentDiagnostics, { delay: 0 });
 
 // Completion support
 let completionResolver = null;
@@ -40,8 +48,9 @@ async function cooklangCompletions(context) {
     const textBefore = line.text.slice(0, pos - line.from);
 
     // Check for trigger characters (@, #, ~)
-    // Include . / - in character class so @./path file references trigger completion
-    const match = textBefore.match(/[@#~]([a-zA-Z0-9_./\-]*)$/);
+    // Include . / - in character class so @./path file references trigger completion.
+    // Letters, marks and digits of any script, so @crème, @μέλι or @豆腐 complete too.
+    const match = textBefore.match(/[@#~]([\p{L}\p{M}\p{N}_./\-]*)$/u);
     if (!match) return null;
 
     const prefix = match[1];
@@ -56,7 +65,7 @@ async function cooklangCompletions(context) {
             from: from,
             // Keep completion open while user types path chars; CodeMirror's
             // built-in FuzzyMatcher handles client-side narrowing.
-            validFor: /^[a-zA-Z0-9_./\-]*$/,
+            validFor: /^[\p{L}\p{M}\p{N}_./\-]*$/u,
             options: items.map(item => {
                 const type = item.kind === 17 ? 'file' : item.kind === 6 ? 'variable' : item.kind === 14 ? 'keyword' : 'text';
                 // Prefer textEdit.newText (used by recipe references with explicit ranges),
@@ -100,7 +109,8 @@ const cooklangHighlightStyle = HighlightStyle.define([
   { tag: t.meta, class: "cm-cook-metadata" },
   { tag: t.unit, class: "cm-cook-unit" },
   { tag: t.heading, class: "cm-cook-section" },
-  { tag: t.string, class: "cm-cook-prep" }
+  { tag: t.string, class: "cm-cook-prep" },
+  { tag: quantityTag, class: "cm-cook-quantity" }
 ]);
 
 // Editor base theme for layout
@@ -129,7 +139,11 @@ export function setCursorPositionCallback(callback) {
 }
 
 // Initialize editor
-export function initEditor(container, initialContent, onChange) {
+// `menu`: the file is a `.menu`, where Enter continues the current meal (see
+// `continueMeal`). Ahead of the default Enter, but behind autocompletion,
+// which takes Enter while its list is open.
+// `labelledBy` is the id of the element naming the text box for screen readers.
+export function initEditor(container, initialContent, onChange, { menu = false, labelledBy = null } = {}) {
   const updateListener = EditorView.updateListener.of((update) => {
     if (update.docChanged && onChange) {
       onChange(update.state.doc.toString());
@@ -155,7 +169,6 @@ export function initEditor(container, initialContent, onChange) {
       cooklang,
       syntaxHighlighting(cooklangHighlightStyle),
       cooklangBaseTheme,
-      cooklangLinter,
       autocompletion({
         override: [cooklangCompletions],
         activateOnTyping: true
@@ -165,8 +178,10 @@ export function initEditor(container, initialContent, onChange) {
         ...historyKeymap,
         ...searchKeymap
       ]),
+      menu ? Prec.high(keymap.of([{ key: "Enter", run: continueMeal }])) : [],
       updateListener,
-      EditorView.lineWrapping
+      EditorView.lineWrapping,
+      labelledBy ? EditorView.contentAttributes.of({ "aria-labelledby": labelledBy }) : []
     ]
   });
 
@@ -207,5 +222,16 @@ window.CooklangEditor = {
   setContent,
   setDiagnostics,
   setCompletionResolver,
-  setCursorPositionCallback
+  setCursorPositionCallback,
+  initToolbar,
+  recipeActions,
+  wrapSelection,
+  prefixLines,
+  insertBlock,
+  findFrontmatter,
+  ensureFrontmatter,
+  menuActions,
+  pickerActions,
+  insertMenuItem,
+  initRecipePicker
 };

@@ -9,13 +9,28 @@
     <link rel="icon" type="image/png" sizes="16x16" href="{{ prefix }}/static/favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ prefix }}/static/apple-touch-icon.png">
     <link rel="manifest" href="{{ prefix }}/static/site.webmanifest">
+    {% if features.feeds %}
+    <link rel="alternate" type="application/atom+xml" title="{{ tr.t("recipes-title") }}" href="{{ prefix }}/atom.xml">
+    <link rel="alternate" type="application/rss+xml" title="{{ tr.t("recipes-title") }}" href="{{ prefix }}/rss.xml">
+    <link rel="alternate" type="application/feed+json" title="{{ tr.t("recipes-title") }}" href="{{ prefix }}/feed.json">
+    {% endif %}
     <link href="{{ prefix }}/static/css/output.css" rel="stylesheet">
     <script>
         // Check for saved theme preference, or check for prefers-color-scheme, or default to light
         const theme = localStorage.getItem('theme')
             || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
         document.documentElement.classList.toggle('dark', theme === 'dark');
+        // False for a guest, or a role below shopper, on a server that requires signing in.
+        window.__CAN_EDIT_LISTS__ = {{ viewer.can_edit_lists()|json|safe }};
+        // `--recipes-only` and nobody signed in: no shopping list or pantry.
+        window.__RECIPES_ONLY__ = {{ viewer.recipes_only()|json|safe }};
     </script>
+    {% if !static_mode %}
+    <script src="{{ prefix }}/static/js/unsaved.js"></script>
+    {% if viewer.auth_enabled() %}
+    <script src="{{ prefix }}/static/js/sign-in-notice.js"></script>
+    {% endif %}
+    {% endif %}
     <style>
         .viewport {
             width: 100%;
@@ -246,23 +261,32 @@
                         <img src="{{ prefix }}/static/android-chrome-192x192.png" alt="Cook" class="brand-mark h-8 w-8 rounded-md" width="32" height="32">
                     </a>
 
-                    <div class="relative z-50 order-2 flex-1 md:ml-2 md:mr-4" id="search-container">
+                    <div class="relative z-50 order-2 flex-1 min-w-0 mr-2 md:ml-2 md:mr-4" id="search-container">
                         <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                            <svg class="h-5 w-5 text-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="h-5 w-5 text-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                             </svg>
                         </div>
+                        {% if !static_mode %}
+                        {# Enter opens every result as cards; a static site has no server to ask. #}
+                        <form action="{{ prefix }}/search" method="get" role="search">
+                        {% endif %}
                         <input type="text"
                                id="search-input"
+                               {% if !static_mode %}name="q" autocomplete="off"{% endif %}
                                placeholder="{{ tr.t("search-placeholder") }}"
+                               aria-label="{{ tr.t("recipe-picker-search") }}"
                                class="search-input">
+                        {% if !static_mode %}
+                        </form>
+                        {% endif %}
                         <div id="search-results"
                              class="absolute top-full mt-2 w-full card shadow-[var(--shadow-overlay)] hidden max-h-96 overflow-y-auto"
                              style="z-index: 9999;">
                         </div>
                     </div>
 
-                    <div class="order-3 w-full md:w-auto flex items-center gap-1 lg:gap-2">
+                    <div class="order-3 flex items-center gap-1 lg:gap-2">
                         {% if features.show_shopping_list || features.show_pantry %}
                         <div class="hidden md:flex items-center gap-1 mr-2 lg:mr-4">
                             <a href="{{ prefix }}/{% if static_mode %}index.html{% endif %}"
@@ -286,58 +310,106 @@
                         <!-- Inline buttons on md+ screens -->
                         {% if !static_mode %}
                         <a href="{{ prefix }}/preferences" class="icon-btn hidden md:inline-flex {% if active == "preferences" %}bg-accent-soft text-accent-text{% endif %}" aria-label="{{ tr.t("aria-preferences") }}" title="{{ tr.t("aria-preferences") }}">
-                            <span>⚙️</span>
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.827 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.827 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.827-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.827-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                                <circle cx="12" cy="12" r="3" stroke-width="2"></circle>
+                            </svg>
                         </a>
                         {% endif %}
                         <button onclick="showShortcutsHelp()" class="icon-btn hidden md:inline-flex ml-2 print:hidden" aria-label="{{ tr.t("aria-keyboard-shortcuts") }}" title="{{ tr.t("aria-keyboard-shortcuts") }} (?)">
-                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                             </svg>
                         </button>
                         <button onclick="toggleTheme()" class="icon-btn hidden md:inline-flex ml-2 print:hidden" aria-label="{{ tr.t("aria-toggle-theme") }}">
-                            <svg class="hidden dark:block" fill="currentColor" viewBox="0 0 20 20">
+                            <svg class="hidden dark:block" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
                                 <path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clip-rule="evenodd"></path>
                             </svg>
-                            <svg class="block dark:hidden" fill="currentColor" viewBox="0 0 20 20">
+                            <svg class="block dark:hidden" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
                                 <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"></path>
                             </svg>
                         </button>
+                        {% if !static_mode && viewer.auth_enabled() %}
+                        {% if viewer.is_signed_in() %}
+                        <form action="{{ prefix }}/logout" method="POST" class="hidden md:flex items-center gap-2 ml-2 print:hidden">
+                            <span class="text-sm text-muted" title="{{ tr.t("signed-in-as") }} {{ viewer.username() }}">{{ viewer.username() }}</span>
+                            <button type="submit" class="btn btn-sm">{{ tr.t("sign-out") }}</button>
+                        </form>
+                        {% else %}
+                        <a href="{{ prefix }}/login" data-login-link class="btn btn-sm hidden md:inline-flex ml-2 print:hidden">{{ tr.t("sign-in") }}</a>
+                        {% endif %}
+                        {% endif %}
                         <!-- Overflow menu for small screens -->
                         <div class="relative md:hidden ml-auto" id="more-menu-container">
                             <button onclick="document.getElementById('more-dropdown').classList.toggle('hidden')" class="icon-btn" aria-label="{{ tr.t("aria-more-options") }}">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"></path>
                                 </svg>
                             </button>
                             <div id="more-dropdown" class="hidden absolute right-0 mt-2 w-56 card shadow-[var(--shadow-overlay)] z-50 py-1">
                                 {% if features.show_shopping_list || features.show_pantry %}
                                 <a href="{{ prefix }}/{% if static_mode %}index.html{% endif %}" class="menu-item {% if active == "recipes" %}active{% endif %}">
-                                    <span>🍳</span> <span>{{ tr.t("nav-recipes") }}</span>
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M5 3.5h12a2 2 0 0 1 2 2V21H7a3 3 0 0 1-3-3V5a1.5 1.5 0 0 1 1.5-1.5Z"/>
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M4 18a3 3 0 0 1 3-3h12M9 8h5M9 11h5"/>
+                                    </svg>
+                                    <span>{{ tr.t("nav-recipes") }}</span>
                                 </a>
                                 {% if features.show_shopping_list && !static_mode %}
                                 <a href="{{ prefix }}/shopping-list" class="menu-item {% if active == "shopping" %}active{% endif %}">
-                                    <span>🛒</span> <span>{{ tr.t("nav-shopping-list") }}</span>
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                                    </svg>
+                                    <span>{{ tr.t("nav-shopping-list") }}</span>
                                 </a>
                                 {% endif %}
                                 {% if features.show_pantry && !static_mode %}
                                 <a href="{{ prefix }}/pantry" class="menu-item {% if active == "pantry" %}active{% endif %}">
-                                    <span>🥫</span> <span>{{ tr.t("nav-pantry") }}</span>
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7h16v13H4zM3 4h18v3H3zM8 11h8"></path>
+                                    </svg>
+                                    <span>{{ tr.t("nav-pantry") }}</span>
                                 </a>
                                 {% endif %}
                                 <div class="border-t border-line my-1"></div>
                                 {% endif %}
                                 {% if !static_mode %}
                                 <a href="{{ prefix }}/preferences" class="menu-item">
-                                    <span>⚙️</span> <span>Preferences</span>
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.827 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.827 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.827-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.827-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                                        <circle cx="12" cy="12" r="3" stroke-width="2"></circle>
+                                    </svg>
+                                    <span>Preferences</span>
                                 </a>
                                 {% endif %}
+                                {% if !static_mode && viewer.auth_enabled() %}
+                                {% if viewer.is_signed_in() %}
+                                <form action="{{ prefix }}/logout" method="POST">
+                                    <button type="submit" class="menu-item w-full" title="{{ tr.t("signed-in-as") }} {{ viewer.username() }}">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 17l5-5-5-5M15 12H3 M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path>
+                                        </svg>
+                                        <span>{{ tr.t("sign-out") }} ({{ viewer.username() }})</span>
+                                    </button>
+                                </form>
+                                {% else %}
+                                <a href="{{ prefix }}/login" data-login-link class="menu-item">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 17l-5-5 5-5M9 12h12 M12 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"></path>
+                                    </svg>
+                                    <span>{{ tr.t("sign-in") }}</span>
+                                </a>
+                                {% endif %}
+                                {% endif %}
                                 <button onclick="showShortcutsHelp(); document.getElementById('more-dropdown').classList.add('hidden');" class="menu-item">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                     <span>Keyboard Shortcuts</span>
                                 </button>
                                 <button onclick="toggleTheme(); document.getElementById('more-dropdown').classList.add('hidden');" class="menu-item">
-                                    <svg class="w-4 h-4 hidden dark:block" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clip-rule="evenodd"></path></svg>
-                                    <svg class="w-4 h-4 block dark:hidden" fill="currentColor" viewBox="0 0 20 20"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"></path></svg>
+                                    <svg class="w-4 h-4 hidden dark:block" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clip-rule="evenodd"></path></svg>
+                                    <svg class="w-4 h-4 block dark:hidden" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"></path></svg>
                                     <span>Toggle Theme</span>
                                 </button>
                             </div>
@@ -350,6 +422,19 @@
         <main>
             {% block content %}{% endblock %}
         </main>
+
+        {% if !static_mode && viewer.auth_enabled() %}
+        <!-- Shown by sign-in-notice.js when the server refuses a change. -->
+        <div id="refused-notice" role="alert"
+             data-sign-in="{{ tr.t("signed-out-notice") }}" data-role="{{ tr.t("role-forbidden") }}"
+             class="hidden fixed top-4 inset-x-4 z-50 mx-auto max-w-md card p-4 border-l-[3px] border-l-danger bg-danger-soft shadow-[var(--shadow-overlay)] print:hidden">
+            <div class="flex items-center gap-3">
+                <p class="flex-1 text-text" data-refused-text></p>
+                <a href="{{ prefix }}/login" data-login-link data-refused-sign-in class="btn btn-sm">{{ tr.t("sign-in") }}</a>
+                <button type="button" class="icon-btn" data-refused-close aria-label="{{ tr.t("aria-close") }}" title="{{ tr.t("aria-close") }}">&times;</button>
+            </div>
+        </div>
+        {% endif %}
 
         {% if static_mode %}
         <footer class="mt-12 mb-6 text-center text-sm text-faint print:hidden">
@@ -379,7 +464,8 @@
     <script>
         // Translations for JavaScript
         const translations = {
-            noRecipes: {{ tr.t("search-no-results")|json|safe }}
+            noRecipes: {{ tr.t("search-no-results")|json|safe }},
+            seeAll: {{ tr.t("search-see-all")|json|safe }}
         };
 
         const searchInput = document.getElementById('search-input');
@@ -426,7 +512,10 @@
                             `<a href="{{ prefix }}/recipe/${escapeHtml(recipe.path)}" class="search-result block px-4 py-3 hover:bg-sunk border-b border-line last:border-b-0">
                                 <div class="font-medium text-text">${escapeHtml(recipe.name)}</div>
                             </a>`
-                        ).join('');
+                        ).join('') +
+                            `<a href="{{ prefix }}/search?q=${encodeURIComponent(query)}" class="search-see-all sticky bottom-0 block px-4 py-3 bg-surface border-t border-line text-sm font-medium text-accent-text hover:bg-sunk">
+                                ${escapeHtml(translations.seeAll)}
+                            </a>`;
                     }
                     searchResults.classList.remove('hidden');
                 } catch (error) {
@@ -482,6 +571,15 @@
         window.__PREFIX__ = {{ prefix|json|safe }};
         window.__STATIC_MODE__ = {{ static_mode|json|safe }};
         window.__STRINGS__ = { close: {{ tr.t("aria-close")|json|safe }} };
+        // Bring the visitor back to this page after signing in.
+        document.querySelectorAll('[data-login-link]').forEach((link) => {
+            const prefix = window.__PREFIX__;
+            const path = location.pathname.startsWith(prefix)
+                ? location.pathname.slice(prefix.length)
+                : location.pathname;
+            if (path === '/login') return;
+            link.href = `${prefix}/login?next=${encodeURIComponent((path || '/') + location.search)}`;
+        });
     </script>
 
     <!-- Keyboard shortcuts -->

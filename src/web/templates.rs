@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use unic_langid::LanguageIdentifier;
 
 use crate::web::language::FeatureFlags;
+use crate::web::viewer::Viewer;
 
 /// Helper struct for translations in templates
 #[derive(Clone, Debug, Serialize)]
@@ -31,6 +32,47 @@ impl Tr {
         crate::web::i18n::LOCALES.lookup_with_args(&self.lang, key, &args)
     }
 
+    /// Translate a message that shows a scale factor, passed as `$factor` in
+    /// the short form the menu badges use: `1.5`, `0.333`.
+    pub fn tf(&self, key: &str, factor: &f64) -> String {
+        let factor = filters::scale_factor(factor).unwrap_or_else(|_| factor.to_string());
+        let args = std::collections::HashMap::from([(
+            std::borrow::Cow::Borrowed("factor"),
+            fluent::FluentValue::from(factor),
+        )]);
+        crate::web::i18n::LOCALES.lookup_with_args(&self.lang, key, &args)
+    }
+
+    /// Translate a message for a page script to finish: each variable named
+    /// in `names` (space-separated) comes out as `{name}`, for the script to
+    /// replace with a value it only learns later.
+    pub fn tp(&self, key: &str, names: &str) -> String {
+        let args = names
+            .split_whitespace()
+            .map(|name| {
+                (
+                    std::borrow::Cow::Owned(name.to_string()),
+                    fluent::FluentValue::from(format!("{{{name}}}")),
+                )
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        crate::web::i18n::LOCALES.lookup_with_args(&self.lang, key, &args)
+    }
+
+    /// Translate a message whose variables are all text, named in `args`.
+    pub fn ta(&self, key: &str, args: &[(&str, &str)]) -> String {
+        let args = args
+            .iter()
+            .map(|(name, value)| {
+                (
+                    std::borrow::Cow::Owned(name.to_string()),
+                    fluent::FluentValue::from(value.to_string()),
+                )
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        crate::web::i18n::LOCALES.lookup_with_args(&self.lang, key, &args)
+    }
+
     pub fn lang_string(&self) -> String {
         self.lang.to_string()
     }
@@ -46,6 +88,125 @@ mod tr_tests {
         let tr = Tr::new(langid!("en-US"));
         assert_eq!(tr.tn("recipes-count", &1), "1 recipe");
         assert_eq!(tr.tn("recipes-count", &3), "3 recipes");
+    }
+
+    #[test]
+    fn placeholders_are_left_for_the_script() {
+        let tr = Tr::new(langid!("fr-FR"));
+        assert_eq!(
+            tr.tp("picture-target-step", "step text"),
+            "Étape {step} : {text}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod scale_factor_tests {
+    use super::filters::scale_factor;
+
+    #[test]
+    fn drops_trailing_zeros() {
+        assert_eq!(scale_factor(&2.0).unwrap(), "2");
+        assert_eq!(scale_factor(&0.5).unwrap(), "0.5");
+        assert_eq!(scale_factor(&1.25).unwrap(), "1.25");
+    }
+
+    #[test]
+    fn rounds_to_three_places() {
+        assert_eq!(scale_factor(&(1.0 / 3.0)).unwrap(), "0.333");
+        assert_eq!(scale_factor(&(2.0 / 3.0)).unwrap(), "0.667");
+        assert_eq!(scale_factor(&(5.0 / 3.0)).unwrap(), "1.667");
+        // Rounding up to a whole number leaves no decimal point behind.
+        assert_eq!(scale_factor(&4.9999999).unwrap(), "5");
+    }
+}
+
+#[cfg(test)]
+mod is_web_url_tests {
+    use super::filters::is_web_url;
+
+    #[test]
+    fn accepts_http_and_https() {
+        assert!(is_web_url("https://example.com/recipe").unwrap());
+        assert!(is_web_url("http://example.com").unwrap());
+        assert!(is_web_url(" https://example.com ").unwrap());
+    }
+
+    #[test]
+    fn rejects_other_schemes_and_plain_text() {
+        assert!(!is_web_url("javascript:alert(1)").unwrap());
+        assert!(!is_web_url("mailto:me@example.com").unwrap());
+        assert!(!is_web_url("Grandma's cookbook").unwrap());
+        assert!(!is_web_url("example.com").unwrap());
+        assert!(!is_web_url("see https://example.com").unwrap());
+    }
+}
+
+#[cfg(test)]
+mod reference_link_tests {
+    use super::{reference_label, reference_path};
+
+    #[test]
+    fn a_recipe_links_to_its_page() {
+        assert_eq!(
+            reference_path("./Salads/Caprese", false, false),
+            "recipe/Salads/Caprese"
+        );
+        assert_eq!(
+            reference_path("./Salads/Caprese", false, true),
+            "recipe/Salads/Caprese.html"
+        );
+    }
+
+    #[test]
+    fn a_menu_links_to_the_menu_however_it_was_written() {
+        for name in ["./Brunches/Sunday.menu", "./Brunches/Sunday"] {
+            assert_eq!(
+                reference_path(name, true, false),
+                "recipe/Brunches/Sunday.menu"
+            );
+            // `cook build web` writes menus under `menu/`, not `recipe/`.
+            assert_eq!(
+                reference_path(name, true, true),
+                "menu/Brunches/Sunday.html"
+            );
+        }
+    }
+
+    #[test]
+    fn labels_drop_the_dot_slash_and_the_extension() {
+        assert_eq!(
+            reference_label("./Brunches/Sunday.menu"),
+            "Brunches › Sunday"
+        );
+        assert_eq!(reference_label("./Risotto"), "Risotto");
+    }
+}
+
+#[cfg(test)]
+mod link_urls_tests {
+    use super::filters::link_urls;
+
+    #[test]
+    fn links_web_urls_and_keeps_trailing_punctuation_outside() {
+        assert_eq!(
+            link_urls("See https://example.com/guide?q=1&lang=en.").unwrap(),
+            "See <a href=\"https://example.com/guide?q=1&amp;lang=en\" class=\"text-info hover:underline\" \
+             target=\"_blank\" rel=\"noopener noreferrer\">https://example.com/guide?q=1&amp;lang=en</a>."
+        );
+    }
+
+    #[test]
+    fn escapes_the_rest_of_the_note() {
+        assert_eq!(
+            link_urls("<img src=x onerror=\"x()\"> & javascript:alert(1)").unwrap(),
+            "&lt;img src=x onerror=&quot;x()&quot;&gt; &amp; javascript:alert(1)"
+        );
+    }
+
+    #[test]
+    fn leaves_text_without_a_host_as_text() {
+        assert_eq!(link_urls("try http://").unwrap(), "try http://");
     }
 }
 
@@ -87,13 +248,80 @@ mod inline_code_tests {
 
 mod filters {
     use askama::Result;
+    use regex::Regex;
+    use std::sync::LazyLock;
     use url::Url;
+
+    /// The `/tag/<slug>` segment of a tag, for linking a recipe's tags.
+    pub fn tag_slug(tag: &str) -> Result<String> {
+        Ok(crate::web::tags::tag_slug(tag))
+    }
 
     pub fn hostname(url: &str) -> Result<String> {
         Ok(Url::parse(url)
             .ok()
             .and_then(|u| u.host_str().map(String::from))
             .unwrap_or_else(|| url.to_string()))
+    }
+
+    /// True when a metadata value is an absolute http(s) URL, so templates
+    /// can render it as a link. Other schemes (`javascript:`, `data:`, …)
+    /// stay plain text.
+    pub fn is_web_url(value: &str) -> Result<bool> {
+        let value = value.trim();
+        if value.contains(char::is_whitespace) {
+            return Ok(false);
+        }
+        Ok(Url::parse(value)
+            .map(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
+            .unwrap_or(false))
+    }
+
+    /// Escape a recipe note and turn its http(s) URLs into links that open in
+    /// a new tab, the way cooking mode shows the same note (`noteHTML` in
+    /// `static/js/cooking-mode.js`). Trailing `.,;:!?` stay outside the link,
+    /// and anything that is not an absolute http(s) URL stays plain text.
+    ///
+    /// Escapes every segment itself, so callers MUST use `|safe`.
+    pub fn link_urls(text: &str) -> Result<String> {
+        static URL_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r#"https?://[^\s<>"']+"#).unwrap());
+        let mut out = String::with_capacity(text.len());
+        let mut offset = 0;
+        for found in URL_RE.find_iter(text) {
+            let url = found
+                .as_str()
+                .trim_end_matches(['.', ',', ';', ':', '!', '?']);
+            out.push_str(&escape(&text[offset..found.start()])?);
+            let link = Url::parse(url)
+                .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some());
+            let url_html = escape(url)?;
+            if link {
+                out.push_str(&format!(
+                    r#"<a href="{url_html}" class="text-info hover:underline" target="_blank" rel="noopener noreferrer">{url_html}</a>"#
+                ));
+            } else {
+                out.push_str(&url_html);
+            }
+            offset = found.start() + url.len();
+        }
+        out.push_str(&escape(&text[offset..])?);
+        Ok(out)
+    }
+
+    fn escape(text: &str) -> Result<String> {
+        Ok(askama::filters::escape(askama::Html, text)?.to_string())
+    }
+
+    /// A scale factor as short decimal text, for a menu's badges and recipe
+    /// links alike: rounded to 3 places, without trailing zeros. `1/3` reads
+    /// `0.333`, `2.0` reads `2`.
+    pub fn scale_factor(value: &f64) -> Result<String> {
+        let text = format!("{value:.3}");
+        if !text.contains('.') {
+            return Ok(text);
+        }
+        Ok(text.trim_end_matches('0').trim_end_matches('.').to_string())
     }
 
     /// Render Markdown-style `inline code` spans as `<code>` elements.
@@ -138,6 +366,8 @@ pub struct ErrorTemplate {
     pub static_mode: bool,
     pub repo_url: Option<String>,
     pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
 }
 
 pub struct TodaysMenu {
@@ -155,11 +385,140 @@ pub struct RecipesTemplate {
     pub items: Vec<RecipeItem>,
     pub todays_menu: Option<TodaysMenu>,
     pub new_recipe_url: String,
+    pub new_menu_url: String,
+    pub new_plan_url: String,
+    /// `/random` link for the current folder; `None` hides the button.
+    pub random_recipe_url: Option<String>,
     pub tr: Tr,
     pub prefix: String,
     pub static_mode: bool,
     pub repo_url: Option<String>,
     pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
+}
+
+/// The `/search` page: every hit of the search box's query, best first, as
+/// the recipe index's cards.
+#[cfg(feature = "server")]
+#[derive(Template)]
+#[template(path = "search.html")]
+pub struct SearchTemplate {
+    pub active: String,
+    pub query: String,
+    pub count: usize,
+    pub items: Vec<RecipeItem>,
+    pub tr: Tr,
+    pub prefix: String,
+    pub static_mode: bool,
+    pub repo_url: Option<String>,
+    pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
+}
+
+/// One tag in a list of tags: the `/tags` page, or the tags a tag page can
+/// be narrowed down by.
+pub struct TagSummary {
+    pub name: String,
+    /// The tag as it appears in `/tag/<slug>`: see [`crate::web::tags::tag_slug`].
+    pub slug: String,
+    pub count: usize,
+}
+
+/// A tag shown as a card on `/tags`, like a collection of recipes.
+pub struct TagCollection {
+    pub name: String,
+    pub slug: String,
+    pub count: usize,
+    /// Up to four pictures of its recipes, for the card's cover.
+    pub pictures: Vec<String>,
+    /// The names of its first recipes.
+    pub recipes: Vec<String>,
+    /// How many of its recipes `recipes` leaves out.
+    pub more: usize,
+}
+
+/// The tags starting with one letter, on `/tags`.
+pub struct TagLetter {
+    /// The letter, without accents, or `#` for a tag that starts otherwise.
+    pub letter: String,
+    pub tags: Vec<TagSummary>,
+}
+
+#[derive(Template)]
+#[template(path = "tags.html")]
+pub struct TagsTemplate {
+    pub active: String,
+    /// How many tags the collection has.
+    pub count: usize,
+    /// The most used tags, as cards.
+    pub popular: Vec<TagCollection>,
+    /// Every tag by its first letter; empty when `popular` already shows
+    /// them all.
+    pub letters: Vec<TagLetter>,
+    /// Every tag, most used first; empty when `letters` is.
+    pub by_count: Vec<TagSummary>,
+    pub tr: Tr,
+    pub prefix: String,
+    pub static_mode: bool,
+    pub repo_url: Option<String>,
+    pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
+}
+
+#[derive(Template)]
+#[template(path = "tag.html")]
+pub struct TagTemplate {
+    pub active: String,
+    /// The tag's spelling, or the requested slug when no recipe carries it.
+    pub name: String,
+    pub slug: String,
+    /// The tag first in each recipe's tags.
+    pub items: Vec<RecipeItem>,
+    /// `items.len()`, for the plural rules of the count line.
+    pub count: usize,
+    /// Up to four pictures of its recipes, for the page's header.
+    pub pictures: Vec<String>,
+    /// The other tags of its recipes, most shared first, to narrow it down.
+    pub related: Vec<TagSummary>,
+    pub tr: Tr,
+    pub prefix: String,
+    pub static_mode: bool,
+    pub repo_url: Option<String>,
+    pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
+}
+
+impl TagTemplate {
+    /// The count line for 0 to `count` recipes, as a JSON array, so the page
+    /// can say how many recipes are left once narrowed down, in the plural
+    /// rules of its language.
+    pub fn count_labels(&self) -> String {
+        let labels: Vec<String> = (0..=self.count)
+            .map(|n| self.tr.tn("recipes-count", &n))
+            .collect();
+        serde_json::to_string(&labels).unwrap_or_else(|_| "[]".to_string())
+    }
+}
+
+/// The servings stepper of a recipe that declares a number of servings.
+pub struct ServingsScale {
+    /// The recipe's own `servings`.
+    pub base: u32,
+    /// The servings the page is scaled to.
+    pub chosen: f64,
+}
+
+impl ServingsScale {
+    /// The servings the recipe was written for, when the page is scaled away
+    /// from them: times, pan sizes and seasoning do not always scale with the
+    /// quantities, so the page says what the author wrote it for.
+    pub fn original_servings(&self) -> Option<usize> {
+        (self.chosen != f64::from(self.base)).then_some(self.base as usize)
+    }
 }
 
 #[derive(Template)]
@@ -169,7 +528,11 @@ pub struct RecipeTemplate {
     pub recipe: RecipeData,
     pub recipe_path: String,
     pub breadcrumbs: Vec<String>,
+    /// The factor the quantities were scaled by.
     pub scale: f64,
+    /// Set when the recipe declares servings: the stepper then counts
+    /// servings instead of showing `scale`.
+    pub servings: Option<ServingsScale>,
     pub tags: Vec<String>,
     pub ingredients: Vec<IngredientData>,
     pub cookware: Vec<CookwareData>,
@@ -180,6 +543,8 @@ pub struct RecipeTemplate {
     pub static_mode: bool,
     pub repo_url: Option<String>,
     pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
 }
 
 impl RecipeTemplate {
@@ -199,15 +564,15 @@ impl RecipeTemplate {
                             "quantity": ing.quantity,
                             "unit": ing.unit,
                             "note": ing.note,
-                            "is_optional": ing.is_optional,
+                            "optional": ing.optional,
                         })
                     })
                     .collect();
 
-                let steps: Vec<serde_json::Value> = section
+                let items: Vec<serde_json::Value> = section
                     .items
                     .iter()
-                    .filter_map(|item| match item {
+                    .map(|item| match item {
                         RecipeSectionItem::Step(step) => {
                             let step_ingredients: Vec<serde_json::Value> = step
                                 .ingredients
@@ -223,15 +588,18 @@ impl RecipeTemplate {
                                 })
                                 .collect();
 
-                            Some(serde_json::json!({
+                            serde_json::json!({
                                 "type": "step",
                                 "number": step.number,
                                 "globalNumber": section.step_offset + step.number,
                                 "image": step.image_path,
                                 "ingredients": step_ingredients,
-                            }))
+                            })
                         }
-                        RecipeSectionItem::Note(_) => None,
+                        RecipeSectionItem::Note(text) => serde_json::json!({
+                            "type": "note",
+                            "text": text,
+                        }),
                     })
                     .collect();
 
@@ -239,7 +607,7 @@ impl RecipeTemplate {
                     "name": section.name,
                     "stepOffset": section.step_offset,
                     "ingredients": ingredients,
-                    "steps": steps,
+                    "items": items,
                 })
             })
             .collect();
@@ -249,6 +617,8 @@ impl RecipeTemplate {
             "scale": self.scale,
             "image": self.image_path,
             "sections": sections,
+            "optionalLabel": self.tr.t("recipe-optional"),
+            "noteLabel": self.tr.t("recipe-cooking-note"),
         });
 
         // Escape </script> sequences to prevent premature script tag closing
@@ -374,8 +744,15 @@ fn step_text(step: &StepData) -> String {
         match item {
             StepItem::Text(t) => out.push_str(t),
             StepItem::Ingredient { name, .. } => out.push_str(name),
-            StepItem::Cookware(c) => out.push_str(c),
-            StepItem::Timer(t) => out.push_str(t),
+            StepItem::Cookware { name, note } => {
+                out.push_str(name);
+                if let Some(n) = note {
+                    out.push_str(" (");
+                    out.push_str(n);
+                    out.push(')');
+                }
+            }
+            StepItem::Timer { display, .. } => out.push_str(display),
             StepItem::Quantity(q) => out.push_str(q),
             StepItem::LineBreak => out.push(' '),
         }
@@ -475,15 +852,24 @@ pub struct MenuTemplate {
     pub name: String,
     pub recipe_path: String,
     pub breadcrumbs: Vec<String>,
+    /// The factor the menu was scaled by.
     pub scale: f64,
+    /// Set when the menu declares servings: the stepper then counts servings
+    /// instead of showing `scale`.
+    pub servings: Option<ServingsScale>,
     pub metadata: Option<RecipeMetadata>,
     pub sections: Vec<MenuSection>,
+    /// Set when the menu is a meal plan: the page shows `sections` as a
+    /// calendar instead of one card each.
+    pub plan: Option<crate::web::plan::PlanView>,
     pub image_path: Option<String>,
     pub tr: Tr,
     pub prefix: String,
     pub static_mode: bool,
     pub repo_url: Option<String>,
     pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
 }
 
 #[cfg(feature = "server")]
@@ -496,6 +882,8 @@ pub struct ShoppingListTemplate {
     pub static_mode: bool,
     pub repo_url: Option<String>,
     pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
 }
 
 #[cfg(feature = "server")]
@@ -516,6 +904,25 @@ pub struct PreferencesTemplate {
     pub static_mode: bool,
     pub repo_url: Option<String>,
     pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
+}
+
+#[cfg(feature = "server")]
+#[derive(Template)]
+#[template(path = "aisles.html")]
+pub struct AislesTemplate {
+    pub active: String,
+    /// What `GET /api/aisles` returns; the page draws itself from it and
+    /// from each change's answer.
+    pub aisles: serde_json::Value,
+    pub tr: Tr,
+    pub prefix: String,
+    pub static_mode: bool,
+    pub repo_url: Option<String>,
+    pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
 }
 
 #[cfg(feature = "server")]
@@ -525,11 +932,18 @@ pub struct PantryTemplate {
     pub active: String,
     pub configured: bool,
     pub sections: Vec<PantrySection>,
+    /// How many items each filter above the list would show.
+    pub counts: PantryCounts,
+    /// Why the pantry file could not be read, when it could not; the page
+    /// shows it rather than an empty pantry someone might start filling.
+    pub load_error: Option<String>,
     pub tr: Tr,
     pub prefix: String,
     pub static_mode: bool,
     pub repo_url: Option<String>,
     pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
 }
 
 #[cfg(feature = "server")]
@@ -538,14 +952,44 @@ pub struct PantryTemplate {
 pub struct EditTemplate {
     pub active: String,
     pub recipe_name: String,
+    /// A `.menu` file: the toolbar gets the Day, Meal and Add recipe helpers.
+    pub is_menu: bool,
     pub recipe_path: String,
     pub content: String,
-    pub base_path: String,
+    /// Largest title picture upload the server takes, checked in the browser
+    /// before sending so a too-big file fails at once rather than after it.
+    pub max_image_bytes: usize,
+    /// Longest edge the server stores a title picture at; the browser scales
+    /// a photo down to it before sending.
+    pub max_image_edge: u32,
     pub tr: Tr,
     pub prefix: String,
     pub static_mode: bool,
     pub repo_url: Option<String>,
     pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
+}
+
+/// The frame fields of the new-plan form, as the form shows them.
+#[cfg(feature = "server")]
+pub struct NewPlanForm {
+    /// `YYYY-MM-DD`.
+    pub start: String,
+    pub days: String,
+    pub min_days: u32,
+    pub max_days: u32,
+    pub servings: String,
+    pub meals: Vec<NewPlanMeal>,
+}
+
+#[cfg(feature = "server")]
+pub struct NewPlanMeal {
+    /// The form field, e.g. `breakfast`.
+    pub field: &'static str,
+    /// The meal's name in the page language, as the plan will write it.
+    pub label: String,
+    pub checked: bool,
 }
 
 #[cfg(feature = "server")]
@@ -556,10 +1000,35 @@ pub struct NewTemplate {
     pub tr: Tr,
     pub error: Option<String>,
     pub filename: Option<String>,
+    /// The form creates a `.menu` file rather than a `.cook` recipe.
+    pub is_menu: bool,
+    /// The `.menu` is a meal plan: the form asks for its frame too.
+    pub is_plan: bool,
+    pub plan: NewPlanForm,
     pub prefix: String,
     pub static_mode: bool,
     pub repo_url: Option<String>,
     pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
+}
+
+#[cfg(feature = "server")]
+#[derive(Template)]
+#[template(path = "login.html")]
+pub struct LoginTemplate {
+    pub active: String,
+    /// Where to go after signing in, relative to the URL prefix.
+    pub next: String,
+    /// Echoed back after a failed attempt so it need not be retyped.
+    pub username: String,
+    pub failed: bool,
+    pub tr: Tr,
+    pub prefix: String,
+    pub static_mode: bool,
+    pub repo_url: Option<String>,
+    pub features: FeatureFlags,
+    pub viewer: Viewer,
 }
 
 #[cfg(feature = "server")]
@@ -577,6 +1046,27 @@ pub struct PantryItem {
     pub bought: Option<String>,
     pub expire: Option<String>,
     pub low: Option<String>,
+    /// `quantity` as the page shows it, `250 g` for `250%g`; empty without one.
+    pub quantity_text: String,
+    /// `low` shown the same way.
+    pub low_text: String,
+    /// `"out"`, `"low"` or `"ok"`, judged as `cook pantry depleted` judges it.
+    pub stock: &'static str,
+    /// `"expired"`, `"today"`, `"soon"` (within the week `cook pantry
+    /// expiring` looks ahead), `"later"`, or `""` with no readable date.
+    pub expiry: &'static str,
+    /// Days until it expires, or since it did; 0 without a date.
+    pub expiry_days: usize,
+}
+
+/// The number of items behind each filter on the pantry page.
+#[cfg(feature = "server")]
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct PantryCounts {
+    pub all: usize,
+    pub low: usize,
+    pub out: usize,
+    pub expiring: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -597,6 +1087,22 @@ pub struct RecipeItem {
     pub is_menu: bool,
     pub modified_at: Option<u64>,
     pub created_at: Option<u64>,
+    /// The folder the recipe is in, on pages that gather recipes from
+    /// several folders; `None` in a folder's own listing.
+    pub folder: Option<String>,
+    /// How long the recipe takes, from its `time` metadata, as written.
+    pub time: Option<String>,
+    /// Its `servings` metadata, as written.
+    pub servings: Option<String>,
+    /// Its `difficulty` metadata, as written.
+    pub difficulty: Option<String>,
+}
+
+impl RecipeItem {
+    /// Whether the card has a time, servings or difficulty line.
+    pub fn has_facts(&self) -> bool {
+        self.time.is_some() || self.servings.is_some() || self.difficulty.is_some()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -630,16 +1136,30 @@ pub struct IngredientData {
     /// Preparation note from Cooklang shorthand notation (e.g., "@tomatoes{2}(diced)" -> "diced")
     pub note: Option<String>,
     pub reference_path: Option<String>,
-    pub is_optional: bool,
+    /// What the link to `reference_path` adds so the recipe opens at the size
+    /// this one asks for — see [`reference_query`]. Empty otherwise.
+    pub reference_query: String,
+    /// Marked optional in the recipe (`@?chives`). Required and optional
+    /// amounts of one ingredient are listed as two entries.
+    pub optional: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CookwareData {
     pub name: String,
+    /// Preparation or descriptive note from Cooklang shorthand notation,
+    /// e.g. `#pot{}(big)` -> "big".
+    pub note: Option<String>,
+    /// Marked optional in the recipe (`#?splatter guard{}`).
+    pub optional: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RecipeSection {
+    /// One-based position among the parsed recipe's sections, counting the
+    /// empty ones this page leaves out: the `S` of a `Recipe.S.N.jpg` step
+    /// picture.
+    pub number: usize,
     pub name: Option<String>,
     pub items: Vec<RecipeSectionItem>,
     pub step_offset: usize,
@@ -679,11 +1199,27 @@ pub enum StepItem {
     Ingredient {
         name: String,
         reference_path: Option<String>,
+        /// As on [`IngredientData::reference_query`].
+        reference_query: String,
     },
-    Cookware(String),
-    Timer(String),
+    Cookware {
+        name: String,
+        note: Option<String>,
+    },
+    Timer {
+        display: String,
+        seconds: Option<i64>,
+    },
     Quantity(String),
     LineBreak,
+}
+
+/// The text of a menu line that is only a meal heading (`Breakfast:`).
+pub fn meal_header(line: &[MenuSectionItem]) -> Option<&str> {
+    match line {
+        [MenuSectionItem::Text(text)] if text.trim().ends_with(':') => Some(text),
+        _ => None,
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -692,12 +1228,58 @@ pub struct MenuSection {
     pub lines: Vec<Vec<MenuSectionItem>>,
 }
 
+/// Where a menu's reference to `name` leads, below the site prefix: the
+/// recipe's page, or for a `menu` the other menu's page — `menu/<path>.html`
+/// on a static site, and `recipe/<path>.menu` on the server, whose extension
+/// keeps a recipe of the same name from answering instead.
+pub fn reference_path(name: &str, menu: bool, static_mode: bool) -> String {
+    let path = name.strip_prefix("./").unwrap_or(name);
+    match (menu, static_mode) {
+        (true, true) => format!("menu/{}.html", path.trim_end_matches(".menu")),
+        (true, false) => format!("recipe/{}.menu", path.trim_end_matches(".menu")),
+        (false, true) => format!("recipe/{path}.html"),
+        (false, false) => format!("recipe/{path}"),
+    }
+}
+
+/// The query that opens a referenced recipe `factor` times its own size, as
+/// a menu's links do: by servings when it declares a whole number of them,
+/// since its page counts servings, otherwise by the multiplier. Empty at ×1,
+/// or when the factor is unknown.
+pub fn reference_query(factor: Option<f64>, servings: Option<u32>) -> String {
+    let Some(factor) = factor.filter(|f| f.is_finite() && *f > 0.0) else {
+        return String::new();
+    };
+    // Compared as written, so that a factor a hair off 1 links plainly too.
+    let text = |value: f64| filters::scale_factor(&value).unwrap_or_default();
+    if text(factor) == "1" {
+        return String::new();
+    }
+    match servings.filter(|&n| n > 0) {
+        Some(n) => format!("?servings={}", text(f64::from(n) * factor)),
+        None => format!("?scale={}", text(factor)),
+    }
+}
+
+/// A menu's reference as the page names it: `Brunches › Sunday`, without the
+/// `./` or a `.menu` it was written with.
+pub fn reference_label(name: &str) -> String {
+    let path = name.strip_prefix("./").unwrap_or(name);
+    path.trim_end_matches(".menu").replace('/', " › ")
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub enum MenuSectionItem {
     Text(String),
     RecipeReference {
         name: String,
         scale: Option<f64>,
+        /// `scale` as servings of the referenced recipe, when it declares
+        /// them: its link then carries `?servings=` instead of `?scale=`.
+        servings: Option<f64>,
+        /// The reference is to another menu (`@./Brunches/Sunday.menu{}`):
+        /// it links to that menu's page and is labelled as a menu.
+        menu: bool,
     },
     Ingredient {
         name: String,
@@ -807,6 +1389,8 @@ pub struct ApiDocsTemplate {
     pub static_mode: bool,
     pub repo_url: Option<String>,
     pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
 }
 
 /// Askama's axum integration lived in the `askama_axum` crate, which was
@@ -838,14 +1422,19 @@ macro_rules! impl_into_response {
 impl_into_response!(
     ErrorTemplate,
     RecipesTemplate,
+    SearchTemplate,
+    TagsTemplate,
+    TagTemplate,
     RecipeTemplate,
     MenuTemplate,
     ShoppingListTemplate,
     PreferencesTemplate,
     PantryTemplate,
+    AislesTemplate,
     EditTemplate,
     NewTemplate,
     ApiDocsTemplate,
+    LoginTemplate,
 );
 
 /// The two large templates are handed around boxed, and `Box<T>` is not

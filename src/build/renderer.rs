@@ -5,6 +5,7 @@ use crate::web::builders::{
     RecipesBuildInput,
 };
 use crate::web::language::FeatureFlags;
+use crate::web::tags::{build_tag_template, build_tags_template, group_by_tag, TagsBuildInput};
 use anyhow::Result;
 use askama::Template;
 use camino::{Utf8Path, Utf8PathBuf};
@@ -17,6 +18,7 @@ pub fn render_index(
     base_url: Option<&str>,
     repo_url: Option<&str>,
     lang: &LanguageIdentifier,
+    features: FeatureFlags,
 ) -> Result<()> {
     let relpath = Utf8PathBuf::from("index.html");
     let prefix = compute_prefix(base_url, &relpath);
@@ -27,13 +29,16 @@ pub fn render_index(
         lang: lang.clone(),
         static_mode: true,
         repo_url: repo_url.map(String::from),
-        features: FeatureFlags::default(),
+        features,
+        viewer: Default::default(),
+        exclude: Some(output),
     })?;
     let html = template.render()?;
     write_html(output, &relpath, &html)
 }
 
 /// Render one directory listing page.
+#[allow(clippy::too_many_arguments)]
 pub fn render_directory(
     source: &Utf8Path,
     output: &Utf8Path,
@@ -41,6 +46,7 @@ pub fn render_directory(
     base_url: Option<&str>,
     repo_url: Option<&str>,
     lang: &LanguageIdentifier,
+    features: FeatureFlags,
 ) -> Result<()> {
     let relpath = Utf8PathBuf::from(format!("directory/{sub_path}.html"));
     let prefix = compute_prefix(base_url, &relpath);
@@ -51,10 +57,56 @@ pub fn render_directory(
         lang: lang.clone(),
         static_mode: true,
         repo_url: repo_url.map(String::from),
-        features: FeatureFlags::default(),
+        features,
+        viewer: Default::default(),
+        exclude: Some(output),
     })?;
     let html = template.render()?;
     write_html(output, &relpath, &html)
+}
+
+/// Render `tags.html` and one `tag/<slug>.html` per tag of `tree`, which is
+/// already pruned of the output directory. Returns the slugs written.
+pub fn render_tags(
+    source: &Utf8Path,
+    output: &Utf8Path,
+    tree: &cooklang_find::RecipeTree,
+    base_url: Option<&str>,
+    repo_url: Option<&str>,
+    lang: &LanguageIdentifier,
+    features: FeatureFlags,
+) -> Result<Vec<String>> {
+    let input = |prefix| TagsBuildInput {
+        url_prefix: prefix,
+        lang: lang.clone(),
+        static_mode: true,
+        repo_url: repo_url.map(String::from),
+        features,
+        viewer: Default::default(),
+    };
+
+    // A slug holds no `/`, so every tag page sits one folder down and one
+    // prefix serves the pictures of all their cards.
+    let tag_prefix = compute_prefix(base_url, Utf8Path::new("tag/index.html"));
+    let groups = group_by_tag(tree, source, &tag_prefix);
+
+    // The index sits a folder up, so its covers need pictures from its own
+    // prefix, unless the site has an absolute base URL.
+    let relpath = Utf8PathBuf::from("tags.html");
+    let prefix = compute_prefix(base_url, &relpath);
+    let index_groups = (prefix != tag_prefix).then(|| group_by_tag(tree, source, &prefix));
+    let html =
+        build_tags_template(input(&prefix), index_groups.as_deref().unwrap_or(&groups)).render()?;
+    write_html(output, &relpath, &html)?;
+
+    let mut slugs = Vec::with_capacity(groups.len());
+    for group in &groups {
+        let relpath = Utf8PathBuf::from(format!("tag/{}.html", group.slug));
+        let html = build_tag_template(input(&tag_prefix), &group.slug, &groups).render()?;
+        write_html(output, &relpath, &html)?;
+        slugs.push(group.slug.clone());
+    }
+    Ok(slugs)
 }
 
 fn compute_prefix(base_url: Option<&str>, relpath: &Utf8Path) -> String {
@@ -70,6 +122,7 @@ fn compute_prefix(base_url: Option<&str>, relpath: &Utf8Path) -> String {
 /// the output tree, so the page-relative `prefix` is identical regardless of
 /// which one we end up writing. We render once and pick the destination path
 /// based on whether the entry turned out to be a menu.
+#[allow(clippy::too_many_arguments)]
 pub fn render_recipe(
     source: &Utf8Path,
     output: &Utf8Path,
@@ -78,6 +131,7 @@ pub fn render_recipe(
     base_url: Option<&str>,
     repo_url: Option<&str>,
     lang: &LanguageIdentifier,
+    features: FeatureFlags,
 ) -> Result<()> {
     let trimmed = recipe_relpath
         .trim_end_matches(".cook")
@@ -94,10 +148,12 @@ pub fn render_recipe(
         recipe_path: trimmed,
         aisle_path,
         scale: 1.0,
+        servings: None,
         lang: lang.clone(),
         static_mode: true,
         repo_url: repo_url.map(String::from),
-        features: FeatureFlags::default(),
+        features,
+        viewer: Default::default(),
     })?;
 
     match kind {

@@ -17,11 +17,11 @@
 //!
 //! # Two things `cooklang-reports` does that this crate cannot stop
 //!
-//! - **It parses the recipe itself**, with `CooklangParser::canonical` (every
-//!   extension on, no unit converter) rather than the configuration [`PARSER`]
-//!   uses. So a recipe may render here and fail [`parse_recipe`], or the
-//!   reverse, and the quantities a template sees are not necessarily the ones
-//!   [`recipe::read`] would produce.
+//! - **It parses the recipe itself**, with `CooklangParser::canonical`: no
+//!   extensions, like [`PARSER`], but no unit converter and none of
+//!   [`parse_recipe`]'s options. So a recipe may render here and fail
+//!   [`parse_recipe`], or the reverse, and the quantities a template sees are
+//!   not necessarily the ones [`recipe::read`] would produce.
 //! - **It writes warnings straight to stderr.** Recipe warnings, aisle and
 //!   pantry warnings, and a datastore key it could not find are all
 //!   `eprintln!`ed from inside the render call. Nothing reaches this crate, so
@@ -158,10 +158,16 @@ fn recipe_text(base_path: &Utf8Path, source: RecipeSource) -> Result<String, Cor
         RecipeSource::Path(lookup) => {
             let entry = get_recipe(base_path, lookup.as_str())?;
             let path = entry.path().cloned().unwrap_or(lookup);
-            entry.content().map_err(|source| CoreError::Io {
-                path,
-                source: entry_error(source),
-            })
+            // cooklang-reports parses the text itself, and its frontmatter
+            // fence check runs on the raw text — a BOM would hide the whole
+            // front matter from `{{ title }}` and friends (#712).
+            entry
+                .content()
+                .map(|content| crate::strip_bom(&content).to_string())
+                .map_err(|source| CoreError::Io {
+                    path,
+                    source: entry_error(source),
+                })
         }
     }
 }

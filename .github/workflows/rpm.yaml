@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - packaging/fedora/**
+      - packaging/**
       - .github/workflows/rpm.yaml
 
 env:
@@ -17,6 +17,10 @@ env:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   rpm:
@@ -30,7 +34,10 @@ jobs:
           - arch: aarch64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    container: fedora:latest
+    timeout-minutes: 60
+    # Deliberately the moving tag: this job exists to catch the current Fedora
+    # breaking the spec, which a pinned digest would hide.
+    container: fedora:latest # zizmor: ignore[unpinned-images]
     steps:
       # actions/checkout needs git, so the tools come first. Rust comes from
       # the distribution rather than rustup: that is the toolchain the spec's
@@ -40,7 +47,9 @@ jobs:
         run: dnf install -y rpm-build gcc git tar xz curl npm rust cargo
 
       - name: Setup | Checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The container runs as root while the checkout is owned by the runner
       # user, which git rejects as "dubious ownership" — and `git archive`
@@ -49,28 +58,19 @@ jobs:
       - name: Setup | Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      # The same source drop the release workflow attaches: `git archive` plus
-      # the two npm-generated web assets, so no Node.js is needed inside the
-      # RPM build itself.
+      # Without an argument build-rpm.sh makes its own source tarball with
+      # packaging/source-tarball.sh — the script behind the release asset —
+      # so only the web assets are needed from npm, not Node.js in the build.
       - name: Build | RPM
         run: |
           set -euo pipefail
-          npm install
+          npm ci
           npm run build-css
           npm run build-js
-
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-          prefix="cookcli-$version"
-          mkdir -p dist
-          git archive --format=tar --prefix="$prefix/" HEAD | tar -x -C dist
-          install -D static/css/output.css "dist/$prefix/static/css/output.css"
-          install -D static/js/editor.bundle.js "dist/$prefix/static/js/editor.bundle.js"
-          tar -czf "cook-$version-source.tar.gz" -C dist "$prefix"
-
-          ./packaging/fedora/build-rpm.sh "cook-$version-source.tar.gz"
+          ./packaging/fedora/build-rpm.sh
 
       - name: Upload | RPMs
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cook-rpm-${{ matrix.arch }}
           if-no-files-found: error
