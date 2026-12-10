@@ -791,6 +791,7 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
                                             .as_ref()
                                             .and_then(|q| q.unit().as_ref().map(|u| u.to_string())),
                                         note: ing.note.clone(),
+                                        optional: ing.modifiers().is_optional(),
                                     });
                                 }
                             }
