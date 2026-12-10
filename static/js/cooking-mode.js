@@ -181,8 +181,9 @@
                 ingredientsHTML = '<div class="cooking-step-ingredients">' +
                     card.ingredients.map(function(ing) {
                         const qty = [ing.quantity, ing.unit].filter(Boolean).join(' ');
+                        const optional = ing.optional ? ' (Optional)' : '';
                         const note = ing.note ? ' (' + escapeHTML(ing.note) + ')' : '';
-                        return '<span>' + escapeHTML(ing.name) + (qty ? ': ' + escapeHTML(qty) : '') + note + '</span>';
+                        return '<span>' + escapeHTML(ing.name) + (qty ? ': ' + escapeHTML(qty) : '') + note + optional + '</span>';
                     }).join('') + '</div>';
             }
             div.innerHTML =
