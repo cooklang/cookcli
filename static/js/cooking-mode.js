@@ -158,6 +158,7 @@
             if (card.ingredients.length > 0) {
                 const items = card.ingredients.map(function(ing) {
                     const qty = [ing.quantity, ing.unit].filter(Boolean).join(' ');
+                    const optional = ing.is_optional ? '<span class="cooking-mise-note">(Optional) </span>' : '';
                     const note = ing.note ? '<span class="cooking-mise-note">(' + escapeHTML(ing.note) + ')</span>' : '';
                     const optional = ing.optional ? ' <span class="cooking-mise-note">' + escapeHTML(state.optionalLabel) + '</span>' : '';
                     return '<div class="cooking-mise-item">' +
@@ -181,8 +182,9 @@
                 ingredientsHTML = '<div class="cooking-step-ingredients">' +
                     card.ingredients.map(function(ing) {
                         const qty = [ing.quantity, ing.unit].filter(Boolean).join(' ');
+                        const optional = ing.optional ? ' (Optional)' : '';
                         const note = ing.note ? ' (' + escapeHTML(ing.note) + ')' : '';
-                        return '<span>' + escapeHTML(ing.name) + (qty ? ': ' + escapeHTML(qty) : '') + note + '</span>';
+                        return '<span>' + escapeHTML(ing.name) + (qty ? ': ' + escapeHTML(qty) : '') + note + optional + '</span>';
                     }).join('') + '</div>';
             }
             div.innerHTML =

@@ -583,6 +583,7 @@ impl RecipeTemplate {
                                         "quantity": ing.quantity,
                                         "unit": ing.unit,
                                         "note": ing.note,
+                                        "optional": ing.optional,
                                     })
                                 })
                                 .collect();
@@ -1189,6 +1190,8 @@ pub struct StepIngredient {
     pub unit: Option<String>,
     /// Preparation note from Cooklang shorthand notation (e.g., "@tomatoes{2}(diced)" -> "diced")
     pub note: Option<String>,
+    /// Marked optional in the step (`@?salt{}`).
+    pub optional: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
