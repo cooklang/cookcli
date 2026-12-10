@@ -824,18 +824,22 @@ fn an_ingredient_also_used_optionally_is_still_wanted() {
 /// like any other. Pinned because the code filters on `should_be_listed`,
 /// which reads as though it would leave this out.
 #[test]
-fn a_dash_prefixed_ingredient_is_not_wanted() {
+fn a_dash_prefixed_ingredient_is_wanted_like_any_other() {
     let dir = temp();
     write(
         &base(&dir).join("pasta.cook"),
         "Cook @pasta{200%g} with a pinch of @-salt{}.\n",
     );
 
-    let found = matches(&dir, "[test]\npasta = \"1%kg\"\n", 100);
+    let found = matches(&dir, "[test]\npasta = \"1%kg\"\n", 50);
+    assert!(found.full.is_empty(), "{found:?}");
     assert_eq!(
-        found.full,
-        ["pasta"],
-        "pasta is the only ingredient that counts: {found:?}"
+        found.partial,
+        [PartialMatch {
+            name: "pasta".to_string(),
+            percentage: 50,
+            missing: vec!["-salt".to_string()],
+        }]
     );
 }
 

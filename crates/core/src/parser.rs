@@ -15,10 +15,10 @@ use cooklang::{
 use std::str::FromStr;
 use std::sync::LazyLock;
 
-/// The shared parser. Matches CookCLI's configuration exactly: only component modifiers extensions,
+/// The shared parser. Matches CookCLI's configuration exactly: no extensions,
 /// default converter for unit support.
 pub static PARSER: LazyLock<CooklangParser> =
-    LazyLock::new(|| CooklangParser::new(Extensions::COMPONENT_MODIFIERS, Converter::default()));
+    LazyLock::new(|| CooklangParser::new(Extensions::empty(), Converter::default()));
 
 /// The [`ParseOptions`] CookCLI parses with.
 ///
