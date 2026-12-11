@@ -925,7 +925,9 @@ fn shopping_list() -> ApiSection {
                  included. Empty when there is nothing to say. A recipe's optional ingredients are left \
                  out unless they are listed in `optional_ingredients`; those come back with \
                  `optional: true`, as separate items from any required amount of the same \
-                 ingredient. An element may also be a free-hand item, `{ \"name\": \
+                 ingredient. Optional sub-recipe references listed in `optional_references` \
+                 are expanded at `scale * reference.scale` and come back with `optional: true` \
+                 the same way. An element may also be a free-hand item, `{ \"name\": \
                  \"almonds\", \"quantity\": \"50%g\" }` as `GET /api/shopping_list/extra_items` \
                  returns it, listed under its name as written and merged with the recipes' \
                  required ingredients of the same name; `400` when its name is blank.",
@@ -960,6 +962,16 @@ fn shopping_list() -> ApiSection {
                     "Optional ingredients to include, each with the amount to buy in Cooklang \
                      quantity syntax (`2%pinch`). The amount is used as given, not scaled — \
                      this is what `GET /api/shopping_list/items` returns for the entry.",
+                ),
+                param(
+                    "optional_references",
+                    "body",
+                    "{ path: string, scale?: number }[]",
+                    false,
+                    "Optional sub-recipe references to include, each with the multiplier `{n}` \
+                     from its `? ./path{n}` line (defaults to 1). Expanded at `entry.scale * \
+                     scale` with its ingredients marked optional — this is what \
+                     `GET /api/shopping_list/items` returns for the entry.",
                 ),
                 param(
                     "menu",
@@ -1174,7 +1186,8 @@ fn shopping_list() -> ApiSection {
                  `included_reference_scales` gives how many times its own size each is made \
                  — from the quantity the recipe asks for against the sub-recipe's servings or \
                  yield — or `null` where that cannot be worked out. `optional_ingredients` lists the \
-                 optional ingredients chosen for an entry, with the amounts to buy, and is \
+                 optional ingredients chosen for an entry, with the amounts to buy, and \
+                 `optional_references` lists accepted `? ./path{n}` sub-recipe selections; both are \
                  left out when there are none.",
             )
             .response(
