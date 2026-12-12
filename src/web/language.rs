@@ -21,9 +21,10 @@ pub const IT_IT: LanguageIdentifier = langid!("it-IT");
 pub const JA_JP: LanguageIdentifier = langid!("ja-JP");
 pub const EL_GR: LanguageIdentifier = langid!("el-GR");
 pub const ZH_CN: LanguageIdentifier = langid!("zh-CN");
+pub const CS_CZ: LanguageIdentifier = langid!("cs-CZ");
 
 pub const SUPPORTED_LANGUAGES: &[LanguageIdentifier] = &[
-    EN_US, DE_DE, NL_NL, FR_FR, ES_ES, EU_ES, SV_SE, IT_IT, JA_JP, EL_GR, ZH_CN,
+    EN_US, DE_DE, NL_NL, FR_FR, ES_ES, EU_ES, SV_SE, IT_IT, JA_JP, EL_GR, ZH_CN, CS_CZ,
 ];
 
 /// Per-request feature visibility flags, read from cookies.
@@ -284,6 +285,14 @@ mod locale_tests {
         assert_eq!(
             language_from_system_locale(Some("el_GR.UTF-8".into())),
             EL_GR
+        );
+    }
+
+    #[test]
+    fn test_system_locale_czech() {
+        assert_eq!(
+            language_from_system_locale(Some("cs_CZ.UTF-8".into())),
+            CS_CZ
         );
     }
 
