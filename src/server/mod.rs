@@ -126,7 +126,8 @@ pub struct ServerArgs {
     /// Pass once per origin, e.g. --cors-origin http://localhost:3000. By
     /// default no other origin may read from the server. Use "*" to let any
     /// origin read; under it the server still refuses cross-origin writes
-    /// with 403. Naming explicit origins lets those origins read and write.
+    /// with 403, and keeps the cook.md sign-in state and the Preferences page
+    /// to itself. Naming explicit origins lets those origins read and write.
     /// "*" cannot be combined with explicit origins. The host of a named
     /// origin is also one the server answers at: any host name other than
     /// localhost has to be named this way, even to open the web UI there.
@@ -145,8 +146,8 @@ pub struct ServerArgs {
     #[arg(long, default_value_t = false)]
     cors_allow_credentials: bool,
 
-    /// Disable same-origin enforcement: the Host check, writes and the editor's
-    /// language server
+    /// Disable same-origin enforcement: the Host check, writes, the cook.md
+    /// sign-in state and the editor's language server
     ///
     /// By default the server answers only requests sent to localhost, an IP
     /// address, or the host of a --cors-origin. Any other host name has to be
@@ -154,11 +155,12 @@ pub struct ServerArgs {
     /// rebinding) and read it as its own. A browser request that would modify
     /// recipes is rejected unless its Origin is likewise the server's own
     /// address or is named by --cors-origin, and the same rule decides which
-    /// browsers may open the recipe editor's language server. This has nothing
-    /// to do with the cross-origin read policy the other --cors-* flags
-    /// configure. Use it only when a reverse proxy rewrites Host in a way that
-    /// cannot be expressed with --cors-origin. The former spelling --no-cors
-    /// still works.
+    /// browsers may open the recipe editor's language server, and which may
+    /// read the cook.md sign-in state and the Preferences page. This has
+    /// nothing to do with the cross-origin read policy the other --cors-*
+    /// flags configure. Use it only when a reverse proxy rewrites Host in a
+    /// way that cannot be expressed with --cors-origin. The former spelling
+    /// --no-cors still works.
     #[arg(long = "no-csrf-check", alias = "no-cors", action = clap::ArgAction::SetFalse)]
     csrf_check: bool,
 
@@ -645,13 +647,15 @@ pub struct AppState {
     pub pantry_path: Option<Utf8PathBuf>,
     pub url_prefix: String,
     /// When true, every request must be sent to a host `cors` trusts, and
-    /// browser requests that modify recipes, and browsers opening the LSP
-    /// websocket, must come from an origin it trusts: the server's own
-    /// address, or a `--cors-origin`. Cleared by `--no-csrf-check`.
+    /// browser requests that modify recipes, those behind
+    /// [`cors::TrustedOrigin`], and browsers opening the LSP websocket, must
+    /// come from an origin it trusts: the server's own address, or a
+    /// `--cors-origin`. Cleared by `--no-csrf-check`.
     pub csrf_check: bool,
     /// The `--cors-origin` policy. Besides CORS, it decides which origins may
-    /// modify recipes and open the LSP websocket, for the write guard, the
-    /// new-recipe form and the bridge alike.
+    /// modify recipes, read what [`cors::TrustedOrigin`] guards and open the
+    /// LSP websocket, for the write guard, the new-recipe form and the bridge
+    /// alike.
     pub cors: Arc<cors::CorsConfig>,
     /// Sign-in, when a users file exists. `None` leaves the server open to
     /// anyone who can reach it.
