@@ -65,7 +65,7 @@ Aisle and pantry helpers are available when configs are provided:
 cook report -t reports/recipe-card.md.jinja "Neapolitan Pizza"
 
 # With scaling and all configs
-cook report -t reports/cost.md.jinja "Easy Pancakes:2" \
+cook report -t reports/cost.md.jinja "Breakfast/Easy Pancakes.cook:2" \
   -d ./db -a ./config/aisle.conf -p ./config/pantry.conf
 
 # Output to file
