@@ -1,0 +1,20 @@
+{#- Sort field and direction as one joined control, shared by the recipe
+    listing and the tag pages. recipe-sort.js shows it once there are two
+    recipes to sort. The label is for screen readers; the options say what
+    they sort by. -#}
+<div id="sort-controls" class="hidden items-center" title="{{ tr.t("sort-by") }}">
+    <label for="sort-field" class="sr-only">{{ tr.t("sort-by") }}</label>
+    {#- Our own chevron: the native arrow sits flush against the edge (and,
+        in Safari, ignores padding). -#}
+    <div class="relative">
+        <select id="sort-field" class="select rounded-r-none appearance-none pl-3 pr-9">
+            <option value="name">{{ tr.t("sort-name") }}</option>
+            <option value="modified">{{ tr.t("sort-modified") }}</option>
+            <option value="created" id="sort-created-option">{{ tr.t("sort-created") }}</option>
+        </select>
+        <svg class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+        </svg>
+    </div>
+    <button id="sort-dir" type="button" class="btn rounded-l-none -ml-px px-3" aria-label="{{ tr.t("sort-direction-toggle") }}" title="{{ tr.t("sort-direction-toggle") }}">↑</button>
+</div>

@@ -12,6 +12,7 @@ search-see-all = Visa alla resultat
 
 # Common Actions
 action-add = Lägg till
+action-new = Ny
 action-remove = Ta bort
 action-edit = Redigera
 action-save = Spara
