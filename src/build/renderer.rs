@@ -32,6 +32,7 @@ pub fn render_index(
         features,
         viewer: Default::default(),
         exclude: Some(output),
+        cookable: None,
     })?;
     let html = template.render()?;
     write_html(output, &relpath, &html)
@@ -60,6 +61,7 @@ pub fn render_directory(
         features,
         viewer: Default::default(),
         exclude: Some(output),
+        cookable: None,
     })?;
     let html = template.render()?;
     write_html(output, &relpath, &html)

@@ -939,6 +939,89 @@ fn a_collection_that_cannot_be_walked_is_reported() {
 }
 
 // ---------------------------------------------------------------------------
+// cookable
+// ---------------------------------------------------------------------------
+
+fn cookable_in(dir: &tempfile::TempDir, pantry: &str) -> BTreeSet<Utf8PathBuf> {
+    let ctx = Context::new(base(dir)).with_pantry(ConfigSource::Inline(pantry.to_string()));
+    cookable(&ctx).expect("reports").into_value()
+}
+
+/// The same recipes as `recipes`'s full matches, by file.
+#[test]
+fn cookable_names_the_files_of_the_full_matches() {
+    let dir = collection();
+    let base = base(&dir);
+
+    assert_eq!(
+        cookable_in(&dir, STOCKED),
+        BTreeSet::from([
+            base.join("Breakfast").join("eggs on toast.cook"),
+            base.join("toast.cook"),
+        ])
+    );
+}
+
+/// Two recipes may share a title in different folders; only the path tells
+/// a listing which of them the pantry covers.
+#[test]
+fn cookable_tells_recipes_with_the_same_title_apart() {
+    let dir = temp();
+    let base = base(&dir);
+    let titled = |body: &str| format!("---\ntitle: Toast\n---\n\n{body}\n");
+    write(&base.join("toast.cook"), &titled("Toast @bread{2%slices}."));
+    write(
+        &base.join("Fancy").join("toast.cook"),
+        &titled("Toast @brioche{2%slices}."),
+    );
+
+    assert_eq!(
+        cookable_in(&dir, STOCKED),
+        BTreeSet::from([base.join("toast.cook")])
+    );
+}
+
+#[test]
+fn cookable_skips_optional_ingredients() {
+    let dir = temp();
+    let base = base(&dir);
+    write(
+        &base.join("toast.cook"),
+        "Toast @bread{2%slices} with @?butter{}.\n",
+    );
+
+    assert_eq!(
+        cookable_in(&dir, STOCKED),
+        BTreeSet::from([base.join("toast.cook")])
+    );
+}
+
+/// An item the pantry still lists at zero has run out: unlike `recipes`,
+/// which only asks what the pantry keeps, `cookable` asks what it holds.
+/// One with no quantity, or `unlim`, has not run out.
+#[test]
+fn an_item_that_has_run_out_cooks_nothing() {
+    let dir = temp();
+    let base = base(&dir);
+    write(&base.join("toast.cook"), "Toast @bread{2%slices}.\n");
+    write(&base.join("eggs.cook"), "Boil @eggs{2}.\n");
+    write(&base.join("tea.cook"), "Brew @tea{1}.\n");
+
+    let pantry = "[test]\nbread = \"0%slices\"\neggs = \"unlim\"\ntea = {}\n";
+    assert_eq!(
+        cookable_in(&dir, pantry),
+        BTreeSet::from([base.join("eggs.cook"), base.join("tea.cook")])
+    );
+    assert_eq!(matches(&dir, pantry, 75).full, ["eggs", "tea", "toast"]);
+}
+
+#[test]
+fn nothing_is_cookable_from_an_empty_pantry() {
+    let dir = collection();
+    assert!(cookable_in(&dir, "").is_empty());
+}
+
+// ---------------------------------------------------------------------------
 // plan
 // ---------------------------------------------------------------------------
 

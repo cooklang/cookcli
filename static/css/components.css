@@ -623,8 +623,8 @@
 
     /* ---------- Tag pages ---------- */
 
-    /* A tag to narrow a tag page down by: pressed, it is one of the tags
-       every recipe shown carries. */
+    /* A tag to narrow a tag page down by, or a value to filter a recipe
+       listing by: pressed, the recipes shown carry it. */
     .facet-chip {
         display: inline-flex;
         align-items: center;

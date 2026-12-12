@@ -77,6 +77,35 @@
         <button id="sort-dir" type="button" class="btn" aria-label="{{ tr.t("sort-direction-toggle") }}" title="{{ tr.t("sort-direction-toggle") }}">↑</button>
     </div>
 
+    {% if !filters.is_empty() || cookable_count.is_some() %}
+    {#- Filtering needs the page's script: hidden until it runs. Each chip's
+        `data-filter` names the card attribute it matches. -#}
+    <div id="recipe-filters" class="hidden flex-col gap-2 mb-6" role="group" aria-label="{{ tr.t("filter-title") }}">
+        {% if let Some(count) = cookable_count %}
+        <div class="flex flex-wrap items-center gap-2" data-filter-group="cookable">
+            <button type="button" class="facet-chip" data-filter="cookable" data-value="yes" aria-pressed="false">
+                <span>{{ tr.t("filter-cookable") }}</span>
+                <span class="facet-count tabular-nums">{{ count }}</span>
+            </button>
+        </div>
+        {% endif %}
+        {% for group in filters %}
+        <div class="flex flex-wrap items-center gap-2" data-filter-group="{{ group.key }}"{% if group.any %} data-any{% endif %}>
+            <span class="text-sm text-muted mr-1">{{ tr.t(group.label_key()) }}</span>
+            {% for value in group.values %}
+            <button type="button" class="facet-chip" data-filter="{{ group.key }}" data-value="{{ value.slug }}" aria-pressed="false">
+                <span>{{ value.name }}</span>
+                <span class="facet-count tabular-nums">{{ value.count }}</span>
+            </button>
+            {% endfor %}
+        </div>
+        {% endfor %}
+        <div>
+            <button type="button" id="filter-clear" class="btn btn-sm hidden">{{ tr.t("action-clear") }}</button>
+        </div>
+    </div>
+    {% endif %}
+
     {% match todays_menu %}
     {% when Some with (menu) %}
     <div class="mb-8 card p-6 border-l-[3px] border-l-accent">
@@ -141,4 +170,5 @@
 
 {% block scripts %}
 <script src="{{ prefix }}/static/js/recipe-sort.js"></script>
+<script src="{{ prefix }}/static/js/recipe-filter.js"></script>
 {% endblock %}

@@ -396,6 +396,44 @@ pub struct RecipesTemplate {
     pub features: FeatureFlags,
     /// Who the page is for; decides whether editing controls are shown.
     pub viewer: Viewer,
+    /// What the folder's recipe cards can be filtered by.
+    pub filters: Vec<FilterGroup>,
+    /// How many of the cards the pantry can cook; `None` hides the "can
+    /// make now" filter, as without a pantry or in a static site.
+    pub cookable_count: Option<usize>,
+}
+
+/// One kind of recipe filter on a listing, such as its courses.
+#[derive(Debug, Clone)]
+pub struct FilterGroup {
+    /// `course`, `cuisine`, `diet` or `tag`: what the chips' `data-filter`
+    /// and the URL parameter say.
+    pub key: &'static str,
+    /// Whether picking two values keeps cards with either (a recipe has one
+    /// course and one cuisine) rather than both (it can have several diets
+    /// and tags).
+    pub any: bool,
+    pub values: Vec<FilterValue>,
+}
+
+impl FilterGroup {
+    /// The message naming the group: the recipe page's own label for it.
+    pub fn label_key(&self) -> &'static str {
+        match self.key {
+            "course" => "meta-course",
+            "cuisine" => "meta-cuisine",
+            "diet" => "meta-diet",
+            _ => "tags-title",
+        }
+    }
+}
+
+/// One value of a [`FilterGroup`], with how many cards carry it.
+#[derive(Debug, Clone)]
+pub struct FilterValue {
+    pub slug: String,
+    pub name: String,
+    pub count: usize,
 }
 
 /// The `/search` page: every hit of the search box's query, best first, as
@@ -1095,6 +1133,15 @@ pub struct RecipeItem {
     pub servings: Option<String>,
     /// Its `difficulty` metadata, as written.
     pub difficulty: Option<String>,
+    /// Its `course` metadata, as written; the listing filters by it.
+    pub course: Option<String>,
+    /// Its `cuisine` metadata, as written.
+    pub cuisine: Option<String>,
+    /// Its `diet` metadata, one entry per diet.
+    pub diet: Vec<String>,
+    /// Whether the pantry holds every ingredient it needs. Only the server's
+    /// listing works this out; elsewhere it is `false`.
+    pub cookable: bool,
 }
 
 impl RecipeItem {

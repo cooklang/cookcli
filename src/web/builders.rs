@@ -66,6 +66,10 @@ pub struct RecipesBuildInput<'a> {
     /// A directory under `base_path` to leave out of the listing: the output
     /// of `cook build web`, which holds copies of the recipes it renders.
     pub exclude: Option<&'a Utf8Path>,
+    /// The files of the recipes the pantry can cook
+    /// (`cookcli_core::pantry::cookable`). `None` when there is no pantry,
+    /// and in a static site, where "can make now" would go stale.
+    pub cookable: Option<&'a std::collections::BTreeSet<Utf8PathBuf>>,
 }
 
 /// Drop every subtree of `tree` that lives inside `dir`.
@@ -137,16 +141,24 @@ pub(crate) fn recipe_item(
         time: facts.time,
         servings: facts.servings,
         difficulty: facts.difficulty,
+        course: facts.course,
+        cuisine: facts.cuisine,
+        diet: facts.diet,
+        cookable: false,
     }
 }
 
 /// What a recipe card says about the recipe besides its name: how long it
-/// takes, for how many and how hard it is, as its front matter writes them.
+/// takes, for how many and how hard it is, as its front matter writes them,
+/// and the course, cuisine and diets the listing filters by.
 #[derive(Default)]
 pub(crate) struct CardFacts {
     pub time: Option<String>,
     pub servings: Option<String>,
     pub difficulty: Option<String>,
+    pub course: Option<String>,
+    pub cuisine: Option<String>,
+    pub diet: Vec<String>,
 }
 
 impl CardFacts {
@@ -163,10 +175,32 @@ impl CardFacts {
                     .filter(|text| !text.is_empty())
             })
         };
+        // `diet: [vegan, gluten-free]` or `diet: vegan, gluten-free`. A
+        // boolean is not a diet in either form (#838), and a comma inside a
+        // list entry is part of its name, while a plain value is a list.
+        let mut diet: Vec<String> = match metadata.get_path("diet") {
+            Some(serde_yaml::Value::Sequence(items)) => items
+                .iter()
+                .filter(|item| !item.is_bool())
+                .filter_map(value_to_text)
+                .collect(),
+            Some(value) if !value.is_bool() => value_to_text(value)
+                .map(|text| text.split(',').map(str::to_string).collect())
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        diet = diet
+            .into_iter()
+            .map(|d| d.trim().to_string())
+            .filter(|d| !d.is_empty())
+            .collect();
         CardFacts {
             time: field(&["time", "duration", "time required"]),
             servings: field(&["servings", "serves"]),
             difficulty: field(&["difficulty"]),
+            course: field(&["course"]),
+            cuisine: field(&["cuisine"]),
+            diet,
         }
     }
 }
@@ -183,6 +217,7 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
         features,
         viewer,
         exclude,
+        cookable,
     } = input;
 
     let search_path = if let Some(p) = sub_path {
@@ -255,12 +290,21 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
                     time: None,
                     servings: None,
                     difficulty: None,
+                    course: None,
+                    cuisine: None,
+                    diet: Vec::new(),
+                    cookable: false,
                 }
             }
         };
         if is_dir {
             item.is_directory = true;
             item.count = count_recipes_tree(child);
+        } else if let (Some(cookable), Some(path)) = (
+            cookable,
+            child.recipe.as_ref().and_then(|recipe| recipe.path()),
+        ) {
+            item.cookable = is_cookable(cookable, path);
         }
         items.push(item);
     }
@@ -270,6 +314,9 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
         (false, true) => std::cmp::Ordering::Greater,
         _ => natural_cmp(&a.name, &b.name),
     });
+
+    let filters = recipe_filters(&items);
+    let cookable_count = cookable.map(|_| items.iter().filter(|item| item.cookable).count());
 
     let todays_menu = if sub_path.is_none() {
         // The date search follows links; on the server a menu it finds
@@ -348,7 +395,107 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
         repo_url,
         features,
         viewer,
+        filters,
+        cookable_count,
     })
+}
+
+/// Whether the pantry covers the recipe at `path`.
+///
+/// A subfolder's paths carry the URL's spelling of the folder, and on a
+/// case-insensitive filesystem `/directory/breakfast` still lists a folder
+/// named `Breakfast`, so a miss falls back to comparing without regard to
+/// ASCII case. On a case-sensitive filesystem the fallback changes nothing:
+/// a listing that renders was read with the set's own spelling.
+fn is_cookable(cookable: &std::collections::BTreeSet<Utf8PathBuf>, path: &Utf8Path) -> bool {
+    cookable.contains(path)
+        || cookable
+            .iter()
+            .any(|p| p.as_str().eq_ignore_ascii_case(path.as_str()))
+}
+
+/// The values a folder's recipe cards can be filtered by: each course,
+/// cuisine, diet and tag they carry, with how many cards carry it, most
+/// common first. Values are told apart by [`tag_slug`](crate::web::tags::tag_slug),
+/// so `Dinner` and `dinner ` are one, shown as most of its cards spell it
+/// (the first of them on a tie), as the tag pages do. A group none of the
+/// cards has a value for is left out.
+pub(crate) fn recipe_filters(items: &[RecipeItem]) -> Vec<FilterGroup> {
+    struct Seen {
+        slug: String,
+        count: usize,
+        /// Each spelling with how many cards use it, in first-met order.
+        spellings: Vec<(String, usize)>,
+    }
+
+    let recipes = || items.iter().filter(|item| !item.is_directory);
+    let group = |key: &'static str, any: bool, values: &dyn Fn(&RecipeItem) -> Vec<String>| {
+        let mut seen: Vec<Seen> = Vec::new();
+        for item in recipes() {
+            let mut slugs = std::collections::BTreeSet::new();
+            for name in values(item) {
+                let name = name.trim();
+                let slug = crate::web::tags::tag_slug(name);
+                if slug.is_empty() || !slugs.insert(slug.clone()) {
+                    continue;
+                }
+                let at = match seen.iter().position(|value| value.slug == slug) {
+                    Some(at) => at,
+                    None => {
+                        seen.push(Seen {
+                            slug,
+                            count: 0,
+                            spellings: Vec::new(),
+                        });
+                        seen.len() - 1
+                    }
+                };
+                let value = &mut seen[at];
+                value.count += 1;
+                match value.spellings.iter_mut().find(|(s, _)| s == name) {
+                    Some((_, n)) => *n += 1,
+                    None => value.spellings.push((name.to_string(), 1)),
+                }
+            }
+        }
+        let mut values: Vec<FilterValue> = seen
+            .into_iter()
+            .map(|value| {
+                // `max_by_key` keeps the last of equals; reversed, the first.
+                let name = value
+                    .spellings
+                    .iter()
+                    .rev()
+                    .max_by_key(|(_, n)| *n)
+                    .map(|(s, _)| s.clone())
+                    .unwrap_or_default();
+                FilterValue {
+                    slug: value.slug,
+                    name,
+                    count: value.count,
+                }
+            })
+            .collect();
+        values.sort_by(|a, b| {
+            b.count
+                .cmp(&a.count)
+                .then_with(|| natural_cmp(&a.name, &b.name))
+        });
+        (!values.is_empty()).then_some(FilterGroup { key, any, values })
+    };
+    [
+        group("course", true, &|item| {
+            item.course.iter().cloned().collect()
+        }),
+        group("cuisine", true, &|item| {
+            item.cuisine.iter().cloned().collect()
+        }),
+        group("diet", false, &|item| item.diet.clone()),
+        group("tag", false, &|item| item.tags.clone()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// One chunk of a name for natural sorting: a run of digits compared by
@@ -1838,14 +1985,15 @@ mod servings_tests {
         assert_eq!(metadata.custom, [("tested".into(), "true".into())]);
     }
 
-    /// #838: boolean values must stay out of the card facts.
+    /// #838: boolean values must stay out of the card facts, the `diet`
+    /// list included.
     #[test]
     fn booleans_stay_out_of_the_card_facts() {
         let dir = tempfile::TempDir::new().unwrap();
         let base = Utf8Path::from_path(dir.path()).unwrap();
         std::fs::write(
             base.join("Soup.cook"),
-            "---\nservings: true\ntime: false\ndifficulty: true\n---\n\nMix @flour{200%g}.\n",
+            "---\nservings: true\ntime: false\ndifficulty: true\ncourse: true\ncuisine: false\ndiet: [vegetarian, true]\n---\n\nMix @flour{200%g}.\n",
         )
         .unwrap();
         let entry = cooklang_find::get_recipe(vec![base], Utf8Path::new("Soup")).unwrap();
@@ -1853,6 +2001,31 @@ mod servings_tests {
         assert_eq!(facts.servings, None);
         assert_eq!(facts.time, None);
         assert_eq!(facts.difficulty, None);
+        assert_eq!(facts.course, None);
+        assert_eq!(facts.cuisine, None);
+        assert_eq!(facts.diet, ["vegetarian"]);
+    }
+
+    /// On a case-insensitive filesystem `/directory/breakfast` lists a
+    /// folder named `Breakfast`, so the lookup falls back to comparing
+    /// without regard to ASCII case.
+    #[test]
+    fn a_cookable_path_matches_whatever_case_the_url_spelt_it_in() {
+        let cookable = std::collections::BTreeSet::from([Utf8PathBuf::from(
+            "/r/Breakfast/Easy Pancakes.cook",
+        )]);
+        assert!(is_cookable(
+            &cookable,
+            Utf8Path::new("/r/Breakfast/Easy Pancakes.cook")
+        ));
+        assert!(is_cookable(
+            &cookable,
+            Utf8Path::new("/r/breakfast/Easy Pancakes.cook")
+        ));
+        assert!(!is_cookable(
+            &cookable,
+            Utf8Path::new("/r/Breakfast/Toast.cook")
+        ));
     }
 
     #[test]

@@ -106,3 +106,5 @@ tags-filter = Filtra etichette
 tags-filter-empty = Nessuna etichetta corrisponde a questo filtro.
 tag-refine = Restringi
 tag-refine-all = Mostra tutte le etichette
+filter-title = Filtra
+filter-cookable = Si può fare ora
