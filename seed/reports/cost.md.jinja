@@ -1,10 +1,17 @@
 # Cost Report
+{# Assumes each price_per_unit is priced per base unit (g for weight, ml for volume) and quantities are used as written, without unit conversion. Ingredients with no numeric quantity or no datastore price are listed as not priced instead of aborting the report. #}
 {% set ns = namespace() %}
 {%- set ns.total = 0 %}
 {%- for ingredient in ingredients %}
-{%- set price = db(ingredient.name ~ '.shopping.price_per_unit') * (ingredient.quantity.value | float) %}
+{%- set qty = ingredient.quantity.value if ingredient.quantity is defined else none %}
+{%- set raw_price = db(ingredient.name ~ '.shopping.price_per_unit') %}
+{%- if qty is number and raw_price is number %}
+{%- set price = raw_price * qty %}
 * {{ ingredient.name }}: {{ price | number_to_currency }}
 {%- set ns.total = ns.total + price %}
+{%- else %}
+* {{ ingredient.name }}: not priced
+{%- endif %}
 {%- endfor %}
 
 Total: ${{ ns.total | format_price }}

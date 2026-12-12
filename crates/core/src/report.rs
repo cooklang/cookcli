@@ -505,4 +505,71 @@ mod tests {
         let outcome = render(&ctx(), req).expect("renders");
         assert_eq!(outcome.value, "0.25");
     }
+
+    #[test]
+    fn the_seeded_cost_template_prices_what_it_can_and_flags_the_rest() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let store = utf8(&dir).join("db");
+        write(
+            &store.join("eggs").join("shopping.yml"),
+            "price_per_unit: 0.25\n",
+        );
+        write(
+            &store.join("milk").join("shopping.yml"),
+            "price_per_unit: 0.01\n",
+        );
+        write(
+            &store.join("flour").join("shopping.yml"),
+            "price_per_unit: 0.02\n",
+        );
+
+        let mut req = request(include_str!("../../../seed/reports/cost.md.jinja"));
+        req.source = RecipeSource::Content {
+            text: "Crack @eggs{2}, add @milk{250%ml} and @sea salt{pinch}.\nMelt @butter{10%g} and @flour{125%g}.\n".to_string(),
+            name: "cost-test".to_string(),
+        };
+        req.datastore = Some(store);
+        let outcome = render(&ctx(), req).expect("seeded cost template renders");
+        assert!(outcome.value.contains("eggs:"), "got:\n{}", outcome.value);
+        assert!(
+            outcome.value.contains("sea salt: not priced"),
+            "got:\n{}",
+            outcome.value
+        );
+        assert!(
+            outcome.value.contains("butter: not priced"),
+            "got:\n{}",
+            outcome.value
+        );
+    }
+
+    #[test]
+    fn the_seeded_cost_template_renders_every_seeded_recipe() {
+        let seed_root = Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../seed");
+        let store = seed_root.join("db");
+        fn collect(dir: &Utf8Path, out: &mut Vec<Utf8PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = Utf8PathBuf::from_path_buf(entry.unwrap().path()).unwrap();
+                if path.is_dir() {
+                    collect(&path, out);
+                } else if path.extension() == Some("cook") {
+                    out.push(path);
+                }
+            }
+        }
+        let mut recipes = Vec::new();
+        collect(&seed_root, &mut recipes);
+        assert!(!recipes.is_empty());
+        for recipe in recipes {
+            let text = std::fs::read_to_string(&recipe).unwrap();
+            let mut req = request(include_str!("../../../seed/reports/cost.md.jinja"));
+            req.source = RecipeSource::Content {
+                text,
+                name: recipe.file_name().unwrap().to_owned(),
+            };
+            req.base_path = Some(seed_root.clone());
+            req.datastore = Some(store.clone());
+            render(&ctx(), req).unwrap_or_else(|e| panic!("{recipe} failed to render: {e:?}"));
+        }
+    }
 }
