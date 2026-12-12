@@ -134,19 +134,14 @@ pub async fn lsp_websocket(
 /// browsers apply no CORS to WebSockets at all: without this check, any page
 /// the user visits could open `ws://127.0.0.1:9080/api/ws/lsp`. What a browser
 /// does attach to every handshake is an `Origin` the page cannot choose, and
-/// that is checked with [`cors::CorsConfig::trusts`].
+/// that is checked with [`cors::CorsConfig::trusts_request`].
 ///
 /// A request with no `Origin` comes from no browser. The API has no
 /// authentication for such a client to get around, and with the root pinned
 /// (see [`Workspace`]) the language server shows it nothing the API does not.
 fn origin_may_connect(cors: &cors::CorsConfig, headers: &HeaderMap, uri: &Uri) -> bool {
-    let Some(origin) = headers.get(header::ORIGIN) else {
-        return true;
-    };
     let host = cors::request_authority(headers, uri).unwrap_or_default();
-    origin
-        .to_str()
-        .is_ok_and(|origin| cors.trusts(origin, host))
+    cors.trusts_request(headers, host)
 }
 
 /// Handle a single LSP WebSocket connection
