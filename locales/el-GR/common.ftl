@@ -12,6 +12,7 @@ search-see-all = Όλα τα αποτελέσματα
 
 # Common Actions
 action-add = Προσθήκη
+action-new = Νέο
 action-remove = Αφαίρεση
 action-edit = Επεξεργασία
 action-save = Αποθήκευση

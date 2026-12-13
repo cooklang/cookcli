@@ -12,6 +12,7 @@ search-see-all = Zobrazit všechny výsledky
 
 # Common Actions
 action-add = Přidat
+action-new = Nový
 action-remove = Odebrat
 action-edit = Upravit
 action-save = Uložit

@@ -287,6 +287,34 @@
         font-weight: 600;
     }
 
+    .menu-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+    /* A <details> whose <summary> is a button and whose panel is a list of
+       .menu-item links (the recipe listing's New menu). static/js/dropdown.js
+       closes it on Escape and on a click outside. */
+    .dropdown { position: relative; }
+
+    .dropdown > summary { list-style: none; }
+    .dropdown > summary::-webkit-details-marker { display: none; }
+
+    .dropdown-chevron { transition: transform .15s; }
+    .dropdown[open] .dropdown-chevron { transform: rotate(180deg); }
+
+    .dropdown-panel {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 6px);
+        z-index: 50;
+        min-width: 14rem;
+        padding: 4px 0;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-overlay);
+    }
+
+    .dropdown-panel .menu-item { white-space: nowrap; }
+
     /* The brand mark is orange with dark dots on transparency; it needs a
        light backing on a dark nav. */
     .dark .brand-mark {

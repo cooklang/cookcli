@@ -12,6 +12,7 @@ search-see-all = Alle Ergebnisse anzeigen
 
 # Common Actions
 action-add = Hinzufügen
+action-new = Neu
 action-remove = Entfernen
 action-edit = Bearbeiten
 action-save = Speichern

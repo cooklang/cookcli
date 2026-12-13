@@ -12,6 +12,7 @@ search-see-all = 查看全部结果
 
 # Common Actions
 action-add = 添加
+action-new = 新建
 action-remove = 移除
 action-edit = 编辑
 action-save = 保存
