@@ -22,9 +22,10 @@ pub const JA_JP: LanguageIdentifier = langid!("ja-JP");
 pub const EL_GR: LanguageIdentifier = langid!("el-GR");
 pub const ZH_CN: LanguageIdentifier = langid!("zh-CN");
 pub const CS_CZ: LanguageIdentifier = langid!("cs-CZ");
+pub const AR_SA: LanguageIdentifier = langid!("ar-SA");
 
 pub const SUPPORTED_LANGUAGES: &[LanguageIdentifier] = &[
-    EN_US, DE_DE, NL_NL, FR_FR, ES_ES, EU_ES, SV_SE, IT_IT, JA_JP, EL_GR, ZH_CN, CS_CZ,
+    EN_US, DE_DE, NL_NL, FR_FR, ES_ES, EU_ES, SV_SE, IT_IT, JA_JP, EL_GR, ZH_CN, CS_CZ, AR_SA,
 ];
 
 /// Per-request feature visibility flags, read from cookies.
