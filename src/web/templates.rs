@@ -1220,6 +1220,14 @@ pub fn meal_header(line: &[MenuSectionItem]) -> Option<&str> {
     }
 }
 
+/// The text of a menu line that is a `>` note.
+pub fn menu_note(line: &[MenuSectionItem]) -> Option<&str> {
+    match line {
+        [MenuSectionItem::Note(text)] => Some(text),
+        _ => None,
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct MenuSection {
     pub name: Option<String>,
@@ -1269,6 +1277,7 @@ pub fn reference_label(name: &str) -> String {
 #[derive(Debug, Clone, Serialize)]
 pub enum MenuSectionItem {
     Text(String),
+    Note(String),
     RecipeReference {
         name: String,
         scale: Option<f64>,

@@ -1270,7 +1270,7 @@ fn build_menu_template_inner(
                     }
                     MenuItem::Text { text } => line.push(MenuSectionItem::Text(text.clone())),
                     MenuItem::LineBreak => lines.push(std::mem::take(&mut line)),
-                    // Notes are for the author, not the page.
+                    // `--` comments are for the author, not the page.
                     _ => {}
                 }
             }
@@ -1279,11 +1279,30 @@ fn build_menu_template_inner(
             }
         }
 
-        // Filter out empty lines (lines that are only whitespace text)
+        // Convert `>` note lines (`> ...`) before meal-heading / empty checks,
+        // matching how `cook recipe` handles Cooklang `>` notes while keeping
+        // `--` author comments hidden and `>>` metadata untouched.
+        for line in &mut lines {
+            if let [MenuSectionItem::Text(text)] = line.as_slice() {
+                if let Some(rest) = text.trim_start().strip_prefix('>') {
+                    if !rest.starts_with('>') {
+                        let note = rest.trim();
+                        if note.is_empty() {
+                            line.clear();
+                        } else {
+                            *line = vec![MenuSectionItem::Note(note.to_string())];
+                        }
+                    }
+                }
+            }
+        }
+
+        // Filter out empty lines (empty notes or whitespace-only text)
         lines.retain(|line| {
-            !line
-                .iter()
-                .all(|item| matches!(item, MenuSectionItem::Text(t) if t.trim().is_empty()))
+            !line.is_empty()
+                && !line
+                    .iter()
+                    .all(|item| matches!(item, MenuSectionItem::Text(t) if t.trim().is_empty()))
         });
 
         // An empty dated section is still a day of a plan; it is dropped
@@ -1976,21 +1995,16 @@ mod servings_tests {
         }
     }
 
-    /// `Week.menu` serves 2 and references `Soup` (serves 4) and `Toast` (no
-    /// servings), rendered as `/recipe/Week.menu?scale=..&servings=..`.
-    fn menu_html(menu_servings: &str, scale: f64, servings: Option<f64>) -> (MenuTemplate, String) {
+    fn render_menu(
+        menu_content: &str,
+        scale: f64,
+        servings: Option<f64>,
+    ) -> (MenuTemplate, String) {
         let dir = tempfile::TempDir::new().unwrap();
         let base = Utf8Path::from_path(dir.path()).unwrap();
         std::fs::write(base.join("Soup.cook"), SERVES_FOUR).unwrap();
         std::fs::write(base.join("Toast.cook"), NO_SERVINGS).unwrap();
-        std::fs::write(
-            base.join("Week.menu"),
-            format!(
-                "---\n{menu_servings}---\n\n== Monday ==\n\nLunch: \\\n\
-                 - @./Soup{{2%servings}} \\\n- @./Toast{{3}} \\\n- @./Soup{{}}\n"
-            ),
-        )
-        .unwrap();
+        std::fs::write(base.join("Week.menu"), menu_content).unwrap();
         let output = build_recipe_template(RecipeBuildInput {
             base_path: base,
             url_prefix: "",
@@ -2010,6 +2024,19 @@ mod servings_tests {
         };
         let html = template.render().unwrap();
         (*template, html)
+    }
+
+    /// `Week.menu` serves 2 and references `Soup` (serves 4) and `Toast` (no
+    /// servings), rendered as `/recipe/Week.menu?scale=..&servings=..`.
+    fn menu_html(menu_servings: &str, scale: f64, servings: Option<f64>) -> (MenuTemplate, String) {
+        render_menu(
+            &format!(
+                "---\n{menu_servings}---\n\n== Monday ==\n\nLunch: \\\n\
+                 - @./Soup{{2%servings}} \\\n- @./Toast{{3}} \\\n- @./Soup{{}}\n"
+            ),
+            scale,
+            servings,
+        )
     }
 
     /// The query string of every link to `Soup` or `Toast` in `html`, in
@@ -2093,6 +2120,56 @@ mod servings_tests {
             links(&html),
             vec!["servings=0.2", "scale=0.3", "servings=0.4"]
         );
+    }
+
+    #[test]
+    fn menu_notes_strip_marker_and_render_with_note_style() {
+        let (_, html) = render_menu(
+            "== Christmas Eve (2026-12-24) ==\n\n\
+             Make ahead: \\\n\
+             - @cranberry sauce{1%jar}\n\n\
+             > Make the Wellington filling today too.\n\n\
+             > Note:\n\n\
+             >   \n\n\
+             -- Hidden author comment\n",
+            1.0,
+            None,
+        );
+        assert!(html.contains(r#"<div class="recipe-note">"#), "{html}");
+        assert!(
+            html.contains("Make the Wellington filling today too."),
+            "{html}"
+        );
+        assert!(
+            !html.contains("&gt; Make the Wellington filling today too."),
+            "{html}"
+        );
+        assert!(
+            !html.contains("> Make the Wellington filling today too."),
+            "{html}"
+        );
+        assert!(!html.contains("> Note:"), "{html}");
+        assert!(html.contains(">Note:</p>"), "{html}");
+        assert!(!html.contains(">Note:</h3>"), "{html}");
+        assert!(!html.contains("Hidden author comment"), "{html}");
+    }
+
+    #[test]
+    fn plan_notes_render_as_notes_without_gt_marker() {
+        let (_, html) = render_menu(
+            "== 2026-12-24 ==\n\n\
+             Dinner: \\\n\
+             - @./Soup{}\n\
+             > Defrost stock the night before.\n\n\
+             == 2026-12-25 ==\n\n\
+             Dinner: \\\n\
+             - @./Toast{}\n",
+            1.0,
+            None,
+        );
+        assert!(html.contains("Defrost stock the night before."), "{html}");
+        assert!(!html.contains("&gt; Defrost stock"), "{html}");
+        assert!(html.contains("recipe-note"), "{html}");
     }
 }
 

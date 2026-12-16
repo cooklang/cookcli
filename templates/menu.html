@@ -6,6 +6,8 @@
 {% match item %}
 {% when crate::web::templates::MenuSectionItem::Text with (text) %}
     <span class="text-text">{{ text }}</span>
+{% when crate::web::templates::MenuSectionItem::Note with (note) %}
+    <span class="italic text-muted">{{ note|link_urls|safe }}</span>
 {% when crate::web::templates::MenuSectionItem::RecipeReference with { name, scale, servings, menu } %}
     <span class="inline-flex items-center gap-1">
         <a href="{{ prefix }}/{{ crate::web::templates::reference_path(name, menu.clone(), static_mode.clone()) }}{% if !static_mode %}{% if let Some(n) = servings %}?servings={{ n|scale_factor }}{% else if let Some(s) = scale %}?scale={{ s|scale_factor }}{% endif %}{% endif %}"
@@ -57,9 +59,17 @@
         <!-- Meal type header -->
         <h3 class="text-title font-semibold text-text mt-2 mb-1">{{ header }}</h3>
         {% when None %}
+        {% match crate::web::templates::menu_note(line) %}
+        {% when Some with (note) %}
+        <div class="recipe-note">
+            <span>📝</span>
+            <p class="m-0" style="white-space: pre-line">{{ note|link_urls|safe }}</p>
+        </div>
+        {% when None %}
         <div class="pl-6 flex flex-wrap items-baseline gap-x-2">
             {% for item in line %}{% call menu_item(item, false) %}{% endfor %}
         </div>
+        {% endmatch %}
         {% endmatch %}
         {% endfor %}
     </div>
@@ -285,6 +295,13 @@
                     <p class="text-sm text-faint"><span aria-hidden="true">—</span><span class="sr-only">{{ tr.t("plan-nothing-planned") }}</span></p>
                     {% else %}
                     {% for line in meal.lines %}
+                    {% match crate::web::templates::menu_note(line) %}
+                    {% when Some with (note) %}
+                    <div class="recipe-note text-sm">
+                        <span>📝</span>
+                        <p class="m-0" style="white-space: pre-line">{{ note|link_urls|safe }}</p>
+                    </div>
+                    {% when None %}
                     {% match plan.line_text(day.date.as_str(), meal.name.as_deref(), loop.index0) %}
                     {% when Some with (text) %}
                     <div class="plan-line text-sm flex items-start gap-1" data-index="{{ loop.index0 }}" data-text="{{ text }}" draggable="true">
@@ -302,6 +319,7 @@
                     <div class="text-sm flex flex-wrap items-baseline gap-x-1">
                         {% for item in line %}{% call menu_item(item, true) %}{% endfor %}
                     </div>
+                    {% endmatch %}
                     {% endmatch %}
                     {% endfor %}
                     {% endif %}
