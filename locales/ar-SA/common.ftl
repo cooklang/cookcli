@@ -12,6 +12,7 @@ search-see-all = عرض كل النتائج
 
 # Common Actions
 action-add = إضافة
+action-new = جديد
 action-remove = إزالة
 action-edit = تعديل
 action-save = حفظ
