@@ -648,4 +648,48 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
+
+    /// A phone can sync a photo type that an older sync client does not list.
+    /// Clients up to 0.6.2 downloaded such a file, did not see it in their
+    /// next scan of the folder, and deleted it from every device
+    /// (cooklang/cooklang-sync#66).
+    #[test]
+    fn a_scan_keeps_photos_synced_from_another_device() {
+        use cooklang_sync_client::{connection, indexer, models::CreateForm, registry};
+
+        const USER: i32 = 1;
+        let recipes = tempfile::tempdir().unwrap();
+        let db_dir = tempfile::tempdir().unwrap();
+        let db = db_dir.path().join("sync.db");
+        let pool = connection::get_connection_pool(db.to_str().unwrap()).unwrap();
+
+        // HEIC and WebP are types 0.6.3 added; JXL stands for one a later
+        // client may add.
+        let photos = ["Soup.heic", "Soup.webp", "Soup.jxl"];
+        for (i, name) in photos.iter().enumerate() {
+            std::fs::write(recipes.path().join(name), b"photo").unwrap();
+            // The row the downloader records for a file from the server.
+            let form = CreateForm {
+                jid: Some(i as i32 + 1),
+                path: name.to_string(),
+                deleted: false,
+                size: 5,
+                modified_at: time::OffsetDateTime::UNIX_EPOCH,
+                namespace_id: USER,
+            };
+            let conn = &mut connection::get_connection(&pool).unwrap();
+            registry::create(conn, &[form]).unwrap();
+        }
+
+        indexer::check_index_once(&pool, recipes.path(), USER).unwrap();
+
+        let conn = &mut connection::get_connection(&pool).unwrap();
+        let mut kept: Vec<String> = registry::non_deleted(conn, USER)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.path)
+            .collect();
+        kept.sort();
+        assert_eq!(kept, ["Soup.heic", "Soup.jxl", "Soup.webp"]);
+    }
 }

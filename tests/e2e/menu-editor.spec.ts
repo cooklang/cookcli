@@ -398,6 +398,7 @@ test.describe('New menu', () => {
 
   test('is created from the listing, filled in with the toolbar and rendered as a menu', async ({ page }) => {
     await page.goto('/');
+    await page.locator('#new-picker summary').click();
     await page.getByRole('link', { name: 'New Menu' }).click();
     await expect(page).toHaveURL(/\/new\?kind=menu$/);
     await expect(page.getByRole('heading', { name: 'New Menu' })).toBeVisible();

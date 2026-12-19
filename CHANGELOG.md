@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.43.1](https://github.com/cooklang/cookcli/compare/v0.43.0...v0.43.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **sync:** keep photos of types an older sync client does not list ([#907](https://github.com/cooklang/cookcli/issues/907)) ([9c0e92e](https://github.com/cooklang/cookcli/commit/9c0e92e2f249d9e000325e7d2562189bfdcdf3c6))
+* **web:** render &gt; notes in menus as notes ([#905](https://github.com/cooklang/cookcli/issues/905)) ([3b7a1ab](https://github.com/cooklang/cookcli/commit/3b7a1ab6cabdbc3a60410719060f4f917b417b5e))
+
+## [0.43.0](https://github.com/cooklang/cookcli/compare/v0.42.0...v0.43.0) (2026-12-14)
+
+
+### Features
+
+* **i18n:** add Arabic (ar-SA) UI locale ([#894](https://github.com/cooklang/cookcli/issues/894)) ([65f51a5](https://github.com/cooklang/cookcli/commit/65f51a5523ca1ae20a7b893748ad32d57dfe340f))
+* **i18n:** add Czech (cs-CZ) UI locale ([#893](https://github.com/cooklang/cookcli/issues/893)) ([b17d625](https://github.com/cooklang/cookcli/commit/b17d625bb8e7cd4d2619b77a60cfa54b89f54b95))
+* **i18n:** add Simplified Chinese (zh-CN) UI locale ([#892](https://github.com/cooklang/cookcli/issues/892)) ([189f27f](https://github.com/cooklang/cookcli/commit/189f27f62f2c766ee969ff9361d18007b8dc432a))
+* **web:** fit the recipe listing's actions on the title line ([#896](https://github.com/cooklang/cookcli/issues/896)) ([4015ea3](https://github.com/cooklang/cookcli/commit/4015ea3505f8f797efb73711c1cae7522678a8ec))
+
+
+### Bug Fixes
+
+* **editor:** draw language-server diagnostics when they arrive ([#886](https://github.com/cooklang/cookcli/issues/886)) ([83feab9](https://github.com/cooklang/cookcli/commit/83feab96a1a632afffe9838e0e8bbbc268dd7ef2))
+* **import:** cooklang-import 0.13.5, amounts in two units as two tags ([#881](https://github.com/cooklang/cookcli/issues/881)) ([6ca22e8](https://github.com/cooklang/cookcli/commit/6ca22e8ee61bde2062d6e4204ff48af3ceba9d51))
+* **report:** seeded cost template prices what it can and flags the rest ([#895](https://github.com/cooklang/cookcli/issues/895)) ([2bdb328](https://github.com/cooklang/cookcli/commit/2bdb328ccc049d3385b355ca3aed09c4d656748c))
+* **search:** ignore accents when matching ([#845](https://github.com/cooklang/cookcli/issues/845)) ([d5c0fa5](https://github.com/cooklang/cookcli/commit/d5c0fa56375d1859b79142e1472e1d5e1f0350b2)), closes [#844](https://github.com/cooklang/cookcli/issues/844)
+* **server:** keep the cook.md sign-in state away from other sites ([#884](https://github.com/cooklang/cookcli/issues/884)) ([c8c587f](https://github.com/cooklang/cookcli/commit/c8c587f8313cd9d8c8b4d19048506d1c44a423f3))
+* **web:** show number and boolean custom metadata as pills ([#839](https://github.com/cooklang/cookcli/issues/839)) ([020370e](https://github.com/cooklang/cookcli/commit/020370e5f0e521708122987e7f08928897bd7dac))
+
 ## [0.42.0](https://github.com/cooklang/cookcli/compare/v0.41.1...v0.42.0) (2026-12-01)
 
 

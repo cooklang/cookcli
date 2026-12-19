@@ -14,47 +14,43 @@
         </ol>
     </nav>
 
-    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
-        <div class="flex items-center gap-5 min-w-0">
-            {% if !pictures.is_empty() %}
-            {#- The tag's cover, as on its card on /tags. -#}
-            <div class="tag-mosaic tag-cover" data-count="{{ pictures.len() }}" aria-hidden="true">
-                {% for picture in pictures %}
-                <img src="{{ picture }}" alt="">
-                {% endfor %}
-            </div>
-            {% endif %}
-            <div class="min-w-0">
-                <h1 class="text-display font-bold text-text break-words">#{{ name }}</h1>
-                {% if !items.is_empty() %}
-                <p id="tag-count" class="text-sm text-muted mt-1" aria-live="polite" data-labels="{{ self.count_labels() }}">{{ tr.tn("recipes-count", count) }}</p>
-                {% endif %}
-            </div>
-        </div>
-        {% if count > 1 %}
-        <div class="flex flex-wrap items-center gap-2">
-            <div id="sort-controls" class="hidden items-center gap-2">
-                <label for="sort-field" class="text-sm text-muted">{{ tr.t("sort-by") }}</label>
-                <select id="sort-field" class="select">
-                    <option value="name">{{ tr.t("sort-name") }}</option>
-                    <option value="modified">{{ tr.t("sort-modified") }}</option>
-                    <option value="created" id="sort-created-option">{{ tr.t("sort-created") }}</option>
-                </select>
-                <button id="sort-dir" type="button" class="btn" aria-label="{{ tr.t("sort-direction-toggle") }}" title="{{ tr.t("sort-direction-toggle") }}">↑</button>
-            </div>
-            {#- Picks among the cards still shown, so it waits for the page's script. -#}
-            <button id="pick-recipe" type="button" class="icon-btn hidden" aria-label="{{ tr.t("random-recipe") }}" title="{{ tr.t("random-recipe") }}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <rect x="4" y="4" width="16" height="16" rx="3" stroke-width="2"></rect>
-                    <circle cx="8.5" cy="8.5" r="1.25" fill="currentColor" stroke="none"></circle>
-                    <circle cx="15.5" cy="8.5" r="1.25" fill="currentColor" stroke="none"></circle>
-                    <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"></circle>
-                    <circle cx="8.5" cy="15.5" r="1.25" fill="currentColor" stroke="none"></circle>
-                    <circle cx="15.5" cy="15.5" r="1.25" fill="currentColor" stroke="none"></circle>
-                </svg>
-            </button>
+    <div class="flex items-center gap-5 mb-6">
+        {% if !pictures.is_empty() %}
+        {#- The tag's cover, as on its card on /tags. -#}
+        <div class="tag-mosaic tag-cover" data-count="{{ pictures.len() }}" aria-hidden="true">
+            {% for picture in pictures %}
+            <img src="{{ picture }}" alt="">
+            {% endfor %}
         </div>
         {% endif %}
+        <div class="flex-1 min-w-0">
+            {#- Title, random pick and sorting share a line, as on the recipe
+                listing; the count goes under them. -#}
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h1 class="text-display font-bold text-text break-words min-w-0">#{{ name }}</h1>
+                    {% if count > 1 %}
+                    {#- Picks among the cards still shown, so it waits for the page's script. -#}
+                    <button id="pick-recipe" type="button" class="icon-btn shrink-0 hidden" aria-label="{{ tr.t("random-recipe") }}" title="{{ tr.t("random-recipe") }}">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="4" y="4" width="16" height="16" rx="3" stroke-width="2"></rect>
+                            <circle cx="8.5" cy="8.5" r="1.25" fill="currentColor" stroke="none"></circle>
+                            <circle cx="15.5" cy="8.5" r="1.25" fill="currentColor" stroke="none"></circle>
+                            <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"></circle>
+                            <circle cx="8.5" cy="15.5" r="1.25" fill="currentColor" stroke="none"></circle>
+                            <circle cx="15.5" cy="15.5" r="1.25" fill="currentColor" stroke="none"></circle>
+                        </svg>
+                    </button>
+                    {% endif %}
+                </div>
+                {% if count > 1 %}
+                {% include "sort_controls.html" %}
+                {% endif %}
+            </div>
+            {% if !items.is_empty() %}
+            <p id="tag-count" class="text-sm text-muted mt-1" aria-live="polite" data-labels="{{ self.count_labels() }}">{{ tr.tn("recipes-count", count) }}</p>
+            {% endif %}
+        </div>
     </div>
 
     {% if count > 1 && !related.is_empty() %}
