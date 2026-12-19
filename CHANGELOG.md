@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.43.1](https://github.com/cooklang/cookcli/compare/v0.43.0...v0.43.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **sync:** keep photos of types an older sync client does not list ([#907](https://github.com/cooklang/cookcli/issues/907)) ([9c0e92e](https://github.com/cooklang/cookcli/commit/9c0e92e2f249d9e000325e7d2562189bfdcdf3c6))
+* **web:** render &gt; notes in menus as notes ([#905](https://github.com/cooklang/cookcli/issues/905)) ([3b7a1ab](https://github.com/cooklang/cookcli/commit/3b7a1ab6cabdbc3a60410719060f4f917b417b5e))
+
 ## [0.43.0](https://github.com/cooklang/cookcli/compare/v0.42.0...v0.43.0) (2026-12-14)
 
 
