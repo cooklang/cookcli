@@ -14,6 +14,7 @@ recipe-steps = Urratsak
 recipe-notes = Oharrak
 recipe-cookware = Tresnak
 recipe-optional = (aukerakoa)
+recipe-note-optional = ({ $note }, aukerakoa)
 recipe-timers = Tenporizadoreak
 recipe-tags = Etiketak
 recipe-add-to-shopping = Gehitu erosketa zerrendara

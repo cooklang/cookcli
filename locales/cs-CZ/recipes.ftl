@@ -15,6 +15,7 @@ recipe-steps = Postup
 recipe-notes = Poznámky
 recipe-cookware = Nádobí
 recipe-optional = (nepovinné)
+recipe-note-optional = ({ $note }, nepovinné)
 recipe-timers = Časovače
 recipe-tags = Štítky
 recipe-add-to-shopping = Přidat do nákupního seznamu

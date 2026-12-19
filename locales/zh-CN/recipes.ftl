@@ -13,6 +13,7 @@ recipe-steps = 做法
 recipe-notes = 备注
 recipe-cookware = 厨具
 recipe-optional = （可选）
+recipe-note-optional = （{ $note }，可选）
 recipe-timers = 计时器
 recipe-tags = 标签
 recipe-add-to-shopping = 加入购物清单

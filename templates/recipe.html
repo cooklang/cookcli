@@ -285,10 +285,10 @@
                             {% endmatch %}
                             {% match ingredient.note %}
                             {% when Some with (note) %}
-                            <span class="row-note italic ml-1 break-words" aria-label="{{ tr.t("recipe-preparation") }}: {{ note }}">({{ note }})</span>
+                            <span class="row-note italic ml-1 break-words" aria-label="{{ tr.t("recipe-preparation") }}: {{ note }}{% if ingredient.optional %} {{ tr.t("recipe-optional") }}{% endif %}">{{ tr.note(note, ingredient.optional) }}</span>
                             {% when None %}
                             {% endmatch %}
-                            {% if ingredient.optional %}
+                            {% if ingredient.optional && ingredient.note.is_none() %}
                             <span class="row-note italic ml-1">{{ tr.t("recipe-optional") }}</span>
                             {% endif %}
                         </div>
@@ -336,10 +336,10 @@
                             {% endmatch %}
                             {% match ingredient.note %}
                             {% when Some with (note) %}
-                            <span class="row-note italic ml-1 break-words" aria-label="{{ tr.t("recipe-preparation") }}: {{ note }}">({{ note }})</span>
+                            <span class="row-note italic ml-1 break-words" aria-label="{{ tr.t("recipe-preparation") }}: {{ note }}{% if ingredient.optional %} {{ tr.t("recipe-optional") }}{% endif %}">{{ tr.note(note, ingredient.optional) }}</span>
                             {% when None %}
                             {% endmatch %}
-                            {% if ingredient.optional %}
+                            {% if ingredient.optional && ingredient.note.is_none() %}
                             <span class="row-note italic ml-1">{{ tr.t("recipe-optional") }}</span>
                             {% endif %}
                         </div>
@@ -363,11 +363,11 @@
                             <span class="font-medium">{{ item.name }}</span>
                             {% match item.note %}
                             {% when Some with (note) %}
-                            <span class="row-note italic ml-1 break-words" aria-label="{{ tr.t("recipe-preparation") }}: {{ note }}">({{ note }})</span>
+                            <span class="row-note italic ml-1 break-words" aria-label="{{ tr.t("recipe-preparation") }}: {{ note }}{% if item.optional %} {{ tr.t("recipe-optional") }}{% endif %}">{{ tr.note(note, item.optional) }}</span>
                             {% when None %}
                             {% endmatch %}
                         </div>
-                        {% if item.optional %}
+                        {% if item.optional && item.note.is_none() %}
                         <span class="row-note italic ml-1">{{ tr.t("recipe-optional") }}</span>
                         {% endif %}
                     </li>
@@ -408,7 +408,7 @@
                                     <div class="step-refs">
                                         {% for ing in step.ingredients %}
                                         <span class="inline-block mr-3">
-                                            {{ ing.name }}{% match ing.quantity %}{% when Some with (q) %}: {{ q }}{% when None %}{% endmatch %}{% match ing.unit %}{% when Some with (u) %} {{ u }}{% when None %}{% endmatch %}{% match ing.note %}{% when Some with (note) %} <span class="italic text-faint break-words" aria-label="{{ tr.t("recipe-preparation") }}: {{ note }}">({{ note }})</span>{% when None %}{% endmatch %}{% if !loop.last %},{% endif %}
+                                            {{ ing.name }}{% match ing.quantity %}{% when Some with (q) %}: {{ q }}{% when None %}{% endmatch %}{% match ing.unit %}{% when Some with (u) %} {{ u }}{% when None %}{% endmatch %}{% match ing.note %}{% when Some with (note) %} <span class="italic text-faint break-words" aria-label="{{ tr.t("recipe-preparation") }}: {{ note }}{% if ing.optional %} {{ tr.t("recipe-optional") }}{% endif %}">{{ tr.note(note, ing.optional) }}</span>{% when None %}{% endmatch %}{% if ing.optional && ing.note.is_none() %} <span class="italic text-faint break-words">{{ tr.t("recipe-optional") }}</span>{% endif %}{% if !loop.last %},{% endif %}
                                         </span>
                                         {% endfor %}
                                     </div>

@@ -18,6 +18,7 @@ recipe-steps = طريقة التحضير
 recipe-notes = ملاحظات
 recipe-cookware = أدوات الطبخ
 recipe-optional = (اختياري)
+recipe-note-optional = ({ $note }، اختياري)
 recipe-timers = المؤقّتات
 recipe-tags = الوسوم
 recipe-add-to-shopping = إضافة إلى قائمة التسوق

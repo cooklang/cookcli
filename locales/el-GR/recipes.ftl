@@ -14,6 +14,7 @@ recipe-steps = Εκτέλεση
 recipe-notes = Σημειώσεις
 recipe-cookware = Σκεύη
 recipe-optional = (προαιρετικό)
+recipe-note-optional = ({ $note }, προαιρετικό)
 recipe-timers = Χρονόμετρα
 recipe-tags = Ετικέτες
 recipe-add-to-shopping = Προσθήκη στη λίστα αγορών
