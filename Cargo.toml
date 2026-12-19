@@ -87,8 +87,8 @@ base64 = { version = "0.23", optional = true }
 cooklang = { version = "0.23.0", default-features = false, features = ["aisle", "pantry", "shopping_list"] }
 cooklang-find = { version = "0.13.0", default-features = false }
 cooklang-import = { version = "0.13.5", optional = true }
-cooklang-sync-client = { version = "0.6.0", optional = true }
-libsqlite3-sys = { version = "0.35", features = ["bundled"], optional = true }
+cooklang-sync-client = { version = "0.6.3", optional = true }
+libsqlite3-sys = { version = "0.38", features = ["bundled"], optional = true }
 cooklang-language-server = { version = "0.7.0", optional = true }
 cooklang-reports = { version = "0.11.0" }
 # `version` + `path`: local builds use the workspace copy, the published crate
@@ -165,6 +165,7 @@ libc = { version = "0.2", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
+time = "0.3"
 assert_cmd = "2"
 flate2 = "1"
 predicates = "3"
