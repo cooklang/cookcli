@@ -73,6 +73,16 @@ impl Tr {
         crate::web::i18n::LOCALES.lookup_with_args(&self.lang, key, &args)
     }
 
+    /// A preparation note in its brackets, which an optional ingredient or
+    /// cookware item shares with the optional mark: `(diced, optional)`.
+    pub fn note(&self, note: &str, optional: &bool) -> String {
+        if *optional {
+            self.ta("recipe-note-optional", &[("note", note)])
+        } else {
+            format!("({note})")
+        }
+    }
+
     pub fn lang_string(&self) -> String {
         self.lang.to_string()
     }
@@ -97,6 +107,15 @@ mod tr_tests {
             tr.tp("picture-target-step", "step text"),
             "Étape {step} : {text}"
         );
+    }
+
+    #[test]
+    fn an_optional_note_shares_its_brackets() {
+        let en = Tr::new(langid!("en-US"));
+        assert_eq!(en.note("diced", &false), "(diced)");
+        assert_eq!(en.note("diced", &true), "(diced, optional)");
+        let zh = Tr::new(langid!("zh-CN"));
+        assert_eq!(zh.note("diced", &true), "（diced，可选）");
     }
 }
 
@@ -618,6 +637,7 @@ impl RecipeTemplate {
             "image": self.image_path,
             "sections": sections,
             "optionalLabel": self.tr.t("recipe-optional"),
+            "noteOptionalLabel": self.tr.tp("recipe-note-optional", "note"),
             "noteLabel": self.tr.t("recipe-cooking-note"),
         });
 

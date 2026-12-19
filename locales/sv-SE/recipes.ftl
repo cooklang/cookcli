@@ -14,6 +14,7 @@ recipe-steps = Instruktioner
 recipe-notes = Anteckningar
 recipe-cookware = Köksredskap
 recipe-optional = (valfritt)
+recipe-note-optional = ({ $note }, valfritt)
 recipe-timers = Timers
 recipe-tags = Taggar
 recipe-add-to-shopping = Lägg till handlingslistan

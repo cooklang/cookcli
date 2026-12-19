@@ -14,6 +14,7 @@ recipe-steps = Instructions
 recipe-notes = Notes
 recipe-cookware = Ustensiles
 recipe-optional = (optionnel)
+recipe-note-optional = ({ $note }, optionnel)
 recipe-timers = Minuteries
 recipe-tags = Étiquettes
 recipe-add-to-shopping = Ajouter à la liste de courses

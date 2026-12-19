@@ -126,6 +126,14 @@
         });
     }
 
+    // An ingredient's preparation note and optional mark, in one pair of
+    // brackets: "(diced)", "(optional)" or "(diced, optional)".
+    function ingredientNote(ing) {
+        if (!ing.note) return ing.optional ? state.optionalLabel : '';
+        if (!ing.optional) return '(' + ing.note + ')';
+        return state.noteOptionalLabel.replace('{note}', function() { return ing.note; });
+    }
+
     // Keep notes plain text, with only explicit HTTP(S) URLs turned into links.
     function noteHTML(text) {
         const pattern = /https?:\/\/[^\s<>"']+/g;
@@ -158,11 +166,10 @@
             if (card.ingredients.length > 0) {
                 const items = card.ingredients.map(function(ing) {
                     const qty = [ing.quantity, ing.unit].filter(Boolean).join(' ');
-                    const optional = ing.is_optional ? '<span class="cooking-mise-note">(Optional) </span>' : '';
-                    const note = ing.note ? '<span class="cooking-mise-note">(' + escapeHTML(ing.note) + ')</span>' : '';
-                    const optional = ing.optional ? ' <span class="cooking-mise-note">' + escapeHTML(state.optionalLabel) + '</span>' : '';
+                    const note = ingredientNote(ing);
                     return '<div class="cooking-mise-item">' +
-                        '<span class="cooking-mise-name">' + escapeHTML(ing.name) + ' ' + note + optional + '</span>' +
+                        '<span class="cooking-mise-name">' + escapeHTML(ing.name) +
+                        (note ? ' <span class="cooking-mise-note">' + escapeHTML(note) + '</span>' : '') + '</span>' +
                         (qty ? '<span class="cooking-mise-qty">' + escapeHTML(qty) + '</span>' : '') +
                         '</div>';
                 }).join('');
@@ -182,9 +189,8 @@
                 ingredientsHTML = '<div class="cooking-step-ingredients">' +
                     card.ingredients.map(function(ing) {
                         const qty = [ing.quantity, ing.unit].filter(Boolean).join(' ');
-                        const optional = ing.optional ? ' (Optional)' : '';
-                        const note = ing.note ? ' (' + escapeHTML(ing.note) + ')' : '';
-                        return '<span>' + escapeHTML(ing.name) + (qty ? ': ' + escapeHTML(qty) : '') + note + optional + '</span>';
+                        const note = ingredientNote(ing);
+                        return '<span>' + escapeHTML(ing.name) + (qty ? ': ' + escapeHTML(qty) : '') + (note ? ' ' + escapeHTML(note) : '') + '</span>';
                     }).join('') + '</div>';
             }
             div.innerHTML =
@@ -598,6 +604,7 @@
 
         const stepHTMLs = captureStepHTML();
         state.optionalLabel = data.optionalLabel || '(optional)';
+        state.noteOptionalLabel = data.noteOptionalLabel || '({note}, optional)';
         state.noteLabel = data.noteLabel || 'Note';
         state.cards = buildCards(data, stepHTMLs);
         if (state.cards.length === 0) return;
