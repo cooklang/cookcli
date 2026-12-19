@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.44.0](https://github.com/cooklang/cookcli/compare/v0.43.1...v0.44.0) (2026-12-19)
+
+
+### Features
+
+* **web:** show optional ingredients at the step level ([#502](https://github.com/cooklang/cookcli/issues/502)) ([b33edcc](https://github.com/cooklang/cookcli/commit/b33edcc86319cd7cb8946e8b6f8a0f65860cdb32))
+
+
+### Bug Fixes
+
+* **shopping-list:** expand directories whose name contains a colon ([#908](https://github.com/cooklang/cookcli/issues/908)) ([8bce476](https://github.com/cooklang/cookcli/commit/8bce476b588b0e90207bf2c4f82b59e5e42dc0c7))
+* **shopping-list:** store and expand accepted optional recipe references separately ([#867](https://github.com/cooklang/cookcli/issues/867)) ([a9b83b3](https://github.com/cooklang/cookcli/commit/a9b83b3e97aa46e5c4e78a131553807b96ba6e1a))
+
 ## [0.43.1](https://github.com/cooklang/cookcli/compare/v0.43.0...v0.43.1) (2026-12-19)
 
 
