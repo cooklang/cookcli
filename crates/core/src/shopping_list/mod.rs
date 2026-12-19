@@ -49,7 +49,8 @@ mod typed;
 
 pub use days::{section_date, DayRange};
 pub use store::{
-    recipe_display_name, FreeHandItem, OptionalSelection, ShoppingListStore, StoredEntry,
+    recipe_display_name, FreeHandItem, OptionalReference, OptionalSelection, ShoppingListStore,
+    StoredEntry,
 };
 pub use typed::{edited_item, read_typed_line, read_typed_text, TypedItem};
 
@@ -1037,6 +1038,69 @@ pub fn add_optional_selections(
         };
         list.optional
             .add_ingredient(selection.name.clone(), &quantity, converter);
+    }
+    diagnostics
+}
+
+/// Expand stored `? ./path{n}` optional recipe references at `entry_scale * reference.scale`
+/// and add their required ingredients into `list.optional`.
+///
+/// Each accepted reference is expanded on its own with `include_optional: false`
+/// and added into [`ShoppingIngredients::optional`], keeping optional amounts
+/// separate from any required amounts of the same ingredient. A missing, unsafe,
+/// or unreadable recipe produces a warning [`Diagnostic`] rather than failing
+/// the whole shopping list.
+pub fn add_optional_references(
+    ctx: &Context,
+    references: &[OptionalReference],
+    entry_scale: f64,
+    within: Option<&str>,
+    confined: bool,
+    list: &mut ShoppingIngredients,
+) -> Vec<Diagnostic> {
+    let converter = PARSER.converter();
+    let mut diagnostics = Vec::new();
+    for reference in references {
+        let rel_path = reference.path.strip_prefix("./").unwrap_or(&reference.path);
+        // Reject traversal, rooted, or UNC paths before `cooklang_find` touches the filesystem.
+        // Symlink confinement of the resolved `.cook`/`.menu` file is enforced below via `confined`.
+        if confined && !find::is_safe_relative_path(rel_path) {
+            diagnostics.push(Diagnostic::warning(format!(
+                "Optional recipe reference '{}' could not be loaded: outside recipe directory",
+                reference.path
+            )));
+            continue;
+        }
+        let mut extracted = ShoppingIngredients::default();
+        match extract_ingredients(
+            ctx,
+            &ScaledRecipe::scaled(
+                RecipeSource::Path(rel_path.into()),
+                entry_scale * reference.scale,
+            ),
+            &ExtractOptions {
+                ignore_references: false,
+                included_references: None,
+                include_optional: false,
+                confined,
+                within,
+            },
+            &mut extracted,
+        ) {
+            Ok(diags) => {
+                diagnostics.extend(diags);
+                for (name, quantity) in extracted.required.iter() {
+                    list.optional
+                        .add_ingredient(name.clone(), quantity, converter);
+                }
+            }
+            Err(err) => {
+                diagnostics.push(Diagnostic::warning(format!(
+                    "Optional recipe reference '{}' could not be loaded: {err}",
+                    reference.path
+                )));
+            }
+        }
     }
     diagnostics
 }

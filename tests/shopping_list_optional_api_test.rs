@@ -249,3 +249,222 @@ async fn a_menu_leaves_out_its_optional_recipes() {
     assert!(file.contains("./Eggs on toast"), "{file}");
     assert!(!file.contains("Cake"), "{file}");
 }
+
+/// A menu whose recipe contains an unaccepted optional reference (`@?./Sauces/Aioli{}`)
+/// does not store or buy that optional recipe when nobody selected it.
+#[tokio::test]
+async fn a_menu_recipe_with_unaccepted_optional_link_does_not_buy_it() {
+    let server = start_server().await;
+    let root = server.dir.path();
+    std::fs::create_dir_all(root.join("Dinner")).unwrap();
+    std::fs::create_dir_all(root.join("Sauces")).unwrap();
+    std::fs::write(
+        root.join("Sauces/Aioli.cook"),
+        "Crush @garlic{1%clove} into @mayonnaise{100%g}.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Dinner/Baked potato.cook"),
+        "Bake @potato{2}.\n\nServe with @?./Sauces/Aioli{1}.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Week.menu"),
+        "== Day 1 ==\n\nDinner: @./Dinner/Baked potato{}\n",
+    )
+    .unwrap();
+
+    post(
+        &server,
+        "/api/shopping_list/add_menu",
+        json!({ "path": "Week.menu", "scale": 1.0 }),
+    )
+    .await;
+
+    let stored: Value = reqwest::get(server.url("/api/shopping_list/items"))
+        .await
+        .expect("GET items")
+        .json()
+        .await
+        .expect("items JSON");
+    let menu_entry = &stored[0];
+    let recipe_entry = &menu_entry["recipes"][0];
+    assert_eq!(recipe_entry["included_references"], json!([]));
+
+    let list = post(
+        &server,
+        "/api/shopping_list",
+        json!([{
+            "recipe": recipe_entry["path"],
+            "scale": recipe_entry["scale"],
+            "menu": menu_entry["path"],
+            "included_references": recipe_entry["included_references"],
+        }]),
+    )
+    .await;
+
+    let got = items(&list);
+    assert_eq!(got.len(), 1, "only potato expected: {got:?}");
+    assert_eq!(got[0].0, "potato");
+    assert!(!got[0].1);
+}
+
+/// A recipe using the same sub-recipe as both required and optional keeps
+/// those uses separate: required-only buys the required use once, and an
+/// accepted `? ./Sauces/Aioli` adds only the optional use without double-buying.
+#[tokio::test]
+async fn required_and_optional_uses_of_the_same_recipe_do_not_double_buy() {
+    let server = start_server().await;
+    let root = server.dir.path();
+    std::fs::create_dir_all(root.join("Sauces")).unwrap();
+    std::fs::write(root.join("Sauces/Aioli.cook"), "Crush @garlic{1%clove}.\n").unwrap();
+    std::fs::write(
+        root.join("Dish.cook"),
+        "Base with @./Sauces/Aioli{1}.\n\nExtra @?./Sauces/Aioli{1}.\n",
+    )
+    .unwrap();
+
+    // Required only: 1 clove required, 0 optional.
+    let required_only = post(
+        &server,
+        "/api/shopping_list",
+        json!([{
+            "recipe": "Dish.cook",
+            "scale": 1.0,
+            "included_references": ["Sauces/Aioli"],
+        }]),
+    )
+    .await;
+    let got_req = items(&required_only);
+    assert_eq!(got_req.len(), 1, "{got_req:?}");
+    assert_eq!(got_req[0].0, "garlic");
+    assert!(!got_req[0].1);
+    assert_eq!(got_req[0].2[0]["value"]["value"]["value"], json!(1.0));
+
+    // Stored `? ./Sauces/Aioli` accepted without required `included_references`:
+    // buys 1 optional clove, not 2.
+    std::fs::write(
+        root.join(".shopping-list"),
+        "./Dish.cook\n  ? ./Sauces/Aioli\n",
+    )
+    .unwrap();
+    let stored: Value = reqwest::get(server.url("/api/shopping_list/items"))
+        .await
+        .expect("GET items")
+        .json()
+        .await
+        .expect("items JSON");
+    let entry = &stored[0];
+    assert_eq!(entry["included_references"], json!([]));
+    assert_eq!(
+        entry["optional_references"],
+        json!([{ "path": "Sauces/Aioli", "scale": 1.0 }])
+    );
+
+    let opt_only = post(
+        &server,
+        "/api/shopping_list",
+        json!([{
+            "recipe": entry["path"],
+            "scale": entry["scale"],
+            "included_references": entry["included_references"],
+            "optional_references": entry["optional_references"],
+        }]),
+    )
+    .await;
+    let got_opt = items(&opt_only);
+    assert_eq!(got_opt.len(), 1, "{got_opt:?}");
+    assert_eq!(got_opt[0].0, "garlic");
+    assert!(got_opt[0].1, "must be marked optional: {got_opt:?}");
+    assert_eq!(got_opt[0].2[0]["value"]["value"]["value"], json!(1.0));
+}
+
+/// Everything an accepted optional recipe reference adds comes back with
+/// `optional: true` and stays separate from any required amount of the same
+/// ingredient. Also verifies `{n}` scales as `entry_scale * n`.
+#[tokio::test]
+async fn accepted_optional_recipe_stays_optional_and_scales_by_entry_times_n() {
+    let server = start_server().await;
+    let root = server.dir.path();
+    std::fs::create_dir_all(root.join("Sauces")).unwrap();
+    std::fs::write(
+        root.join("Sauces/Aioli.cook"),
+        "Crush @garlic{1%clove} into @mayonnaise{50%g}.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Baked potato.cook"),
+        "Bake @potato{1} with @garlic{2%clove} and @?./Sauces/Aioli{1}.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join(".shopping-list"),
+        "./Baked potato.cook{2}\n  ? ./Sauces/Aioli{3}\n",
+    )
+    .unwrap();
+
+    let stored: Value = reqwest::get(server.url("/api/shopping_list/items"))
+        .await
+        .expect("GET items")
+        .json()
+        .await
+        .expect("items JSON");
+    let entry = &stored[0];
+    assert_eq!(
+        entry["optional_references"],
+        json!([{ "path": "Sauces/Aioli", "scale": 3.0 }])
+    );
+
+    let list = post(
+        &server,
+        "/api/shopping_list",
+        json!([{
+            "recipe": entry["path"],
+            "scale": entry["scale"],
+            "included_references": entry["included_references"],
+            "optional_references": entry["optional_references"],
+        }]),
+    )
+    .await;
+
+    let got = items(&list);
+    let req_garlic = got
+        .iter()
+        .find(|(name, opt, _)| name == "garlic" && !*opt)
+        .expect("required garlic");
+    let opt_garlic = got
+        .iter()
+        .find(|(name, opt, _)| name == "garlic" && *opt)
+        .expect("optional garlic");
+    let opt_mayo = got
+        .iter()
+        .find(|(name, opt, _)| name == "mayonnaise" && *opt)
+        .expect("optional mayonnaise");
+
+    assert_eq!(req_garlic.2[0]["value"]["value"]["value"], json!(4.0));
+    assert_eq!(opt_garlic.2[0]["value"]["value"]["value"], json!(6.0));
+    assert_eq!(opt_mayo.2[0]["value"]["value"]["value"], json!(300.0));
+}
+
+/// An accepted optional recipe whose file is missing warns rather than failing
+/// the whole shopping list with a 400.
+#[tokio::test]
+async fn missing_accepted_optional_recipe_does_not_fail_the_list() {
+    let server = start_server().await;
+    let list = post(
+        &server,
+        "/api/shopping_list",
+        json!([{
+            "recipe": "Eggs on toast.cook",
+            "scale": 1.0,
+            "optional_references": [{ "path": "Sauces/Gone", "scale": 1.0 }],
+        }]),
+    )
+    .await;
+
+    let got = items(&list);
+    assert!(
+        got.iter().any(|(name, opt, _)| name == "eggs" && !*opt),
+        "remaining required ingredients still returned: {got:?}"
+    );
+}

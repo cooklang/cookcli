@@ -80,6 +80,26 @@ pub struct StoredEntry {
     /// recipe. See [`OptionalSelection`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub optional_ingredients: Vec<OptionalSelection>,
+    /// Optional sub-recipe references someone chose to buy, stored as
+    /// `? ./path{n}` selection lines under the recipe. See [`OptionalReference`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub optional_references: Vec<OptionalReference>,
+}
+
+/// An optional sub-recipe reference someone chose to buy: a `? ./path{scale}`
+/// line under a recipe in `.shopping-list`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OptionalReference {
+    /// Path to the referenced recipe, relative to the collection root — e.g.
+    /// `Sauces/Aioli`.
+    pub path: String,
+    /// Multiplier from `{n}` on the selection line (defaults to `1.0`).
+    #[serde(default = "default_optional_reference_scale")]
+    pub scale: f64,
+}
+
+fn default_optional_reference_scale() -> f64 {
+    1.0
 }
 
 /// An optional ingredient someone chose to buy: a `? name{quantity}` selection
@@ -542,23 +562,7 @@ impl ShoppingListStore {
         self.migrate_if_needed()?;
         let mut list = self.load_list()?;
 
-        let children: Vec<ShoppingListItem> = recipes
-            .into_iter()
-            .map(|recipe| {
-                let mut sub_children: Vec<ShoppingListItem> = match recipe.included_references {
-                    Some(refs) => refs.into_iter().map(child_reference).collect(),
-                    None => Vec::new(),
-                };
-                sub_children.extend(recipe.optional_ingredients.into_iter().map(selection_line));
-
-                ShoppingListItem::Recipe(RecipeItem {
-                    path: recipe.path,
-                    multiplier: to_multiplier(recipe.scale),
-                    children: sub_children,
-                    optional: false,
-                })
-            })
-            .collect();
+        let children: Vec<ShoppingListItem> = recipes.into_iter().map(recipe_item).collect();
 
         list.items.push(ShoppingListItem::Recipe(RecipeItem {
             path: menu_path,
@@ -730,6 +734,11 @@ fn recipe_item(item: StoredEntry) -> ShoppingListItem {
         None => Vec::new(),
     };
     children.extend(item.optional_ingredients.into_iter().map(selection_line));
+    children.extend(
+        item.optional_references
+            .into_iter()
+            .map(optional_reference_line),
+    );
     ShoppingListItem::Recipe(RecipeItem {
         path: item.path,
         multiplier: to_multiplier(item.scale),
@@ -760,14 +769,43 @@ fn selection_line(selection: OptionalSelection) -> ShoppingListItem {
     })
 }
 
+/// A `? ./path{n}` selection line for an accepted optional recipe reference.
+fn optional_reference_line(reference: OptionalReference) -> ShoppingListItem {
+    let path = reference
+        .path
+        .strip_prefix("./")
+        .unwrap_or(&reference.path)
+        .to_string();
+    ShoppingListItem::Recipe(RecipeItem {
+        path,
+        multiplier: to_multiplier(reference.scale),
+        children: Vec::new(),
+        optional: true,
+    })
+}
+
 /// The paths of an item's direct recipe children, ignoring any free-hand
 /// ingredients among them and any optional recipe selected with a `? ./path`
-/// line, which this store does not write.
+/// line, which is stored in `optional_references`.
 fn child_paths(item: &RecipeItem) -> Vec<String> {
     item.children
         .iter()
         .filter_map(|child| match child {
             ShoppingListItem::Recipe(recipe) if !recipe.optional => Some(recipe.path.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The `? ./path{n}` optional recipe selections among an item's direct children.
+fn child_optional_references(item: &RecipeItem) -> Vec<OptionalReference> {
+    item.children
+        .iter()
+        .filter_map(|child| match child {
+            ShoppingListItem::Recipe(recipe) if recipe.optional => Some(OptionalReference {
+                path: recipe.path.clone(),
+                scale: recipe.multiplier.unwrap_or(1.0),
+            }),
             _ => None,
         })
         .collect()
@@ -806,6 +844,7 @@ fn entries_from_list(list: &ShoppingList) -> Vec<StoredEntry> {
                             included_reference_scales: None,
                             recipes: None,
                             optional_ingredients: child_selections(cr),
+                            optional_references: child_optional_references(cr),
                         }),
                         _ => None,
                     })
@@ -819,6 +858,7 @@ fn entries_from_list(list: &ShoppingList) -> Vec<StoredEntry> {
                     included_reference_scales: None,
                     recipes: Some(recipes),
                     optional_ingredients: Vec::new(),
+                    optional_references: Vec::new(),
                 });
             } else {
                 // Regular recipe entry — children are sub-references.
@@ -831,6 +871,7 @@ fn entries_from_list(list: &ShoppingList) -> Vec<StoredEntry> {
                     included_reference_scales: None,
                     recipes: None,
                     optional_ingredients: child_selections(r),
+                    optional_references: child_optional_references(r),
                 });
             }
         }

@@ -17,11 +17,11 @@ use axum::{
 };
 use camino::{Utf8Path, Utf8PathBuf};
 use cookcli_core::shopping_list::{
-    add_free_hand_item, add_optional_selections, edited_item, extract_ingredients,
-    merge_case_variants, optional_selections, read_typed_line, read_typed_text,
-    recipe_display_name, subtract_pantry_from_optional, ExtractOptions, FreeHandItem,
-    OptionalSelection, ScaledRecipe, ShoppingIngredients, ShoppingListStore, StoredEntry,
-    TypedItem,
+    add_free_hand_item, add_optional_references, add_optional_selections, edited_item,
+    extract_ingredients, merge_case_variants, optional_selections, read_typed_line,
+    read_typed_text, recipe_display_name, subtract_pantry_from_optional, ExtractOptions,
+    FreeHandItem, OptionalReference, OptionalSelection, ScaledRecipe, ShoppingIngredients,
+    ShoppingListStore, StoredEntry, TypedItem,
 };
 use cookcli_core::{Diagnostic, DiagnosticKind, UnscalableCause};
 use cooklang::ingredient_list::IngredientList;
@@ -44,6 +44,10 @@ pub struct RecipeRequest {
     /// buy, as stored in `.shopping-list`.
     #[serde(default)]
     optional_ingredients: Vec<OptionalSelection>,
+    /// Optional sub-recipe references chosen for this recipe, as stored in
+    /// `.shopping-list` (`? ./path{n}`).
+    #[serde(default)]
+    optional_references: Vec<OptionalReference>,
     /// The menu this recipe is listed under on the stored list, so a nested
     /// menu leading back to it does not count it twice.
     menu: Option<String>,
@@ -116,9 +120,10 @@ pub async fn shopping_list(
                 ));
             }
         }
+        let recipe_scale = entry.scale.unwrap_or(1.0);
         let recipe = ScaledRecipe::scaled(
             cookcli_core::RecipeSource::Path(name.as_str().into()),
-            entry.scale.unwrap_or(1.0),
+            recipe_scale,
         );
 
         let diagnostics = extract_ingredients(
@@ -138,10 +143,20 @@ pub async fn shopping_list(
             tracing::error!("Error processing recipe: {}", e);
             (StatusCode::BAD_REQUEST, json_error(e))
         })?;
-        let diagnostics = diagnostics.into_iter().chain(add_optional_selections(
-            &mut ingredients,
-            &entry.optional_ingredients,
-        ));
+        let diagnostics = diagnostics
+            .into_iter()
+            .chain(add_optional_selections(
+                &mut ingredients,
+                &entry.optional_ingredients,
+            ))
+            .chain(add_optional_references(
+                &core_ctx,
+                &entry.optional_references,
+                recipe_scale,
+                Some(name.as_str()),
+                true,
+                &mut ingredients,
+            ));
 
         for diagnostic in diagnostics {
             tracing::warn!("Recipe '{}': {}", name, diagnostic.message);
@@ -626,6 +641,7 @@ pub async fn add_to_shopping_list(
         included_reference_scales: None,
         recipes: None,
         optional_ingredients,
+        optional_references: Vec::new(),
     };
 
     store.add(item).map_err(|e| {
@@ -1142,6 +1158,7 @@ fn aggregate_current_ingredient_names(state: &AppState) -> anyhow::Result<Vec<St
                    scale: f64,
                    included: Option<&[String]>,
                    selections: &[OptionalSelection],
+                   optional_references: &[OptionalReference],
                    menu: Option<&str>|
      -> anyhow::Result<()> {
         // `.shopping-list` is a file, and one written before these endpoints
@@ -1173,6 +1190,14 @@ fn aggregate_current_ingredient_names(state: &AppState) -> anyhow::Result<Vec<St
         )
         .with_context(|| format!("aggregating ingredients for {path} at scale {scale}"))?;
         add_optional_selections(&mut list, selections);
+        add_optional_references(
+            &core_ctx,
+            optional_references,
+            scale,
+            Some(path),
+            true,
+            &mut list,
+        );
         Ok(())
     };
 
@@ -1185,6 +1210,7 @@ fn aggregate_current_ingredient_names(state: &AppState) -> anyhow::Result<Vec<St
                     recipe.scale,
                     recipe.included_references.as_deref(),
                     &recipe.optional_ingredients,
+                    &recipe.optional_references,
                     Some(&item.path),
                 )?;
             }
@@ -1194,6 +1220,7 @@ fn aggregate_current_ingredient_names(state: &AppState) -> anyhow::Result<Vec<St
                 item.scale,
                 item.included_references.as_deref(),
                 &item.optional_ingredients,
+                &item.optional_references,
                 None,
             )?;
         }
@@ -1419,6 +1446,7 @@ pub async fn add_menu_to_shopping_list(
                 included_reference_scales: None,
                 recipes: None,
                 optional_ingredients: Vec::new(),
+                optional_references: Vec::new(),
             });
         }
     }

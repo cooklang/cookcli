@@ -585,6 +585,9 @@ async function generateList() {
                         if (recipe.optional_ingredients) {
                             req.optional_ingredients = recipe.optional_ingredients;
                         }
+                        if (recipe.optional_references) {
+                            req.optional_references = recipe.optional_references;
+                        }
                         return req;
                     });
                     return [menuFreehand, ...recipeRequests];
@@ -597,6 +600,9 @@ async function generateList() {
                 // Chosen optional ingredients, with the amounts to buy.
                 if (item.optional_ingredients) {
                     req.optional_ingredients = item.optional_ingredients;
+                }
+                if (item.optional_references) {
+                    req.optional_references = item.optional_references;
                 }
                 return [req];
             }).concat(extraItems.map(item => ({ name: item.name, quantity: item.quantity })))
