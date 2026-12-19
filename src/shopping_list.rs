@@ -249,12 +249,12 @@ pub fn run(ctx: &Context, args: ShoppingListArgs) -> Result<()> {
     let mut expanded_recipes = Vec::new();
     let mut empty_dirs = Vec::new();
     for entry in &args.recipes {
-        let path = if entry.contains(':') {
-            // Handle recipe:scaling syntax
-            let (recipe_path, _) = entry.split_once(':').unwrap();
-            Utf8PathBuf::from(recipe_path)
-        } else {
-            Utf8PathBuf::from(entry)
+        // Only a trailing `:number` is a scaling factor. Any other colon is
+        // part of the path: a directory named `dinner:week`, or the drive
+        // letter of an absolute Windows path such as `C:\recipes`.
+        let (path, scaling) = match split_recipe_name_and_scaling_factor(entry) {
+            Some((recipe_path, scaling)) => (Utf8PathBuf::from(recipe_path), Some(scaling)),
+            None => (Utf8PathBuf::from(entry), None),
         };
 
         // Check if it's a directory
@@ -274,8 +274,7 @@ pub fn run(ctx: &Context, args: ShoppingListArgs) -> Result<()> {
                         found = true;
                         if let Ok(utf8_path) = Utf8PathBuf::from_path_buf(file_path) {
                             // Preserve the scaling factor if it was specified
-                            if entry.contains(':') {
-                                let scaling = entry.split_once(':').unwrap().1;
+                            if let Some(scaling) = scaling {
                                 expanded_recipes.push(format!("{utf8_path}:{scaling}"));
                             } else {
                                 expanded_recipes.push(utf8_path.to_string());

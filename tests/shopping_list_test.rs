@@ -470,6 +470,37 @@ fn test_shopping_list_directory_skips_hidden_files() {
         .stdout(predicate::str::contains("ghost").not());
 }
 
+#[cfg(unix)]
+#[test]
+fn test_shopping_list_directory_with_colon_in_name() {
+    // A colon in a directory name is part of the path, not the start of a
+    // scaling factor: only a trailing `:number` is. Splitting on the first
+    // colon looked for a directory named `dinner` here and never expanded
+    // the real one (the same mistake an absolute Windows path such as
+    // `C:\\recipes` would hit).
+    let temp_dir = tempfile::TempDir::new().unwrap();
+    let dinner = temp_dir.path().join("dinner:week");
+    fs::create_dir_all(&dinner).unwrap();
+    fs::write(dinner.join("soup.cook"), "Boil @leeks{2}.\n").unwrap();
+
+    for arg in ["dinner:week", "dinner:week:2"] {
+        let output = shopping_list_in(temp_dir.path())
+            .arg(arg)
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let stdout = String::from_utf8(output).unwrap();
+        let expected = if arg.ends_with(":2") {
+            "leeks 4"
+        } else {
+            "leeks 2"
+        };
+        assert!(stdout.contains(expected), "{arg}: {stdout}");
+    }
+}
+
 #[test]
 fn test_shopping_list_menu_only_directory_errors_clearly() {
     // A directory of only menus has nothing to expand to. Falling back to the
