@@ -12,6 +12,7 @@ search-see-all = すべての結果を見る
 
 # Common Actions
 action-add = 追加
+action-new = 新規
 action-remove = 削除
 action-edit = 編集
 action-save = 保存

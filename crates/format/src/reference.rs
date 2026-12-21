@@ -77,6 +77,33 @@ pub struct Claim {
     /// What else the regulation requires.
     #[serde(default)]
     pub note: String,
+    /// Other nutrients added to the one above before the bound is compared (the
+    /// "low saturated fat" claim counts saturated *plus trans* fatty acids).
+    #[serde(default)]
+    pub plus: Vec<String>,
+    /// The most the nutrient (with `plus`) may supply, as a percent of the food's energy.
+    pub max_energy_share: Option<f64>,
+}
+
+/// What a recipe says besides the nutrient being rated, for the claims that look beyond one
+/// nutrient: the energy, and the other nutrients added to it or compared with it.
+#[derive(Debug, Clone, Default)]
+pub struct Recipe {
+    /// Energy of one serving, in kilocalories.
+    pub energy_kcal: Option<f64>,
+    /// What one serving holds of each nutrient the recipe gives, in micrograms, by canonical name.
+    pub micrograms: BTreeMap<String, f64>,
+    /// Grams in one serving, when the recipe says how much it weighs.
+    pub grams_per_serving: Option<f64>,
+}
+
+/// The FSA rule for a portion: red when it holds more than a share of the reference intake.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PerPortion {
+    /// Red from more than this percent of the reference intake in one portion.
+    pub red_percent: f64,
+    /// Only for portions heavier than this, in grams.
+    pub min_portion_grams: f64,
 }
 
 /// What counts as a vitamin or mineral that is well present in a food.
@@ -159,6 +186,10 @@ pub enum Rating {
         /// Thresholds not yet confirmed by a source that was read.
         #[serde(default)]
         unverified: Vec<String>,
+        /// The red a large portion gets from its share of the reference intake, when the
+        /// scheme has that rule.
+        #[serde(default)]
+        per_portion: Option<PerPortion>,
     },
     /// A nutrient is coloured by the nutrition claims it earns (`Standard::claims`), as in the EU.
     Claims {},
@@ -263,21 +294,85 @@ impl Standard {
         Some(to_micrograms(value, from)? / to_micrograms(1.0, to)?)
     }
 
-    /// Whether the amount per 100 g earns one of the standard's claims: a low amount of a
-    /// nutrient with a "low" claim, or enough of one with a "source of" claim.
-    fn earns_a_claim(&self, canon: &str, per_100g: f64, unit: &str) -> bool {
-        self.forms(canon, per_100g, unit).iter().any(|(c, v, u)| {
-            self.claims.iter().any(|claim| {
-                if claim.nutrient != *c || claim.per != "100g" {
-                    return false;
-                }
-                let Some(v) = Self::convert(*v, u, &claim.unit) else {
+    /// The amount in `unit` of what one serving holds of the nutrients a claim adds to its own.
+    fn plus_per_serving(claim: &Claim, recipe: &Recipe) -> f64 {
+        let unit = to_micrograms(1.0, &claim.unit).unwrap_or(1.0);
+        claim
+            .plus
+            .iter()
+            .filter_map(|name| recipe.micrograms.get(name))
+            .sum::<f64>()
+            / unit
+    }
+
+    /// Whether the amount earns one of the standard's claims: a low amount of a nutrient with a
+    /// "low" claim, or enough of one with a "source of" claim. `per_100g` is `None` without a
+    /// weight; a claim stated per 100 kcal needs none. The conditions beyond the single bound
+    /// (`plus`, `max_energy_share`, `min_per_100kcal`) are applied, and one that cannot be
+    /// checked (no energy given) is not met.
+    fn earns_a_claim(
+        &self,
+        canon: &str,
+        per_100g: Option<f64>,
+        per_serving: f64,
+        unit: &str,
+        recipe: &Recipe,
+    ) -> bool {
+        let at_100g = per_100g.map(|v| self.forms(canon, v, unit));
+        let in_serving = self.forms(canon, per_serving, unit);
+        let to_100g = recipe
+            .grams_per_serving
+            .filter(|g| *g > 0.0)
+            .map(|g| 100.0 / g);
+        let energy = recipe.energy_kcal.filter(|e| *e > 0.0);
+        self.claims.iter().any(|claim| {
+            if claim.per != "100g" {
+                return false;
+            }
+            let low = claim.claim.starts_with("low-");
+            let source = claim.claim.starts_with("source-of");
+            if !low && !source {
+                return false;
+            }
+            let own = |forms: &[(String, f64, String)]| {
+                forms
+                    .iter()
+                    .find(|(c, _, _)| *c == claim.nutrient)
+                    .and_then(|(_, v, u)| Self::convert(*v, u, &claim.unit))
+            };
+            let extra = Self::plus_per_serving(claim, recipe);
+            // by weight: the amount of 100 g, the added nutrients included
+            let by_weight = at_100g
+                .as_deref()
+                .and_then(own)
+                .map(|v| v + extra * to_100g.unwrap_or(0.0));
+            if low {
+                let (Some(max), Some(v)) = (claim.max, by_weight) else {
                     return false;
                 };
-                (claim.claim.starts_with("low-") && claim.max.is_some_and(|max| v <= max))
-                    || (claim.claim.starts_with("source-of")
-                        && claim.min.is_some_and(|min| v >= min))
-            })
+                if claim.plus.iter().any(|_| to_100g.is_none()) {
+                    return false;
+                }
+                let share_ok = claim.max_energy_share.is_none_or(|limit| {
+                    let fat_kcal = self.energy_factors.get("fat").map_or(9.0, |f| f.kcal);
+                    let grams =
+                        Self::convert(own(&in_serving).unwrap_or(0.0) + extra, &claim.unit, "g");
+                    energy
+                        .zip(grams)
+                        .is_some_and(|(e, g)| g * fat_kcal / e * 100.0 <= limit)
+                });
+                v <= max && share_ok
+            } else {
+                let by_mass = claim
+                    .min
+                    .is_some_and(|min| by_weight.is_some_and(|v| v >= min));
+                let by_energy = claim.min_per_100kcal.is_some_and(|min| {
+                    energy
+                        .zip(own(&in_serving))
+                        .is_some_and(|(e, v)| v / e * 100.0 >= min)
+                });
+                by_mass || by_energy
+            }
         })
     }
 
@@ -292,35 +387,67 @@ impl Standard {
         per_serving: f64,
         unit: &str,
     ) -> &'static str {
+        self.rate_in(canon, per_100g, per_serving, unit, &Recipe::default())
+    }
+
+    /// [`Standard::rate`] with what the rest of the recipe says, for the rules that need it:
+    /// the energy and the trans fat of a claim, the weight of a portion.
+    pub fn rate_in(
+        &self,
+        canon: &str,
+        per_100g: Option<f64>,
+        per_serving: f64,
+        unit: &str,
+        recipe: &Recipe,
+    ) -> &'static str {
         match &self.rating {
-            Rating::TrafficLight { nutrients, .. } => {
-                let Some(per_100g) = per_100g else {
-                    return "neutral";
-                };
-                for (c, v, u) in self.forms(canon, per_100g, unit) {
-                    if let Some(t) = nutrients.get(&c) {
-                        let Some(v) = Self::convert(v, &u, &t.unit) else {
-                            continue;
-                        };
-                        return if v <= t.low {
-                            "low"
-                        } else if v <= t.high {
-                            "mid"
-                        } else {
-                            "high"
-                        };
+            Rating::TrafficLight {
+                nutrients,
+                per_portion,
+                ..
+            } => {
+                if let Some(per_100g) = per_100g {
+                    for (c, v, u) in self.forms(canon, per_100g, unit) {
+                        if let Some(t) = nutrients.get(&c) {
+                            let Some(v) = Self::convert(v, &u, &t.unit) else {
+                                continue;
+                            };
+                            let red_by_portion = per_portion.as_ref().is_some_and(|rule| {
+                                recipe
+                                    .grams_per_serving
+                                    .is_some_and(|g| g > rule.min_portion_grams)
+                                    && self.forms(canon, per_serving, unit).iter().any(
+                                        |(c2, v2, u2)| {
+                                            *c2 == c
+                                                && self
+                                                    .share_of(c2, *v2, u2)
+                                                    .is_some_and(|s| s * 100.0 > rule.red_percent)
+                                        },
+                                    )
+                            });
+                            return if v > t.high || red_by_portion {
+                                "high"
+                            } else if v <= t.low {
+                                "low"
+                            } else {
+                                "mid"
+                            };
+                        }
                     }
                 }
-                if self.earns_a_claim(canon, per_100g, unit) {
+                if self.earns_a_claim(canon, per_100g, per_serving, unit, recipe) {
                     "good"
                 } else {
                     "neutral"
                 }
             }
-            Rating::Claims {} => match per_100g {
-                Some(per_100g) if self.earns_a_claim(canon, per_100g, unit) => "good",
-                _ => "neutral",
-            },
+            Rating::Claims {} => {
+                if self.earns_a_claim(canon, per_100g, per_serving, unit, recipe) {
+                    "good"
+                } else {
+                    "neutral"
+                }
+            }
             Rating::PercentDv {
                 low_percent,
                 high_percent,
@@ -959,6 +1086,103 @@ mod tests {
                     "{id}.{part}: {value}"
                 );
             }
+        }
+    }
+
+    fn recipe(energy: f64, grams: f64, micrograms: &[(&str, f64)]) -> Recipe {
+        Recipe {
+            energy_kcal: Some(energy),
+            micrograms: micrograms
+                .iter()
+                .map(|(n, g)| (n.to_string(), g * 1e6))
+                .collect(),
+            grams_per_serving: Some(grams),
+        }
+    }
+
+    #[test]
+    fn source_of_fibre_is_also_earned_per_100_kcal() {
+        let eu = standard("eu").unwrap();
+        // 2 g of fibre in 100 g (below the 3 g) but in 100 kcal (above 1.5 g)
+        let r = recipe(100.0, 100.0, &[("fiberContent", 2.0)]);
+        assert_eq!(eu.rate_in("fiberContent", Some(2.0), 2.0, "g", &r), "good");
+        // too little either way
+        let r = recipe(400.0, 100.0, &[("fiberContent", 2.0)]);
+        assert_eq!(
+            eu.rate_in("fiberContent", Some(2.0), 2.0, "g", &r),
+            "neutral"
+        );
+        // the per-100 kcal route needs no weight
+        let r = Recipe {
+            grams_per_serving: None,
+            ..recipe(100.0, 0.0, &[("fiberContent", 2.0)])
+        };
+        assert_eq!(eu.rate_in("fiberContent", None, 2.0, "g", &r), "good");
+    }
+
+    #[test]
+    fn low_saturated_fat_counts_trans_fat_and_the_share_of_the_energy() {
+        let eu = standard("eu").unwrap();
+        // 1.4 g saturated per 100 g is under 1.5 g; 10 % of 400 kcal is 40 kcal = 4.4 g
+        let r = recipe(400.0, 100.0, &[("saturatedFatContent", 1.4)]);
+        assert_eq!(
+            eu.rate_in("saturatedFatContent", Some(1.4), 1.4, "g", &r),
+            "good"
+        );
+        // 0.3 g of trans fat in 100 g takes the sum over 1.5 g
+        let r = recipe(
+            400.0,
+            100.0,
+            &[("saturatedFatContent", 1.4), ("transFatContent", 0.3)],
+        );
+        assert_eq!(
+            eu.rate_in("saturatedFatContent", Some(1.4), 1.4, "g", &r),
+            "neutral"
+        );
+        // under 1.5 g per 100 g, but 1.4 g x 9 kcal is 12.6 kcal, more than 10 % of 100 kcal
+        let r = recipe(100.0, 100.0, &[("saturatedFatContent", 1.4)]);
+        assert_eq!(
+            eu.rate_in("saturatedFatContent", Some(1.4), 1.4, "g", &r),
+            "neutral"
+        );
+        // without the energy the share cannot be checked
+        let r = Recipe {
+            energy_kcal: None,
+            ..recipe(0.0, 100.0, &[("saturatedFatContent", 1.4)])
+        };
+        assert_eq!(
+            eu.rate_in("saturatedFatContent", Some(1.4), 1.4, "g", &r),
+            "neutral"
+        );
+    }
+
+    #[test]
+    fn the_fsa_makes_a_large_portion_red_from_30_percent_of_the_intake() {
+        let uk = standard("uk").unwrap();
+        // 6.2 g of saturates in 360 g: 1.7 g per 100 g is amber, but 31 % of 20 g in a portion
+        let r = recipe(500.0, 360.0, &[("saturatedFatContent", 6.2)]);
+        let per_100g = Some(6.2 / 360.0 * 100.0);
+        assert_eq!(uk.rate("saturatedFatContent", per_100g, 6.2, "g"), "mid");
+        assert_eq!(
+            uk.rate_in("saturatedFatContent", per_100g, 6.2, "g", &r),
+            "high"
+        );
+        // a portion of 100 g or less keeps the per-100 g light
+        let r = recipe(500.0, 100.0, &[("saturatedFatContent", 6.2)]);
+        assert_eq!(
+            uk.rate_in("saturatedFatContent", Some(1.7), 6.2, "g", &r),
+            "mid"
+        );
+    }
+
+    #[test]
+    fn the_uk_has_a_card_for_each_traffic_light_nutrient() {
+        let uk = standard("uk").unwrap();
+        let Rating::TrafficLight { nutrients, .. } = &uk.rating else {
+            panic!()
+        };
+        for name in nutrients.keys() {
+            assert!(uk.cards.contains(name), "no card for {name}");
         }
     }
 }

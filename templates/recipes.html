@@ -18,13 +18,15 @@
     </nav>
     {% endif %}
 
+    {#- One row: the title with its random pick, then sorting, Tags and the
+        New menu. Sorting stays hidden until recipe-sort.js finds two recipes. -#}
     <div class="flex flex-wrap items-center justify-between gap-3 mb-8">
-        <h1 class="text-display font-bold text-text">
-            {{ current_name }}
-        </h1>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+            <h1 class="text-display font-bold text-text break-words min-w-0">
+                {{ current_name }}
+            </h1>
             {% if let Some(random_url) = random_recipe_url %}
-            <a href="{{ random_url }}" id="random-recipe" class="icon-btn" aria-label="{{ tr.t("random-recipe") }}" title="{{ tr.t("random-recipe") }}">
+            <a href="{{ random_url }}" id="random-recipe" class="icon-btn shrink-0" aria-label="{{ tr.t("random-recipe") }}" title="{{ tr.t("random-recipe") }}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <rect x="4" y="4" width="16" height="16" rx="3" stroke-width="2"></rect>
                     <circle cx="8.5" cy="8.5" r="1.25" fill="currentColor" stroke="none"></circle>
@@ -35,39 +37,56 @@
                 </svg>
             </a>
             {% endif %}
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            {% include "sort_controls.html" %}
+            <a href="{{ prefix }}/tags{% if static_mode %}.html{% endif %}" id="all-tags" class="btn" aria-label="{{ tr.t("tags-title") }}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12V4a1 1 0 011-1h8l9 9-9 9-9-9z"></path>
+                    <circle cx="7.5" cy="7.5" r="1.5" fill="currentColor" stroke="none"></circle>
+                </svg>
+                {#- Only the icon on a phone, so the row fits on one line. -#}
+                <span class="hidden sm:inline" aria-hidden="true">{{ tr.t("tags-title") }}</span>
+            </a>
             {% if !static_mode && viewer.can_edit_recipes() %}
-            <a href="{{ new_menu_url }}" id="new-menu" class="btn">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <rect x="4" y="5" width="16" height="15" rx="2" stroke-width="2"></rect>
-                    <path stroke-linecap="round" stroke-width="2" d="M8 3v4m8-4v4M4 10h16"></path>
-                </svg>
-                {{ tr.t("new-menu") }}
-            </a>
-            <a href="{{ new_plan_url }}" id="new-plan" class="btn">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <rect x="4" y="5" width="16" height="15" rx="2" stroke-width="2"></rect>
-                    <path stroke-linecap="round" stroke-width="2" d="M8 3v4m8-4v4M4 10h16M9.5 10v10M14.5 10v10M4 15h16"></path>
-                </svg>
-                {{ tr.t("new-plan") }}
-            </a>
-            <a href="{{ new_recipe_url }}" class="btn btn-primary">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-                </svg>
-                {{ tr.t("new-recipe") }}
-            </a>
+            {#- A disclosure of links, so it opens without a script; the page
+                script only closes it on Escape or a click elsewhere. -#}
+            <details id="new-picker" class="dropdown">
+                <summary class="btn btn-primary">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                    {{ tr.t("action-new") }}
+                    <svg class="dropdown-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                    </svg>
+                </summary>
+                <div class="dropdown-panel">
+                    <a href="{{ new_recipe_url }}" id="new-recipe" class="menu-item">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 3h7l5 5v12a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 3v5h5M9 13h6M9 17h4"></path>
+                        </svg>
+                        {{ tr.t("new-recipe") }}
+                    </a>
+                    <a href="{{ new_menu_url }}" id="new-menu" class="menu-item">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="4" y="5" width="16" height="15" rx="2" stroke-width="2"></rect>
+                            <path stroke-linecap="round" stroke-width="2" d="M8 3v4m8-4v4M4 10h16"></path>
+                        </svg>
+                        {{ tr.t("new-menu") }}
+                    </a>
+                    <a href="{{ new_plan_url }}" id="new-plan" class="menu-item">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="4" y="5" width="16" height="15" rx="2" stroke-width="2"></rect>
+                            <path stroke-linecap="round" stroke-width="2" d="M8 3v4m8-4v4M4 10h16M9.5 10v10M14.5 10v10M4 15h16"></path>
+                        </svg>
+                        {{ tr.t("new-plan") }}
+                    </a>
+                </div>
+            </details>
             {% endif %}
         </div>
-    </div>
-
-    <div id="sort-controls" class="hidden items-center gap-2 mb-6">
-        <label for="sort-field" class="text-sm text-muted">{{ tr.t("sort-by") }}</label>
-        <select id="sort-field" class="select">
-            <option value="name">{{ tr.t("sort-name") }}</option>
-            <option value="modified">{{ tr.t("sort-modified") }}</option>
-            <option value="created" id="sort-created-option">{{ tr.t("sort-created") }}</option>
-        </select>
-        <button id="sort-dir" type="button" class="btn" aria-label="{{ tr.t("sort-direction-toggle") }}" title="{{ tr.t("sort-direction-toggle") }}">↑</button>
     </div>
 
     {% match todays_menu %}
@@ -97,10 +116,19 @@
         {% for item in items %}
         {% if item.is_directory %}
         <a href="{{ prefix }}/directory/{{ item.path }}{% if static_mode %}.html{% endif %}" data-type="directory" data-name="{{ item.name }}" class="recipe-card">
+            {#- `folder.jpg` in the folder, as a recipe card shows its title picture. -#}
+            {% match item.image_path %}
+            {% when Some with (img) %}
+            <div class="h-48 bg-sunk overflow-hidden">
+                <img src="{{ img }}" alt="{{ item.name }}" class="w-full h-full object-cover">
+            </div>
+            <div class="p-6 flex-1">
+            {% when None %}
             <div class="p-6 flex-1">
                 <div class="recipe-card-icon">
                     <span>📁</span>
                 </div>
+            {% endmatch %}
                 <h2 class="recipe-card-title">{{ item.name }}</h2>
                 {% match item.count %}
                 {% when Some with (count) %}
@@ -124,140 +152,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-(function () {
-    const grid = document.getElementById('recipes-grid');
-    const controls = document.getElementById('sort-controls');
-    const fieldSelect = document.getElementById('sort-field');
-    const dirBtn = document.getElementById('sort-dir');
-    const createdOption = document.getElementById('sort-created-option');
-
-    if (!grid || !controls || !fieldSelect || !dirBtn) return;
-
-    // Sorting is client-side because this template is also rendered by the
-    // static site builder, where there is no server to answer a ?sort= query.
-    const STORE_KEY = 'recipes-sort';
-
-    let sortField = 'name';
-    let sortDir = 'asc';
-
-    const recipeCards = Array.from(grid.querySelectorAll('[data-type="recipe"]'));
-
-    // "Created" is only offered when every recipe has a creation date;
-    // otherwise the column is partly empty and the ordering is arbitrary.
-    const allHaveCreated = recipeCards.length > 0 &&
-        recipeCards.every(el => el.hasAttribute('data-created'));
-    if (!allHaveCreated && createdOption) {
-        createdOption.remove();
-    }
-
-    // Nothing to sort with fewer than two recipes.
-    if (recipeCards.length < 2) return;
-    controls.classList.remove('hidden');
-    controls.classList.add('flex');
-
-    function restore() {
-        let saved = null;
-        try {
-            saved = JSON.parse(sessionStorage.getItem(STORE_KEY) || 'null');
-        } catch (e) {
-            // Corrupt value: fall through to the defaults.
-        }
-        if (!saved) return;
-        // The saved field may not exist here — "created" is removed on pages
-        // where not every recipe has a date. Treat an invalid field as fully
-        // corrupt so a stale direction cannot pair with the wrong field.
-        const valid = Array.from(fieldSelect.options).some(o => o.value === saved.field);
-        if (!valid) return;
-        sortField = saved.field;
-        fieldSelect.value = saved.field;
-        if (saved.dir === 'asc' || saved.dir === 'desc') {
-            sortDir = saved.dir;
-        }
-    }
-
-    function persist() {
-        try {
-            sessionStorage.setItem(STORE_KEY, JSON.stringify({ field: sortField, dir: sortDir }));
-        } catch (e) {
-            // Private browsing or a full quota: sorting still works, it just
-            // does not survive navigation.
-        }
-    }
-
-    function getValue(el) {
-        if (sortField === 'name') {
-            // data-name rather than the heading text, so a markup change
-            // cannot silently break sorting.
-            return (el.getAttribute('data-name') || '').trim();
-        }
-        const raw = el.getAttribute(sortField === 'modified' ? 'data-modified' : 'data-created');
-        if (raw === null) return null;
-        const n = parseInt(raw, 10);
-        return Number.isNaN(n) ? null : n;
-    }
-
-    // numeric so "Recipe 10" sorts after "Recipe 9"; sensitivity 'base' so
-    // case and accents do not split otherwise-equal names.
-    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-
-    function compare(a, b) {
-        const av = getValue(a);
-        const bv = getValue(b);
-        // Missing values sort last in both directions.
-        if (av === null && bv === null) return 0;
-        if (av === null) return 1;
-        if (bv === null) return -1;
-        const cmp = typeof av === 'string' ? collator.compare(av, bv) : av - bv;
-        return sortDir === 'asc' ? cmp : -cmp;
-    }
-
-    function applySort() {
-        const all = Array.from(grid.children);
-        const dirs = all.filter(el => el.dataset.type === 'directory');
-        const recipes = all.filter(el => el.dataset.type === 'recipe');
-        const others = all.filter(el => !el.dataset.type);
-
-        recipes.sort(compare);
-        // Directories stay grouped above recipes, sorted by name among
-        // themselves so their order is deterministic. They only follow
-        // sortDir when sorting by name; for date fields they stay A→Z since
-        // directories have no modified/created date of their own.
-        dirs.sort((a, b) => {
-            const cmp = collator.compare(a.getAttribute('data-name') || '', b.getAttribute('data-name') || '');
-            return sortField === 'name' && sortDir === 'desc' ? -cmp : cmp;
-        });
-
-        const frag = document.createDocumentFragment();
-        dirs.forEach(el => frag.appendChild(el));
-        recipes.forEach(el => frag.appendChild(el));
-        others.forEach(el => frag.appendChild(el));
-        grid.appendChild(frag);
-
-        dirBtn.textContent = sortDir === 'asc' ? '↑' : '↓';
-    }
-
-    fieldSelect.addEventListener('change', function () {
-        sortField = this.value;
-        // Dates default to newest first; names to A–Z.
-        sortDir = sortField === 'name' ? 'asc' : 'desc';
-        applySort();
-        persist();
-    });
-
-    dirBtn.addEventListener('click', function () {
-        sortDir = sortDir === 'asc' ? 'desc' : 'asc';
-        applySort();
-        persist();
-    });
-
-    restore();
-    // The server already renders name/asc (natural, case-folded), so on the
-    // default sort the DOM is left as served: no reorder on load, and names
-    // with accents keep the server's order instead of the collator's.
-    if (sortField !== 'name' || sortDir !== 'asc') {
-        applySort();
-    }
-})();
-</script>
+<script src="{{ prefix }}/static/js/recipe-sort.js"></script>
+<script src="{{ prefix }}/static/js/dropdown.js"></script>
 {% endblock %}

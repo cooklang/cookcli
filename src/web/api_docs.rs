@@ -61,8 +61,9 @@ pub fn preamble() -> ApiPreamble {
                 "CORS",
                 "Off unless the server was started with `--cors-origin`: no other origin can \
                  read its answers. `--cors-origin '*'` lets any origin `GET`; a cross-origin \
-                 request that would modify recipes is still refused with `403` unless it comes \
-                 from an origin named explicitly. Requests with no `Origin` header — `curl` and \
+                 request that would modify recipes, or read `/api/sync/status`, is still \
+                 refused with `403` unless it comes from an origin named explicitly. Requests \
+                 with no `Origin` header — `curl` and \
                  other non-browser clients — are unaffected. `content-type` is always an \
                  allowed request header. Every request, from a browser or not, has to be sent \
                  to `localhost`, an IP address, or the host of a `--cors-origin`; any other \
@@ -100,8 +101,8 @@ pub fn preamble() -> ApiPreamble {
                  allow this change`, marked `X-Cook-Refused: role` and translated like the \
                  `401`); signing in again as the same user will not help. Also: \
                  the request was sent to a host name other than `localhost` or an IP address, \
-                 or a browser request tried to modify recipes from an origin the server does \
-                 not trust (another site). Start the server with `--cors-origin <ORIGIN>` to \
+                 or a browser request tried to modify recipes, or to read the cook.md sign-in \
+                 state, from an origin the server does not trust (another site). Start the server with `--cors-origin <ORIGIN>` to \
                  allow that origin and its host.",
             ),
             note(
@@ -925,9 +926,12 @@ fn shopping_list() -> ApiSection {
                  included. Empty when there is nothing to say. A recipe's optional ingredients are left \
                  out unless they are listed in `optional_ingredients`; those come back with \
                  `optional: true`, as separate items from any required amount of the same \
-                 ingredient. An element may also be a free-hand item, `{ \"name\": \
+                 ingredient. Optional sub-recipe references listed in `optional_references` \
+                 are expanded at `scale * reference.scale` and come back with `optional: true` \
+                 the same way. An element may also be a free-hand item, `{ \"name\": \
                  \"almonds\", \"quantity\": \"50%g\" }` as `GET /api/shopping_list/extra_items` \
-                 returns it, merged with the recipes' required ingredients of the same name.",
+                 returns it, listed under its name as written and merged with the recipes' \
+                 required ingredients of the same name; `400` when its name is blank.",
             )
             .params(vec![
                 param(
@@ -959,6 +963,16 @@ fn shopping_list() -> ApiSection {
                     "Optional ingredients to include, each with the amount to buy in Cooklang \
                      quantity syntax (`2%pinch`). The amount is used as given, not scaled — \
                      this is what `GET /api/shopping_list/items` returns for the entry.",
+                ),
+                param(
+                    "optional_references",
+                    "body",
+                    "{ path: string, scale?: number }[]",
+                    false,
+                    "Optional sub-recipe references to include, each with the multiplier `{n}` \
+                     from its `? ./path{n}` line (defaults to 1). Expanded at `entry.scale * \
+                     scale` with its ingredients marked optional — this is what \
+                     `GET /api/shopping_list/items` returns for the entry.",
                 ),
                 param(
                     "menu",
@@ -1173,7 +1187,8 @@ fn shopping_list() -> ApiSection {
                  `included_reference_scales` gives how many times its own size each is made \
                  — from the quantity the recipe asks for against the sub-recipe's servings or \
                  yield — or `null` where that cannot be worked out. `optional_ingredients` lists the \
-                 optional ingredients chosen for an entry, with the amounts to buy, and is \
+                 optional ingredients chosen for an entry, with the amounts to buy, and \
+                 `optional_references` lists accepted `? ./path{n}` sub-recipe selections; both are \
                  left out when there are none.",
             )
             .response(
@@ -1363,13 +1378,15 @@ fn shopping_list() -> ApiSection {
                  `.shopping-list`, such as the ingredients written straight into a menu whose \
                  days were added with `dates`, or items another Cooklang app added by hand. \
                  `quantity` is written as the file stores it (`50%g`, `2`), and absent for an \
-                 item with no amount.",
+                 item with no amount. `edit_text` is the line the add field shows to edit the \
+                 item (\"almonds 100 g\"); it is the name alone when the quantity is not one \
+                 the field reads back (`2%bunches`, `a pinch`).",
             )
             .response(
                 r#"
 [
-  { "name": "almonds", "quantity": "100%g" },
-  { "name": "paper towels" }
+  { "name": "almonds", "quantity": "100%g", "edit_text": "almonds 100 g" },
+  { "name": "paper towels", "edit_text": "paper towels" }
 ]
 "#,
             ),
@@ -1394,6 +1411,116 @@ fn shopping_list() -> ApiSection {
             .request(
                 r#"
 { "name": "almonds", "quantity": "100%g" }
+"#,
+            ),
+            ep(
+                "POST",
+                "/api/shopping_list/recognize",
+                "Read typed lines without adding them",
+                "Reads each line as the add field would store it, using the aisle file, and \
+                 changes nothing. Send `lines` (one entry per line, in order; a line with no \
+                 name answers `name: \"\"`) or `text` (pasted text, split into lines with \
+                 bullets, checkboxes, Markdown headings and blank lines dropped; one entry per \
+                 kept line). At most 200 lines of 500 characters. `quantity` is the stored \
+                 form, `chip` the amount as the page shows it, `category` the aisle the name \
+                 matched, `edit_text` the line that reads back as the item. `quantity`, `chip` \
+                 and `category` are `null` when there is none.",
+            )
+            .params(vec![
+                param("lines", "body", "string[]", false, "Lines to read."),
+                param(
+                    "text",
+                    "body",
+                    "string",
+                    false,
+                    "Pasted text to split and read, instead of `lines`.",
+                ),
+            ])
+            .request(
+                r#"
+{ "lines": ["Sugar 1.5kg", "Tomato 3"] }
+"#,
+            )
+            .response(
+                r#"
+[
+  { "name": "sugar", "quantity": "1.5%kg", "chip": "1.5 kg", "category": "baking", "edit_text": "sugar 1.5 kg" },
+  { "name": "tomatoes", "quantity": "3", "chip": "x3", "category": "veg", "edit_text": "tomatoes 3" }
+]
+"#,
+            ),
+            ep(
+                "POST",
+                "/api/shopping_list/add_items",
+                "Add typed lines as free-hand items",
+                "Reads each line as `recognize` does and adds it as a free-hand line of \
+                 `.shopping-list`. An item joins a free-hand line with the same name (ignoring \
+                 case) and unit, adding up the amounts; otherwise it is a new line. A ticked \
+                 row an item lands on is unticked. `row` is the name of the row the item lands \
+                 on in the generated list. `400` when no line has a name, or for more than 200 \
+                 lines or a line over 500 characters.",
+            )
+            .params(vec![param(
+                "lines",
+                "body",
+                "string[]",
+                true,
+                "Typed lines, such as `Milk 2 l`.",
+            )])
+            .request(
+                r#"
+{ "lines": ["Sugar 1.5kg", "Paper towels"] }
+"#,
+            )
+            .response(
+                r#"
+{ "added": [
+  { "name": "sugar", "quantity": "1.5%kg", "row": "sugar" },
+  { "name": "Paper towels", "quantity": null, "row": "Paper towels" }
+] }
+"#,
+            ),
+            ep(
+                "POST",
+                "/api/shopping_list/edit_extra_item",
+                "Change one free-hand item",
+                "Replaces the first free-hand item with this name and quantity by what `line` \
+                 says, in place, folding it into another line with the same name and unit. An \
+                 item whose `edit_text` is its name alone keeps its quantity unless `line` has \
+                 an amount. `404` when the item is no longer on the list, `400` when `line` has \
+                 no name.",
+            )
+            .params(vec![
+                param(
+                    "name",
+                    "body",
+                    "string",
+                    true,
+                    "The item's name, as `extra_items` returned it.",
+                ),
+                param(
+                    "quantity",
+                    "body",
+                    "string",
+                    false,
+                    "Its quantity as `extra_items` returned it; omit for none.",
+                ),
+                param(
+                    "line",
+                    "body",
+                    "string",
+                    true,
+                    "The edited line, such as `oat milk 1 l`.",
+                ),
+            ])
+            .request(
+                r#"
+{ "name": "milk", "quantity": "2%l", "line": "oat milk 1 l" }
+"#,
+            )
+            .response(
+                r#"
+{ "name": "oat milk", "quantity": "1%l", "row": "oat milk" }
 "#,
             ),
             ep(
@@ -2260,7 +2387,10 @@ fn sync() -> ApiSection {
                 "Current sync and login state",
                 "`pending_login` is non-null while a device-code login is in progress; poll \
                  this endpoint to detect completion. `expires_in_secs` counts down to when the \
-                 pending login expires. Captured live against a fresh server with no session.",
+                 pending login expires. A page on another site gets `403` unless its origin is \
+                 named with `--cors-origin`; `--cors-origin '*'` is not enough, because a page \
+                 that read the pending `user_code` could approve it with its own account. \
+                 Captured live against a fresh server with no session.",
             )
             .requires("sync")
             .response(

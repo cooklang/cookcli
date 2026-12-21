@@ -12,10 +12,11 @@
 //! with `--cors-origin`, or a site could point a name of its own at the server:
 //! see [`is_own_origin`] for writes and [`host_guard`] for everything else.
 
+use super::AppState;
 use anyhow::{bail, Result};
 use axum::{
-    extract::{Request, State},
-    http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri},
+    extract::{FromRequestParts, OriginalUri, Request, State},
+    http::{header, request::Parts, HeaderMap, HeaderValue, Method, StatusCode, Uri},
     middleware::Next,
     response::{IntoResponse, Response},
     Json,
@@ -29,7 +30,8 @@ pub enum CorsOrigins {
     /// No `--cors-origin`: same-origin only. No CORS headers are sent, so a
     /// browser lets no other origin read an answer.
     None,
-    /// `--cors-origin '*'`. Read-only: see [`CorsConfig::methods`].
+    /// `--cors-origin '*'`. Read-only, see [`CorsConfig::methods`], and never
+    /// the reads behind [`TrustedOrigin`].
     Any,
     /// One or more explicit origins, in the order given on the command line.
     List(Vec<HeaderValue>),
@@ -129,15 +131,24 @@ impl CorsConfig {
         if *method == Method::GET || *method == Method::HEAD || *method == Method::OPTIONS {
             return true;
         }
-        // No `Origin` means no browser. `curl` and other clients send none, and
-        // the API has no authentication for them to bypass.
+        self.trusts_request(headers, host)
+    }
+
+    /// Whether a request with these headers, sent to `host`, comes from a
+    /// source this policy trusts.
+    ///
+    /// No `Origin` means no page of another site: `curl` and other clients
+    /// send none, and the API has no authentication for them to bypass; nor do
+    /// browsers, for a `GET` from the server's own pages or a followed link.
+    /// Anything else has to pass [`CorsConfig::trusts`]. `'*'` names no
+    /// origin, so it makes no page trusted.
+    pub(super) fn trusts_request(&self, headers: &HeaderMap, host: &str) -> bool {
         let Some(origin) = headers.get(header::ORIGIN) else {
             return true;
         };
-        let Ok(origin) = origin.to_str() else {
-            return false;
-        };
-        self.trusts(origin, host)
+        origin
+            .to_str()
+            .is_ok_and(|origin| self.trusts(origin, host))
     }
 
     /// Whether a browser request from `origin`, sent to `host`, may modify
@@ -559,6 +570,56 @@ pub async fn host_guard(
         Json(serde_json::json!({ "error": error })),
     )
         .into_response()
+}
+
+/// Refuses a request unless it comes from the server's own pages, an origin
+/// named with `--cors-origin`, or no page at all
+/// ([`CorsConfig::trusts_request`]).
+///
+/// For the reads that must not reach another site even under
+/// `--cors-origin '*'`, which opens the rest: the cook.md sign-in state, on
+/// `/api/sync/status` and the Preferences page. It names the linked account
+/// and, while a login is pending, the code that completes it. A page that
+/// reads the code can approve it with its own account first, and this server
+/// would then sync the user's recipes to that account.
+///
+/// Writes need no such marker: [`write_guard`] already holds every one of them
+/// to the same rule, and `--no-csrf-check` lifts both.
+pub struct TrustedOrigin;
+
+impl FromRequestParts<Arc<AppState>> for TrustedOrigin {
+    type Rejection = Response;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
+        let host = request_authority(&parts.headers, &parts.uri).unwrap_or_default();
+        if !state.csrf_check || state.cors.trusts_request(&parts.headers, host) {
+            return Ok(Self);
+        }
+
+        // Routes nested under `--url-prefix` see their path without it; log
+        // the one the client asked for.
+        let path = match parts.extensions.get::<OriginalUri>() {
+            Some(OriginalUri(uri)) => uri.path(),
+            None => parts.uri.path(),
+        };
+        tracing::warn!(
+            method = %parts.method,
+            %path,
+            "refused a cross-origin request for a page or endpoint kept from other sites"
+        );
+        Err((
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({
+                "error": "Cross-origin requests may not read this. Start the server with \
+                          --cors-origin <ORIGIN> to allow this origin, or --no-csrf-check to \
+                          disable this check."
+            })),
+        )
+            .into_response())
+    }
 }
 
 #[cfg(test)]
@@ -1128,6 +1189,55 @@ mod tests {
         for host in ["127.0.0.1:9080", "null"] {
             assert!(!config.allows_write(&Method::POST, &headers_with_origin("null"), host));
         }
+    }
+
+    #[test]
+    fn a_request_without_an_origin_is_trusted() {
+        // curl and every other non-browser client, whatever the policy.
+        for flags in [&[][..], &["*"][..], &["http://app.test"][..]] {
+            let config = CorsConfig::from_args(&origins(flags), false).expect("valid");
+            assert!(config.trusts_request(&HeaderMap::new(), "127.0.0.1:9080"));
+        }
+    }
+
+    #[test]
+    fn the_wildcard_makes_no_page_trusted() {
+        // `*` opens the reads of recipe data to any page, not the ones behind
+        // `TrustedOrigin`: that is what keeps a pending cook.md login's code
+        // from every site the user has open.
+        let config = CorsConfig::from_args(&origins(&["*"]), false).expect("valid");
+        for origin in ["http://evil.test", "null", "http://127.0.0.1:3000"] {
+            assert!(
+                !config.trusts_request(&headers_with_origin(origin), "127.0.0.1:9080"),
+                "Origin {origin}"
+            );
+        }
+        assert!(config.trusts_request(
+            &headers_with_origin("http://127.0.0.1:9080"),
+            "127.0.0.1:9080"
+        ));
+    }
+
+    #[test]
+    fn a_listed_origin_makes_a_request_trusted() {
+        let config =
+            CorsConfig::from_args(&origins(&["http://app.test:3000"]), false).expect("valid");
+        assert!(config.trusts_request(
+            &headers_with_origin("http://app.test:3000"),
+            "127.0.0.1:9080"
+        ));
+        assert!(!config.trusts_request(&headers_with_origin("http://evil.test"), "127.0.0.1:9080"));
+    }
+
+    #[test]
+    fn an_origin_that_is_not_text_is_not_trusted() {
+        let config = CorsConfig::from_args(&[], false).expect("valid");
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::ORIGIN,
+            HeaderValue::from_bytes(b"http://\xffa.test").expect("valid header bytes"),
+        );
+        assert!(!config.trusts_request(&headers, "127.0.0.1:9080"));
     }
 
     #[test]

@@ -1647,6 +1647,115 @@ fn optional_selections_are_scaled_and_summed() {
     );
 }
 
+/// A selection line holds the exact amount, written as the iOS and Android
+/// apps write it: a third is `1/3`, never the `0.333` shown on screen, a half
+/// is `0.5`, and the noise of scaling (`0.1` × 3) is gone.
+#[test]
+fn optional_selections_are_exact() {
+    let dir = dir_with(&[(
+        "a.cook",
+        "Add @?chilli flakes{1/3-1/2%tsp}, @?pepper{1/3%tsp} and @?lemon zest{0.1%tbsp}.\n",
+    )]);
+
+    for (scale, expected) in [
+        (1.0, ["1/3-0.5%tsp", "1/3%tsp", "0.1%tbsp"]),
+        (2.0, ["2/3-1%tsp", "2/3%tsp", "0.2%tbsp"]),
+        (3.0, ["1-1.5%tsp", "1%tsp", "0.3%tbsp"]),
+        (4.0, ["1 1/3-2%tsp", "1 1/3%tsp", "0.4%tbsp"]),
+    ] {
+        let selections = optional_selections(
+            &ctx(&dir),
+            &ScaledRecipe::scaled(RecipeSource::Path("a.cook".into()), scale),
+            &[
+                "chilli flakes".to_string(),
+                "lemon zest".to_string(),
+                "pepper".to_string(),
+            ],
+            false,
+        )
+        .expect("reads the recipe")
+        .value;
+
+        let got: Vec<&str> = selections
+            .iter()
+            .map(|s| s.quantity.as_deref().unwrap())
+            .collect();
+        assert_eq!(got, expected, "at ×{scale}");
+    }
+}
+
+/// The rule [`stored_number`] shares with the apps, on the cases the
+/// bindings test (`amounts_in_cooklang_syntax`) and on noise only rounding
+/// removes.
+#[test]
+fn stored_numbers_match_the_apps() {
+    let written =
+        |value: f64| Quantity::new(Value::Number(stored_number(value)), None).to_cooklang();
+    assert_eq!(written(2.0), "2");
+    assert_eq!(written(0.5), "0.5");
+    assert_eq!(written(1.0 / 3.0), "1/3");
+    assert_eq!(written(2.0 / 3.0 * 2.0), "1 1/3");
+    assert_eq!(written(0.1 + 0.2), "0.3");
+    // 21/100 is no fraction the writer uses, so only rounding cleans it.
+    assert_eq!(written(0.07 * 3.0), "0.21");
+    // A seventh is no fraction the writer uses either: twelve decimals.
+    assert_eq!(written(1.0 / 7.0), "0.142857142857");
+}
+
+/// A range selection goes through the `.shopping-list` file and back into
+/// the list as the same range.
+#[test]
+fn a_range_selection_reads_back_as_the_same_range() {
+    let dir = dir_with(&[("a.cook", "Add @?chilli flakes{1/3-1/2%tsp}.\n")]);
+    let selections = optional_selections(
+        &ctx(&dir),
+        &at_path("a.cook"),
+        &["chilli flakes".to_string()],
+        false,
+    )
+    .expect("reads the recipe")
+    .value;
+
+    let store = ShoppingListStore::new(&base(&dir));
+    store
+        .add(StoredEntry {
+            name: "a".to_string(),
+            path: "a.cook".to_string(),
+            scale: 1.0,
+            included_references: None,
+            included_reference_names: None,
+            included_reference_scales: None,
+            recipes: None,
+            optional_ingredients: selections,
+            optional_references: Vec::new(),
+        })
+        .unwrap();
+    let file = std::fs::read_to_string(base(&dir).join(".shopping-list").as_std_path()).unwrap();
+    assert_eq!(file, "./a.cook\n  ? chilli flakes{1/3-0.5%tsp}\n");
+
+    let stored = store.load().unwrap().remove(0).optional_ingredients;
+    let mut list = ShoppingIngredients::default();
+    let diagnostics = add_optional_selections(&mut list, &stored);
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let (name, quantity) = list.optional.iter().next().unwrap();
+    let component = quantity.iter().next().unwrap();
+    assert_eq!(name, "chilli flakes");
+    assert_eq!(component.unit(), Some("tsp"));
+    assert_eq!(
+        component.value(),
+        &Value::Range {
+            start: Number::Fraction {
+                whole: 0,
+                num: 1,
+                den: 3,
+                err: 0.0
+            },
+            end: Number::Regular(0.5),
+        }
+    );
+}
+
 /// Only optional ingredients can be selected, and only by a name the recipe
 /// has.
 #[test]
@@ -2456,6 +2565,74 @@ fn an_empty_extra_item_is_an_error() {
     }
 }
 
+/// An extra item's name is taken as written: a leading `#` or `~` is no tag
+/// or timer here, so `#1 flour` and `~ramen` reach the list whole.
+#[test]
+fn extra_item_names_that_look_like_markup_are_kept() {
+    let dir = dir_with(&[]);
+
+    let list = generate(
+        &ctx(&dir),
+        request_with_extras(&[], &["#1 flour{2}", "~ramen", "@@milk{1%l}"]),
+    )
+    .expect("generates")
+    .value;
+
+    assert_eq!(
+        list.items
+            .iter()
+            .map(|i| i.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["#1 flour", "~ramen", "@milk"]
+    );
+    assert_eq!(quantities(&list, "#1 flour"), Some(vec!["2".to_string()]));
+    assert_eq!(quantities(&list, "~ramen"), Some(vec![]));
+    assert_eq!(quantities(&list, "@milk"), Some(vec!["1 l".to_string()]));
+}
+
+/// An entry that is not one ingredient line is an error naming it.
+#[test]
+fn an_extra_item_that_is_not_one_ingredient_is_an_error() {
+    let dir = dir_with(&[]);
+    for spec in ["{2}", "milk{2", "./Soup", "milk\neggs", "@", "salt [- open"] {
+        match generate(&ctx(&dir), request_with_extras(&[], &[spec])) {
+            Err(CoreError::Parse {
+                name, diagnostics, ..
+            }) => {
+                assert_eq!(name, spec);
+                assert!(!diagnostics.is_empty(), "{spec:?}");
+            }
+            other => panic!("{spec:?}: expected CoreError::Parse, got {other:?}"),
+        }
+    }
+}
+
+/// A free-hand item of the stored list joins the list under exactly its
+/// name, `@` and all, and adds up with another line of that name.
+#[test]
+fn a_free_hand_item_is_listed_under_its_own_name() {
+    let mut list = IngredientList::new();
+    for (name, quantity) in [
+        ("#1 flour", Some("2")),
+        ("~ramen", None),
+        ("@milk", Some("1%l")),
+        ("@milk", Some("1%l")),
+    ] {
+        add_free_hand_item(
+            &FreeHandItem {
+                name: name.to_string(),
+                quantity: quantity.map(String::from),
+            },
+            &mut list,
+        );
+    }
+
+    let names: Vec<&str> = list.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["#1 flour", "~ramen", "@milk"]);
+    let milk = list.iter().find(|(name, _)| *name == "@milk").unwrap().1;
+    assert_eq!(milk.to_string(), "2 l");
+}
+
 // ---------------------------------------------------------------------------
 // Some days of a menu
 // ---------------------------------------------------------------------------
@@ -2820,5 +2997,57 @@ fn a_menu_expanded_within_another_does_not_count_it_again() {
             .iter()
             .any(|d| d.message.contains("A.menu → B.menu → C.menu → A.menu")),
         "the cycle is named: {diagnostics:?}"
+    );
+}
+
+#[test]
+fn add_optional_references_scales_keeps_optional_and_warns_when_missing() {
+    let dir = dir_with(&[
+        (
+            "Sauces/Aioli.cook",
+            "Mix @garlic{1%clove} and @mayonnaise{50%g}.\n",
+        ),
+        ("Dinner.cook", "Serve @?./Sauces/Aioli{1}.\n"),
+    ]);
+    let mut list = ShoppingIngredients::default();
+    let diagnostics = add_optional_references(
+        &ctx(&dir),
+        &[
+            OptionalReference {
+                path: "./Sauces/Aioli".to_string(),
+                scale: 3.0,
+            },
+            OptionalReference {
+                path: "./Sauces/Missing".to_string(),
+                scale: 1.0,
+            },
+        ],
+        2.0,
+        Some("Dinner.cook"),
+        true,
+        &mut list,
+    );
+
+    assert!(list.required.is_empty());
+    let optional: Vec<(String, String)> = list
+        .optional
+        .iter()
+        .map(|(name, q)| {
+            let q = q.iter().map(quantity_fmt).collect::<Vec<_>>().join(", ");
+            (name.clone(), q)
+        })
+        .collect();
+    assert!(
+        optional.contains(&("garlic".to_string(), "6 clove".to_string())),
+        "entry scale 2 * reference scale 3 = 6 cloves: {optional:?}"
+    );
+    assert!(
+        optional.contains(&("mayonnaise".to_string(), "300 g".to_string())),
+        "{optional:?}"
+    );
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert!(
+        diagnostics[0].message.contains("Sauces/Missing"),
+        "{diagnostics:?}"
     );
 }

@@ -56,12 +56,14 @@ use notify_debouncer_full::DebouncedEvent;
 /// Whether an event only reports a file being opened or read, which says
 /// nothing about its contents.
 ///
-/// On Linux, notify subscribes to inotify's `IN_OPEN`, so every `open()` of a
-/// watched file arrives as `Access(Open)` — including the reads the shopping
-/// list page makes when it re-fetches. Passing those on made each re-fetch
-/// announce another change, and an open page reloaded the list every second
-/// or so for as long as it stayed open. `Access(Close(Write))` is the
-/// exception: it marks the end of a write.
+/// On Linux, notify can subscribe to inotify's `IN_OPEN`, and then every
+/// `open()` of a watched file arrives as `Access(Open)` — including the reads
+/// the shopping list page makes when it re-fetches. Passing those on made each
+/// re-fetch announce another change, and an open page reloaded the list every
+/// second or so for as long as it stayed open. `new_debouncer` leaves access
+/// events out since notify-debouncer-full 0.8; this keeps them harmless if a
+/// watcher asks for them again. `Access(Close(Write))` is the exception: it
+/// marks the end of a write.
 pub(super) fn is_read(kind: &EventKind) -> bool {
     match kind {
         EventKind::Access(AccessKind::Close(AccessMode::Write)) => false,

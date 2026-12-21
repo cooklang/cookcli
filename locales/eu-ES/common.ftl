@@ -12,6 +12,7 @@ search-see-all = Ikusi emaitza guztiak
 
 # Common Actions
 action-add = Gehitu
+action-new = Berria
 action-remove = Ezabatu
 action-edit = Editatu
 action-save = Gorde

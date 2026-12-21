@@ -1,6 +1,8 @@
 //! End-to-end tests for `cook server`'s CORS policy: the `tower_http`
-//! `CorsLayer` built from `--cors-origin` / `--cors-allow-credentials`, and the
-//! server-side write guard in `src/server/cors.rs` that sits inside it.
+//! `CorsLayer` built from `--cors-origin` / `--cors-allow-credentials`, the
+//! server-side write guard in `src/server/cors.rs` that sits inside it, and the
+//! `TrustedOrigin` extractor that keeps a few reads from other sites even under
+//! `--cors-origin '*'`.
 //!
 //! Two mechanisms, two testing strategies:
 //!
@@ -476,6 +478,128 @@ async fn no_csrf_check_disables_the_write_guard() {
         status,
         StatusCode::FORBIDDEN,
         "--no-csrf-check must disable the write guard entirely, got {status}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Reads kept from other sites even under `--cors-origin '*'` (`TrustedOrigin`)
+// ---------------------------------------------------------------------------
+
+/// A `GET` with no `Origin`: what `curl` sends, and what a browser sends for a
+/// same-origin read or when following a link from another site.
+async fn get_without_origin(server: &ServerGuard, path: &str) -> Response {
+    Client::new()
+        .get(server.url(path))
+        .send()
+        .await
+        .expect("GET request")
+}
+
+/// Asserts that `path` is refused to pages on other sites, and only to them.
+async fn assert_kept_from_other_sites(server: &ServerGuard, path: &str) {
+    // `null` is what a sandboxed iframe sends, and any page can arrange for one.
+    for origin in ["http://evil.test", "null"] {
+        for method in [Method::GET, Method::HEAD] {
+            let resp = Client::new()
+                .request(method.clone(), server.url(path))
+                .header(ORIGIN, origin)
+                .send()
+                .await
+                .expect("cross-origin request");
+            assert_eq!(
+                resp.status(),
+                StatusCode::FORBIDDEN,
+                "{method} {path} with Origin: {origin} must be refused"
+            );
+        }
+    }
+
+    let body = get_with_origin(server, path, "http://evil.test")
+        .await
+        .text()
+        .await
+        .expect("refusal body");
+    assert!(
+        body.contains("--cors-origin"),
+        "the refusal must tell the operator which flag to use, got: {body}"
+    );
+
+    assert_eq!(
+        get_without_origin(server, path).await.status(),
+        StatusCode::OK,
+        "{path} without an Origin (curl, the web UI's own fetch, a link) must be answered"
+    );
+    assert_eq!(
+        get_with_origin(server, path, &server.own_origin())
+            .await
+            .status(),
+        StatusCode::OK,
+        "{path} with the server's own Origin must be answered"
+    );
+}
+
+/// `/api/sync/status` carries a pending login's code. A page that reads it can
+/// approve it with its own cook.md account, so `*`, which opens the other
+/// reads, must not open this one.
+#[cfg(feature = "sync")]
+#[tokio::test]
+async fn the_wildcard_does_not_open_the_sync_status() {
+    let server = start_server(&["--cors-origin", "*"]).await;
+    assert_kept_from_other_sites(&server, "/api/sync/status").await;
+}
+
+/// The Preferences page shows the cook.md email and full paths.
+#[tokio::test]
+async fn the_wildcard_does_not_open_the_preferences_page() {
+    let server = start_server(&["--cors-origin", "*"]).await;
+    assert_kept_from_other_sites(&server, "/preferences").await;
+}
+
+#[tokio::test]
+async fn the_wildcard_does_not_open_the_preferences_page_under_a_prefix() {
+    // The prefix is stripped by the proxy, so routes answer without it.
+    let server = start_server(&[
+        "--cors-origin",
+        "*",
+        "--url-prefix",
+        "/cook",
+        "--proxy-strips-prefix",
+    ])
+    .await;
+    assert_kept_from_other_sites(&server, "/preferences").await;
+}
+
+#[cfg(feature = "sync")]
+#[tokio::test]
+async fn a_listed_origin_reads_the_sync_status() {
+    let server = start_server(&["--cors-origin", "http://app.test"]).await;
+
+    let resp = get_with_origin(&server, "/api/sync/status", "http://app.test").await;
+    assert_eq!(
+        resp.status(),
+        StatusCode::OK,
+        "an origin named with --cors-origin is trusted with the sign-in state"
+    );
+    assert_eq!(
+        header(resp.headers(), "access-control-allow-origin").as_deref(),
+        Some("http://app.test"),
+        "the listed origin must be able to read the answer, got headers: {:?}",
+        resp.headers()
+    );
+
+    let other = get_with_origin(&server, "/api/sync/status", "http://evil.test").await;
+    assert_eq!(other.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn no_csrf_check_opens_the_preferences_page() {
+    let server = start_server(&["--no-csrf-check"]).await;
+    let resp = get_with_origin(&server, "/preferences", "http://evil.test").await;
+
+    assert_eq!(
+        resp.status(),
+        StatusCode::OK,
+        "--no-csrf-check must lift TrustedOrigin along with the write guard"
     );
 }
 

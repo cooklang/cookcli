@@ -41,6 +41,8 @@ pub fn ui() -> Router<Arc<AppState>> {
     Router::new()
         .route("/", get(recipes_page))
         .route("/directory/{*path}", get(recipes_directory))
+        .route("/tags", get(tags_page))
+        .route("/tag/{tag}", get(tag_page))
         .route("/random", get(random_recipe_page))
         .route("/random/{*path}", get(random_recipe_directory))
         .route("/recipe/{*path}", get(recipe_page))
@@ -106,6 +108,74 @@ async fn recipes_handler(
             error_page(lang, &state.url_prefix, &e, features, viewer)
         }
     }
+}
+
+fn tags_build_input(
+    state: &AppState,
+    lang: LanguageIdentifier,
+    features: FeatureFlags,
+    viewer: Viewer,
+) -> crate::web::tags::TagsBuildInput<'_> {
+    crate::web::tags::TagsBuildInput {
+        url_prefix: &state.url_prefix,
+        lang,
+        static_mode: false,
+        repo_url: None,
+        features,
+        viewer,
+    }
+}
+
+/// Every tag of the collection, with how many recipes carry it.
+async fn tags_page(
+    State(state): State<Arc<AppState>>,
+    Extension(lang): Extension<LanguageIdentifier>,
+    Extension(features): Extension<FeatureFlags>,
+    Extension(viewer): Extension<Viewer>,
+) -> axum::response::Response {
+    match crate::web::tags::collect_tags(&state.base_path, &state.url_prefix, false, None) {
+        Ok(groups) => crate::web::tags::build_tags_template(
+            tags_build_input(&state, lang, features, viewer),
+            &groups,
+        )
+        .into_response(),
+        Err(e) => {
+            tracing::error!("Failed to collect tags: {:?}", e);
+            error_page(lang, &state.url_prefix, &e, features, viewer)
+        }
+    }
+}
+
+/// Every recipe and menu carrying one tag, from any folder. `/tag/Dinner`
+/// is the same page as `/tag/dinner`; a tag nothing carries is a `404` with
+/// the page's empty state.
+async fn tag_page(
+    Path(tag): Path<String>,
+    State(state): State<Arc<AppState>>,
+    Extension(lang): Extension<LanguageIdentifier>,
+    Extension(features): Extension<FeatureFlags>,
+    Extension(viewer): Extension<Viewer>,
+) -> axum::response::Response {
+    let groups =
+        match crate::web::tags::collect_tags(&state.base_path, &state.url_prefix, false, None) {
+            Ok(groups) => groups,
+            Err(e) => {
+                tracing::error!("Failed to collect tags: {:?}", e);
+                return error_page(lang, &state.url_prefix, &e, features, viewer);
+            }
+        };
+    let page = crate::web::tags::build_tag_template(
+        tags_build_input(&state, lang, features, viewer),
+        &tag,
+        &groups,
+    );
+    // Every tag that exists has a recipe.
+    let status = if page.count > 0 {
+        StatusCode::OK
+    } else {
+        StatusCode::NOT_FOUND
+    };
+    (status, page).into_response()
 }
 
 async fn random_recipe_page(
@@ -229,7 +299,7 @@ async fn search_page(
         .into_iter()
         // The search walk follows linked folders too (#698).
         .filter(|hit| crate::util::inside_collection(&state.base_path, &hit.path))
-        .map(|hit| search_card(&state.base_path, prefix, hit))
+        .map(|hit| search_card(&state.base_path, prefix, &lang, features.standard(), hit))
         .collect();
 
     SearchTemplate {
@@ -252,6 +322,8 @@ async fn search_page(
 fn search_card(
     base_path: &camino::Utf8Path,
     prefix: &str,
+    lang: &LanguageIdentifier,
+    standard: &crate::util::format::reference::Standard,
     hit: cookcli_core::search::SearchHit,
 ) -> RecipeItem {
     let entry = cooklang_find::RecipeEntry::from_path(hit.path.clone()).ok();
@@ -267,10 +339,17 @@ fn search_card(
         .name
         .unwrap_or_else(|| hit.path.file_stem().unwrap_or_default().to_string());
 
+    let facts = entry
+        .as_ref()
+        .map(|entry| crate::web::builders::CardFacts::of(entry.metadata()))
+        .unwrap_or_default();
     let nutrition_kcal = entry
         .as_ref()
         .and_then(|entry| crate::web::family_renderers::extract_nutrition_kcal(entry.metadata()));
-
+    // The same donut as the folder's cards, not only the kcal badge.
+    let nutrition_ring = entry.as_ref().and_then(|entry| {
+        crate::web::family_renderers::build_list_nutrition(entry.metadata(), lang, standard)
+    });
     RecipeItem {
         name,
         path,
@@ -279,11 +358,15 @@ fn search_card(
         description: None,
         tags: entry.map(|entry| entry.tags()).unwrap_or_default(),
         nutrition_kcal,
-        nutrition_ring: None,
+        nutrition_ring,
         image_path,
         is_menu,
         modified_at: None,
         created_at: None,
+        folder: None,
+        time: facts.time,
+        servings: facts.servings,
+        difficulty: facts.difficulty,
     }
 }
 
@@ -1150,7 +1233,10 @@ async fn aisles_page(
     .into_response()
 }
 
+/// Shows the cook.md email and full paths, so like `/api/sync/status` it
+/// answers only the server's own pages and named origins.
 async fn preferences_page(
+    _origin: super::cors::TrustedOrigin,
     State(state): State<Arc<AppState>>,
     Extension(lang): Extension<LanguageIdentifier>,
     Extension(features): Extension<FeatureFlags>,

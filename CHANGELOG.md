@@ -1,5 +1,54 @@
 # Changelog
 
+## [0.43.1](https://github.com/cooklang/cookcli/compare/v0.43.0...v0.43.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **sync:** keep photos of types an older sync client does not list ([#907](https://github.com/cooklang/cookcli/issues/907)) ([9c0e92e](https://github.com/cooklang/cookcli/commit/9c0e92e2f249d9e000325e7d2562189bfdcdf3c6))
+* **web:** render &gt; notes in menus as notes ([#905](https://github.com/cooklang/cookcli/issues/905)) ([3b7a1ab](https://github.com/cooklang/cookcli/commit/3b7a1ab6cabdbc3a60410719060f4f917b417b5e))
+
+## [0.43.0](https://github.com/cooklang/cookcli/compare/v0.42.0...v0.43.0) (2026-12-14)
+
+
+### Features
+
+* **i18n:** add Arabic (ar-SA) UI locale ([#894](https://github.com/cooklang/cookcli/issues/894)) ([65f51a5](https://github.com/cooklang/cookcli/commit/65f51a5523ca1ae20a7b893748ad32d57dfe340f))
+* **i18n:** add Czech (cs-CZ) UI locale ([#893](https://github.com/cooklang/cookcli/issues/893)) ([b17d625](https://github.com/cooklang/cookcli/commit/b17d625bb8e7cd4d2619b77a60cfa54b89f54b95))
+* **i18n:** add Simplified Chinese (zh-CN) UI locale ([#892](https://github.com/cooklang/cookcli/issues/892)) ([189f27f](https://github.com/cooklang/cookcli/commit/189f27f62f2c766ee969ff9361d18007b8dc432a))
+* **web:** fit the recipe listing's actions on the title line ([#896](https://github.com/cooklang/cookcli/issues/896)) ([4015ea3](https://github.com/cooklang/cookcli/commit/4015ea3505f8f797efb73711c1cae7522678a8ec))
+
+
+### Bug Fixes
+
+* **editor:** draw language-server diagnostics when they arrive ([#886](https://github.com/cooklang/cookcli/issues/886)) ([83feab9](https://github.com/cooklang/cookcli/commit/83feab96a1a632afffe9838e0e8bbbc268dd7ef2))
+* **import:** cooklang-import 0.13.5, amounts in two units as two tags ([#881](https://github.com/cooklang/cookcli/issues/881)) ([6ca22e8](https://github.com/cooklang/cookcli/commit/6ca22e8ee61bde2062d6e4204ff48af3ceba9d51))
+* **report:** seeded cost template prices what it can and flags the rest ([#895](https://github.com/cooklang/cookcli/issues/895)) ([2bdb328](https://github.com/cooklang/cookcli/commit/2bdb328ccc049d3385b355ca3aed09c4d656748c))
+* **search:** ignore accents when matching ([#845](https://github.com/cooklang/cookcli/issues/845)) ([d5c0fa5](https://github.com/cooklang/cookcli/commit/d5c0fa56375d1859b79142e1472e1d5e1f0350b2)), closes [#844](https://github.com/cooklang/cookcli/issues/844)
+* **server:** keep the cook.md sign-in state away from other sites ([#884](https://github.com/cooklang/cookcli/issues/884)) ([c8c587f](https://github.com/cooklang/cookcli/commit/c8c587f8313cd9d8c8b4d19048506d1c44a423f3))
+* **web:** show number and boolean custom metadata as pills ([#839](https://github.com/cooklang/cookcli/issues/839)) ([020370e](https://github.com/cooklang/cookcli/commit/020370e5f0e521708122987e7f08928897bd7dac))
+
+## [0.42.0](https://github.com/cooklang/cookcli/compare/v0.41.1...v0.42.0) (2026-12-01)
+
+
+### Features
+
+* range quantities scale and add up (cooklang 0.23.0, spec 0011) ([#865](https://github.com/cooklang/cookcli/issues/865)) ([74aa194](https://github.com/cooklang/cookcli/commit/74aa19487ee2c7c2d853a22198d0370c4eb56779))
+* **server:** tag pages, so a recipe can belong to several collections ([#795](https://github.com/cooklang/cookcli/issues/795)) ([a0ce37a](https://github.com/cooklang/cookcli/commit/a0ce37aad1dd2eb7a6a06704f323d1b3365c34a2))
+* **ui:** show folder.jpg as a folder's picture in the recipe list ([3f31b84](https://github.com/cooklang/cookcli/commit/3f31b84c229a966c2d60a31ecf6455830cce7b2e))
+* **ui:** show folder.jpg as a folder's picture in the recipe list ([d0e5fc2](https://github.com/cooklang/cookcli/commit/d0e5fc2df34835eca95af6d83f9328bd668bd100))
+* **web:** show recipe notes in cooking mode ([#855](https://github.com/cooklang/cookcli/issues/855)) ([cb41bff](https://github.com/cooklang/cookcli/commit/cb41bff75216231b08c032d2540b017bccfc202d))
+* **web:** type, paste and edit items on the shopping list ([#860](https://github.com/cooklang/cookcli/issues/860)) ([b8c68d0](https://github.com/cooklang/cookcli/commit/b8c68d097483691bf4bf5c861653a69a10f860c5))
+
+
+### Bug Fixes
+
+* **import:** cooklang-import 0.12.0, off the models OpenAI removes on 2027-01-14 ([#834](https://github.com/cooklang/cookcli/issues/834)) ([3804be4](https://github.com/cooklang/cookcli/commit/3804be47b0ce25a3e2bade23a43df4cfd8152413))
+* **shopping-list:** count a ring of nested menus once ([#811](https://github.com/cooklang/cookcli/issues/811)) ([c0d798c](https://github.com/cooklang/cookcli/commit/c0d798caa8c6794dc99e9b954fa5fa49c07ec6b0))
+* **shopping-list:** store optional amounts exactly, as the apps do ([#870](https://github.com/cooklang/cookcli/issues/870)) ([41e3cb6](https://github.com/cooklang/cookcli/commit/41e3cb6aee42a10aa9749b45d3deb6056c2404e4))
+* **ui:** match a folder's picture name in any case ([ad436b3](https://github.com/cooklang/cookcli/commit/ad436b35dbeb685e00f942c35d9e29d0d9115aac))
+* **web:** link the source name for nested and flat source metadata ([#853](https://github.com/cooklang/cookcli/issues/853)) ([1dc5f12](https://github.com/cooklang/cookcli/commit/1dc5f12156e0e859513c964881e60bb22be1fb2e)), closes [#848](https://github.com/cooklang/cookcli/issues/848)
+
 ## [0.41.1](https://github.com/cooklang/cookcli/compare/v0.41.0...v0.41.1) (2026-11-09)
 
 

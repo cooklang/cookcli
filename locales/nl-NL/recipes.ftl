@@ -14,6 +14,7 @@ recipe-steps = Bereidingswijze
 recipe-notes = Notities
 recipe-cookware = Keukengerei
 recipe-optional = (optioneel)
+recipe-note-optional = ({ $note }, optioneel)
 recipe-timers = Timers
 recipe-tags = Tags
 recipe-add-to-shopping = Toevoegen aan boodschappenlijst
@@ -82,6 +83,8 @@ nutrition-legend-good = goed voor de gezondheid
 nutrition-legend-medium = matig
 nutrition-legend-bad = niet goed voor de gezondheid
 nutrition-legend-unrated = geen drempel
+nutrition-legend-no-claim = geen claim behaald
+nutrition-legend-no-weight = niet beoordeeld: geen gewicht opgegeven
 
 # Recipe Types
 recipe-type-menu = Menu
@@ -177,7 +180,7 @@ nutrition-vitamin-b2 = vitamine B2
 nutrition-vitamin-b3 = vitamine B3
 nutrition-vitamin-b5 = vitamine B5
 nutrition-vitamin-b6 = vitamine B6
-nutrition-vitamin-b8 = vitamine B8
+nutrition-vitamin-b8 = biotine
 nutrition-vitamin-b9 = vitamine B9
 nutrition-vitamin-b12 = vitamine B12
 
@@ -381,3 +384,22 @@ nutrition-help-vitamin-k-source = NHS, Vitamin K (2020)
 
 # Cooking mode note card
 recipe-cooking-note = Opmerking
+
+# Tag pages
+tags-title = Labels
+tags-empty = Nog geen labels. Voeg een tags-regel toe aan de frontmatter van een recept, zoals tags: diner, pasta, om het hier te tonen.
+tag-empty = Geen enkel recept heeft dit label.
+tags-count =
+    { $count ->
+        [one] { $count } label
+       *[other] { $count } labels
+    }
+tags-popular = Populair
+tags-all = Alle labels
+tags-order = Volgorde
+tags-order-name = A–Z
+tags-order-count = Meest gebruikt
+tags-filter = Labels filteren
+tags-filter-empty = Geen label komt overeen met dit filter.
+tag-refine = Verfijnen
+tag-refine-all = Alle labels tonen

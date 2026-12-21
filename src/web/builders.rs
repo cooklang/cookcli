@@ -37,6 +37,22 @@ fn source_metadata<'a>(
     (name, url)
 }
 
+/// #838: one text rendering for metadata values on both the recipe and the
+/// menu page. Numbers are shown plainly (`4.5`), not as the `4 1/2` fraction
+/// `format_number` gives for servings: custom pills such as `rating: 4.5`
+/// read oddly as fractions, and both pages' standard fields agree with them.
+fn value_to_text(value: &serde_yaml::Value) -> Option<String> {
+    if let Some(s) = value.as_str() {
+        Some(s.to_string())
+    } else if let Some(n) = value.as_i64() {
+        Some(n.to_string())
+    } else if let Some(b) = value.as_bool() {
+        Some(b.to_string())
+    } else {
+        value.as_f64().map(|n| n.to_string())
+    }
+}
+
 /// Inputs for [`build_recipes_template`].
 pub struct RecipesBuildInput<'a> {
     pub base_path: &'a Utf8Path,
@@ -70,6 +86,104 @@ pub fn prune_outside(tree: &mut cooklang_find::RecipeTree, base: &Utf8Path) {
         .retain(|_, child| crate::util::inside_collection(base, &child.path));
     for child in tree.children.values_mut() {
         prune_outside(child, base);
+    }
+}
+
+/// The card of one recipe or menu in a listing: its tags, title image, kind
+/// and file timestamps. `path` is the URL path, without the extension.
+pub(crate) fn recipe_item(
+    base_path: &Utf8Path,
+    url_prefix: &str,
+    name: &str,
+    path: String,
+    recipe: &cooklang_find::RecipeEntry,
+) -> RecipeItem {
+    let image_path = recipe
+        .title_image()
+        .clone()
+        .and_then(|img| get_image_path(base_path, url_prefix, img));
+
+    let (modified_at, created_at) = recipe
+        .path()
+        .map(|p| {
+            let meta = std::fs::metadata(p).ok();
+            let modified = meta
+                .as_ref()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs());
+            let created = meta
+                .as_ref()
+                .and_then(|m| m.created().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs());
+            (modified, created)
+        })
+        .unwrap_or((None, None));
+
+    let facts = CardFacts::of(recipe.metadata());
+    RecipeItem {
+        name: name.to_string(),
+        path,
+        is_directory: false,
+        count: None,
+        description: None,
+        tags: recipe.tags(),
+        nutrition_kcal: None,
+        nutrition_ring: None,
+        image_path,
+        is_menu: recipe.is_menu(),
+        modified_at,
+        created_at,
+        folder: None,
+        time: facts.time,
+        servings: facts.servings,
+        difficulty: facts.difficulty,
+    }
+}
+
+/// `item` with the nutrition its card shows: the donut of a recipe that gives all three macros,
+/// otherwise the kcal badge.
+pub(crate) fn with_nutrition(
+    mut item: RecipeItem,
+    recipe: &cooklang_find::RecipeEntry,
+    lang: &LanguageIdentifier,
+    standard: &crate::util::format::reference::Standard,
+) -> RecipeItem {
+    item.nutrition_kcal = crate::web::family_renderers::extract_nutrition_kcal(recipe.metadata());
+    item.nutrition_ring =
+        crate::web::family_renderers::build_list_nutrition(recipe.metadata(), lang, standard);
+    item
+}
+
+/// What a recipe card says about the recipe besides its name: how long it
+/// takes, for how many and how hard it is, as its front matter writes them.
+#[derive(Default)]
+pub(crate) struct CardFacts {
+    pub time: Option<String>,
+    pub servings: Option<String>,
+    pub difficulty: Option<String>,
+}
+
+impl CardFacts {
+    pub(crate) fn of(metadata: &cooklang_find::Metadata) -> Self {
+        // Keys match whatever their case, as on the recipe page. A `time`
+        // split into `prep` and `cook` is not one duration, so it is left out.
+        let field = |keys: &[&str]| {
+            keys.iter().find_map(|key| {
+                metadata
+                    .get_path(key)
+                    .filter(|v| !v.is_bool())
+                    .and_then(value_to_text)
+                    .map(|text| text.trim().to_string())
+                    .filter(|text| !text.is_empty())
+            })
+        };
+        CardFacts {
+            time: field(&["time", "duration", "time required"]),
+            servings: field(&["servings", "serves"]),
+            difficulty: field(&["difficulty"]),
+        }
     }
 }
 
@@ -130,67 +244,48 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
             }
         };
 
-        // Extract tags, image, is_menu, and file timestamps if this is a recipe
-        let (tags, nutrition_kcal, nutrition_ring, image_path, is_menu, modified_at, created_at) =
-            if let Some(ref recipe) = child.recipe {
-                let img_path = recipe
-                    .title_image()
-                    .clone()
-                    .and_then(|img| get_image_path(base_path, url_prefix, img));
-
-                let (modified_at, created_at) = recipe
-                    .path()
-                    .map(|p| {
-                        let meta = std::fs::metadata(p).ok();
-                        let modified = meta
-                            .as_ref()
-                            .and_then(|m| m.modified().ok())
-                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                            .map(|d| d.as_secs());
-                        let created = meta
-                            .as_ref()
-                            .and_then(|m| m.created().ok())
-                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                            .map(|d| d.as_secs());
-                        (modified, created)
-                    })
-                    .unwrap_or((None, None));
-
-                (
-                    recipe.tags(),
-                    crate::web::family_renderers::extract_nutrition_kcal(recipe.metadata()),
-                    crate::web::family_renderers::build_list_nutrition(
-                        recipe.metadata(),
-                        &lang,
-                        features.standard(),
-                    ),
-                    img_path,
-                    recipe.is_menu(),
-                    modified_at,
-                    created_at,
-                )
-            } else {
-                (Vec::new(), None, None, None, false, None, None)
-            };
-
-        items.push(RecipeItem {
-            name: name.to_string(),
-            path: item_path,
-            is_directory: is_dir,
-            count: if is_dir {
-                count_recipes_tree(child)
-            } else {
-                None
-            },
-            description: None,
-            tags,
-            nutrition_kcal,
-            nutrition_ring,
-            image_path,
-            is_menu,
-            modified_at,
-            created_at,
-        });
+        let mut item = match child.recipe {
+            Some(ref recipe) => with_nutrition(
+                recipe_item(base_path, url_prefix, name, item_path, recipe),
+                recipe,
+                &lang,
+                features.standard(),
+            ),
+            None => {
+                let image_path = if is_dir {
+                    folder_picture(&child.path)
+                        // A linked picture pointing out of the collection is
+                        // not served (#698), so do not show a broken card for it.
+                        .filter(|pic| static_mode || crate::util::inside_collection(base_path, pic))
+                        .and_then(|pic| get_image_path(base_path, url_prefix, pic.into_string()))
+                } else {
+                    None
+                };
+                RecipeItem {
+                    name: name.to_string(),
+                    path: item_path,
+                    is_directory: false,
+                    count: None,
+                    description: None,
+                    tags: Vec::new(),
+                    nutrition_kcal: None,
+                    nutrition_ring: None,
+                    image_path,
+                    is_menu: false,
+                    modified_at: None,
+                    created_at: None,
+                    folder: None,
+                    time: None,
+                    servings: None,
+                    difficulty: None,
+                }
+            }
+        };
+        if is_dir {
+            item.is_directory = true;
+            item.count = count_recipes_tree(child);
+        }
+        items.push(item);
     }
 
     items.sort_by(|a, b| match (a.is_directory, b.is_directory) {
@@ -330,7 +425,7 @@ fn natural_key(name: &str) -> Vec<NaturalChunk> {
 
 /// Case-insensitive natural ordering. Ties (names that differ only in case
 /// or leading zeros) fall back to byte order so the sort stays deterministic.
-fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+pub(crate) fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     natural_key(a).cmp(&natural_key(b)).then_with(|| a.cmp(b))
 }
 
@@ -719,6 +814,7 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
                                             .as_ref()
                                             .and_then(|q| q.unit().as_ref().map(|u| u.to_string())),
                                         note: ing.note.clone(),
+                                        optional: ing.modifiers().is_optional(),
                                     });
                                 }
                             }
@@ -985,23 +1081,22 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
     let metadata = if recipe.metadata.map.is_empty() {
         None
     } else {
-        // Get standard metadata fields (handle both string and number types)
+        // Get standard metadata fields (handle string, number and boolean types)
         let get_field = |key: &str| -> Option<String> {
-            recipe.metadata.get(key).and_then(|v| {
-                if let Some(s) = v.as_str() {
-                    Some(s.to_string())
-                } else if let Some(n) = v.as_i64() {
-                    Some(n.to_string())
-                } else {
-                    v.as_f64().map(crate::util::format::number::format_number)
-                }
-            })
+            recipe
+                .metadata
+                .get(key)
+                .filter(|v| !v.is_bool())
+                .and_then(value_to_text)
         };
 
         let mut custom_metadata = Vec::new();
         for (key, value) in recipe.metadata.map_filtered() {
-            if let (Some(key_str), Some(val_str)) = (key.as_str(), value.as_str()) {
-                if key_str.starts_with("source.") || key_str.starts_with("time.") {
+            if let Some(key_str) = key.as_str() {
+                if key_str.starts_with("source.") || key_str.starts_with("time.")
+                    // aliases `get_field` reads that cooklang's `StdKey` does not know
+                    || matches!(key_str, "preptime" | "cooktime")
+                {
                     continue;
                 }
                 // The weight feeds the nutrition panel's per-100 g column; as a
@@ -1014,7 +1109,10 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
                     continue;
                 }
 
-                custom_metadata.push((key_str.to_string(), val_str.to_string()));
+                // #838: numbers and booleans get the same pill as text
+                if let Some(val_str) = value_to_text(value) {
+                    custom_metadata.push((key_str.to_string(), val_str));
+                }
             }
         }
 
@@ -1220,7 +1318,7 @@ fn build_menu_template_inner(
                     }
                     MenuItem::Text { text } => line.push(MenuSectionItem::Text(text.clone())),
                     MenuItem::LineBreak => lines.push(std::mem::take(&mut line)),
-                    // Notes are for the author, not the page.
+                    // `--` comments are for the author, not the page.
                     _ => {}
                 }
             }
@@ -1229,11 +1327,30 @@ fn build_menu_template_inner(
             }
         }
 
-        // Filter out empty lines (lines that are only whitespace text)
+        // Convert `>` note lines (`> ...`) before meal-heading / empty checks,
+        // matching how `cook recipe` handles Cooklang `>` notes while keeping
+        // `--` author comments hidden and `>>` metadata untouched.
+        for line in &mut lines {
+            if let [MenuSectionItem::Text(text)] = line.as_slice() {
+                if let Some(rest) = text.trim_start().strip_prefix('>') {
+                    if !rest.starts_with('>') {
+                        let note = rest.trim();
+                        if note.is_empty() {
+                            line.clear();
+                        } else {
+                            *line = vec![MenuSectionItem::Note(note.to_string())];
+                        }
+                    }
+                }
+            }
+        }
+
+        // Filter out empty lines (empty notes or whitespace-only text)
         lines.retain(|line| {
-            !line
-                .iter()
-                .all(|item| matches!(item, MenuSectionItem::Text(t) if t.trim().is_empty()))
+            !line.is_empty()
+                && !line
+                    .iter()
+                    .all(|item| matches!(item, MenuSectionItem::Text(t) if t.trim().is_empty()))
         });
 
         // An empty dated section is still a day of a plan; it is dropped
@@ -1256,28 +1373,33 @@ fn build_menu_template_inner(
         None
     } else {
         let get_field = |key: &str| -> Option<String> {
-            menu.metadata.get(key).and_then(|v| {
-                if let Some(s) = v.as_str() {
-                    Some(s.to_string())
-                } else if let Some(n) = v.as_i64() {
-                    Some(n.to_string())
-                } else {
-                    v.as_f64().map(crate::util::format::number::format_number)
-                }
-            })
+            menu.metadata
+                .get(key)
+                .filter(|v| !v.is_bool())
+                .and_then(value_to_text)
         };
 
         // `Metadata` keeps its entries in a `HashMap` and offers no iterator,
         // so custom fields come from its serialised form, sorted by key to
         // keep the page stable from one load to the next.
-        let raw = serde_json::to_value(&menu.metadata).unwrap_or_default();
+        let raw = serde_yaml::to_value(&menu.metadata).unwrap_or_default();
         let mut custom_metadata: Vec<(String, String)> = raw
-            .as_object()
+            .as_mapping()
             .into_iter()
             .flatten()
-            .filter(|(key, _)| key.parse::<cooklang::metadata::StdKey>().is_err())
-            .filter(|(key, _)| !key.starts_with("source."))
-            .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_string())))
+            .filter_map(|(key, value)| {
+                let key = key.as_str()?;
+                // A key prefixed with "." is hidden from the page, a menu's as a recipe's.
+                if key.parse::<cooklang::metadata::StdKey>().is_ok()
+                    || key.starts_with("source.")
+                    || key.starts_with('.')
+                {
+                    return None;
+                }
+                // #838: numbers and booleans get the same pill as text,
+                // via the same helper as the recipe page.
+                value_to_text(value).map(|text| (key.to_string(), text))
+            })
             .collect();
         custom_metadata.sort();
 
@@ -1372,6 +1494,23 @@ fn count_recipes_tree(tree: &cooklang_find::RecipeTree) -> Option<usize> {
     Some(count)
 }
 
+/// The picture to show on the card of the folder at `dir`, if it has one.
+///
+/// cooklang-find finds the folder's pictures as the Cooklang conventions
+/// define them: `folder` plus jpg, jpeg, png, webp or heic, name and extension
+/// in any ASCII case (Windows Media Player writes `Folder.jpg`), best first,
+/// with the file's own spelling, which a case-sensitive file system needs to
+/// serve it. Browsers don't show HEIC, so it is skipped and the next picture
+/// is used, as the conventions allow.
+fn folder_picture(dir: &Utf8Path) -> Option<Utf8PathBuf> {
+    cooklang_find::folder_pictures(dir)
+        .into_iter()
+        .find(|path| {
+            path.extension()
+                .is_some_and(|ext| !ext.eq_ignore_ascii_case("heic"))
+        })
+}
+
 /// The URL a recipe's title or step picture is served at.
 ///
 /// An `http(s)` address from the metadata is passed through. A file becomes
@@ -1438,6 +1577,79 @@ fn static_url(prefix: &str, relative: &Utf8Path) -> String {
         .map(|component| urlencoding::encode(component.as_str()))
         .collect();
     format!("{prefix}/api/static/{}", segments.join("/"))
+}
+
+#[cfg(test)]
+mod folder_picture_tests {
+    use super::folder_picture;
+    use camino::Utf8PathBuf;
+
+    fn dir() -> (tempfile::TempDir, Utf8PathBuf) {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = Utf8PathBuf::from_path_buf(tmp.path().to_path_buf()).unwrap();
+        (tmp, path)
+    }
+
+    #[test]
+    fn a_folder_without_a_picture_has_none() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("Soup.jpg"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), None);
+    }
+
+    #[test]
+    fn folder_jpg_is_the_folders_picture() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("folder.jpg"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("folder.jpg")));
+    }
+
+    #[test]
+    fn jpg_wins_over_the_other_extensions() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("folder.png"), b"").unwrap();
+        std::fs::write(dir.join("folder.jpg"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("folder.jpg")));
+    }
+
+    #[test]
+    fn the_name_matches_in_any_case() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("Folder.JPG"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("Folder.JPG")));
+    }
+
+    #[test]
+    fn the_order_holds_whatever_the_case() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("FOLDER.PNG"), b"").unwrap();
+        std::fs::write(dir.join("Folder.jpeg"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("Folder.jpeg")));
+    }
+
+    #[test]
+    fn a_hidden_file_is_not_a_folder_picture() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join(".folder.jpg"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), None);
+    }
+
+    #[test]
+    fn heic_is_skipped_for_the_next_picture() {
+        let (_tmp, dir) = dir();
+        std::fs::write(dir.join("folder.heic"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), None);
+        std::fs::write(dir.join("Folder.WEBP"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("Folder.WEBP")));
+    }
+
+    #[test]
+    fn a_directory_named_like_a_picture_is_not_one() {
+        let (_tmp, dir) = dir();
+        std::fs::create_dir(dir.join("folder.jpg")).unwrap();
+        std::fs::write(dir.join("folder.webp"), b"").unwrap();
+        assert_eq!(folder_picture(&dir), Some(dir.join("folder.webp")));
+    }
 }
 
 #[cfg(test)]
@@ -1644,6 +1856,81 @@ mod servings_tests {
         assert!(html.contains("👥 4 servings"));
     }
 
+    /// #838: custom metadata whose value YAML reads as a number or a boolean
+    /// used to be dropped from the page, while `cook recipe` printed it.
+    #[test]
+    fn custom_metadata_pills_cover_numbers_and_booleans() {
+        let template = page(
+            "---\ntitle: Test\nrating: 4\ntested: true\nprecision: 4.5\nrated: 4/5\n---\n\nMix @flour{200%g}.\n",
+            1.0,
+            None,
+        );
+        let custom = &template.recipe.metadata.as_ref().unwrap().custom;
+        let get = |k: &str| {
+            custom
+                .iter()
+                .find(|(key, _)| key == k)
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(get("rating").as_deref(), Some("4"));
+        assert_eq!(get("tested").as_deref(), Some("true"));
+        assert_eq!(get("precision").as_deref(), Some("4.5")); // plain number, not a fraction
+        assert_eq!(get("rated").as_deref(), Some("4/5"));
+
+        let html = template.render().unwrap();
+        assert!(html.contains("rating: 4"), "{html}");
+        assert!(html.contains("tested: true"), "{html}");
+    }
+
+    /// #838: boolean values must stay out of the standard fields on the
+    /// recipe page (only custom metadata pills may show them).
+    #[test]
+    fn booleans_stay_out_of_the_recipe_page_standard_fields() {
+        let template = page(
+            "---\nservings: true\nauthor: false\ntime: false\ntested: true\n---\n\nMix @flour{200%g}.\n",
+            1.0,
+            None,
+        );
+        let metadata = template.recipe.metadata.as_ref().unwrap();
+        assert_eq!(metadata.servings, None);
+        assert_eq!(metadata.author, None);
+        assert_eq!(metadata.time, None);
+        assert_eq!(metadata.custom, [("tested".into(), "true".into())]);
+    }
+
+    /// #838: boolean values must stay out of the standard fields on the
+    /// menu page.
+    #[test]
+    fn booleans_stay_out_of_the_menu_page_standard_fields() {
+        let (template, _) = menu_html(
+            "servings: true\nauthor: false\ntime: false\ntested: true\n",
+            1.0,
+            None,
+        );
+        let metadata = template.metadata.as_ref().unwrap();
+        assert_eq!(metadata.servings, None);
+        assert_eq!(metadata.author, None);
+        assert_eq!(metadata.time, None);
+        assert_eq!(metadata.custom, [("tested".into(), "true".into())]);
+    }
+
+    /// #838: boolean values must stay out of the card facts.
+    #[test]
+    fn booleans_stay_out_of_the_card_facts() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let base = Utf8Path::from_path(dir.path()).unwrap();
+        std::fs::write(
+            base.join("Soup.cook"),
+            "---\nservings: true\ntime: false\ndifficulty: true\n---\n\nMix @flour{200%g}.\n",
+        )
+        .unwrap();
+        let entry = cooklang_find::get_recipe(vec![base], Utf8Path::new("Soup")).unwrap();
+        let facts = CardFacts::of(entry.metadata());
+        assert_eq!(facts.servings, None);
+        assert_eq!(facts.time, None);
+        assert_eq!(facts.difficulty, None);
+    }
+
     #[test]
     fn servings_set_the_factor() {
         let template = page(SERVES_FOUR, 1.0, Some(6.0));
@@ -1765,21 +2052,16 @@ mod servings_tests {
         }
     }
 
-    /// `Week.menu` serves 2 and references `Soup` (serves 4) and `Toast` (no
-    /// servings), rendered as `/recipe/Week.menu?scale=..&servings=..`.
-    fn menu_html(menu_servings: &str, scale: f64, servings: Option<f64>) -> (MenuTemplate, String) {
+    fn render_menu(
+        menu_content: &str,
+        scale: f64,
+        servings: Option<f64>,
+    ) -> (MenuTemplate, String) {
         let dir = tempfile::TempDir::new().unwrap();
         let base = Utf8Path::from_path(dir.path()).unwrap();
         std::fs::write(base.join("Soup.cook"), SERVES_FOUR).unwrap();
         std::fs::write(base.join("Toast.cook"), NO_SERVINGS).unwrap();
-        std::fs::write(
-            base.join("Week.menu"),
-            format!(
-                "---\n{menu_servings}---\n\n== Monday ==\n\nLunch: \\\n\
-                 - @./Soup{{2%servings}} \\\n- @./Toast{{3}} \\\n- @./Soup{{}}\n"
-            ),
-        )
-        .unwrap();
+        std::fs::write(base.join("Week.menu"), menu_content).unwrap();
         let output = build_recipe_template(RecipeBuildInput {
             base_path: base,
             url_prefix: "",
@@ -1801,6 +2083,19 @@ mod servings_tests {
         (*template, html)
     }
 
+    /// `Week.menu` serves 2 and references `Soup` (serves 4) and `Toast` (no
+    /// servings), rendered as `/recipe/Week.menu?scale=..&servings=..`.
+    fn menu_html(menu_servings: &str, scale: f64, servings: Option<f64>) -> (MenuTemplate, String) {
+        render_menu(
+            &format!(
+                "---\n{menu_servings}---\n\n== Monday ==\n\nLunch: \\\n\
+                 - @./Soup{{2%servings}} \\\n- @./Toast{{3}} \\\n- @./Soup{{}}\n"
+            ),
+            scale,
+            servings,
+        )
+    }
+
     /// The query string of every link to `Soup` or `Toast` in `html`, in
     /// order. The page links to the menu itself too.
     fn links(html: &str) -> Vec<&str> {
@@ -1810,6 +2105,30 @@ mod servings_tests {
             .filter(|href| href.starts_with("Soup") || href.starts_with("Toast"))
             .map(|href| href.split_once('?').map_or("", |(_, query)| query))
             .collect()
+    }
+
+    /// #838: the menu page's custom pills use the same module-level
+    /// `value_to_text` as the recipe page, so numbers and booleans get a
+    /// pill there too, with plain numbers rather than fractions.
+    #[test]
+    fn menu_custom_metadata_pills_cover_numbers_and_booleans() {
+        let (template, html) = menu_html(
+            "title: Week\nrating: 4\ntested: true\nprecision: 4.5\n",
+            1.0,
+            None,
+        );
+        let custom = &template.metadata.as_ref().unwrap().custom;
+        let get = |k: &str| {
+            custom
+                .iter()
+                .find(|(key, _)| key == k)
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(get("rating").as_deref(), Some("4"));
+        assert_eq!(get("tested").as_deref(), Some("true"));
+        assert_eq!(get("precision").as_deref(), Some("4.5"));
+        assert!(html.contains("rating: 4"), "{html}");
+        assert!(html.contains("precision: 4.5"), "{html}");
     }
 
     #[test]
@@ -1858,6 +2177,56 @@ mod servings_tests {
             links(&html),
             vec!["servings=0.2", "scale=0.3", "servings=0.4"]
         );
+    }
+
+    #[test]
+    fn menu_notes_strip_marker_and_render_with_note_style() {
+        let (_, html) = render_menu(
+            "== Christmas Eve (2026-12-24) ==\n\n\
+             Make ahead: \\\n\
+             - @cranberry sauce{1%jar}\n\n\
+             > Make the Wellington filling today too.\n\n\
+             > Note:\n\n\
+             >   \n\n\
+             -- Hidden author comment\n",
+            1.0,
+            None,
+        );
+        assert!(html.contains(r#"<div class="recipe-note">"#), "{html}");
+        assert!(
+            html.contains("Make the Wellington filling today too."),
+            "{html}"
+        );
+        assert!(
+            !html.contains("&gt; Make the Wellington filling today too."),
+            "{html}"
+        );
+        assert!(
+            !html.contains("> Make the Wellington filling today too."),
+            "{html}"
+        );
+        assert!(!html.contains("> Note:"), "{html}");
+        assert!(html.contains(">Note:</p>"), "{html}");
+        assert!(!html.contains(">Note:</h3>"), "{html}");
+        assert!(!html.contains("Hidden author comment"), "{html}");
+    }
+
+    #[test]
+    fn plan_notes_render_as_notes_without_gt_marker() {
+        let (_, html) = render_menu(
+            "== 2026-12-24 ==\n\n\
+             Dinner: \\\n\
+             - @./Soup{}\n\
+             > Defrost stock the night before.\n\n\
+             == 2026-12-25 ==\n\n\
+             Dinner: \\\n\
+             - @./Toast{}\n",
+            1.0,
+            None,
+        );
+        assert!(html.contains("Defrost stock the night before."), "{html}");
+        assert!(!html.contains("&gt; Defrost stock"), "{html}");
+        assert!(html.contains("recipe-note"), "{html}");
     }
 }
 

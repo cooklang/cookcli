@@ -43,6 +43,7 @@ test.describe('Meal plan', () => {
 
   test('is created from the listing and laid out as a calendar', async ({ page }) => {
     await page.goto('/');
+    await page.locator('#new-picker summary').click();
     await page.getByRole('link', { name: 'New Meal Plan' }).click();
     await expect(page).toHaveURL(/\/new\?kind=plan$/);
     await expect(page.getByRole('heading', { name: 'New Meal Plan' })).toBeVisible();

@@ -14,6 +14,7 @@ recipe-steps = Εκτέλεση
 recipe-notes = Σημειώσεις
 recipe-cookware = Σκεύη
 recipe-optional = (προαιρετικό)
+recipe-note-optional = ({ $note }, προαιρετικό)
 recipe-timers = Χρονόμετρα
 recipe-tags = Ετικέτες
 recipe-add-to-shopping = Προσθήκη στη λίστα αγορών
@@ -121,6 +122,8 @@ nutrition-legend-good = καλό για την υγεία
 nutrition-legend-medium = μέτριο
 nutrition-legend-bad = όχι καλό για την υγεία
 nutrition-legend-unrated = χωρίς όριο
+nutrition-legend-no-claim = καμία διατροφική δήλωση
+nutrition-legend-no-weight = χωρίς βαθμολόγηση: δεν δίνεται βάρος
 
 # Standards: the layout, intakes and ratings come from the standard in use.
 nutrition-more-info = Περισσότερα
@@ -177,7 +180,7 @@ nutrition-vitamin-b2 = Βιταμίνη B2
 nutrition-vitamin-b3 = Βιταμίνη B3
 nutrition-vitamin-b5 = Βιταμίνη B5
 nutrition-vitamin-b6 = Βιταμίνη B6
-nutrition-vitamin-b8 = Βιταμίνη B8
+nutrition-vitamin-b8 = Βιοτίνη
 nutrition-vitamin-b9 = Βιταμίνη B9
 nutrition-vitamin-b12 = Βιταμίνη B12
 
@@ -381,3 +384,22 @@ nutrition-help-vitamin-k-source = NHS, Vitamin K (2020)
 
 # Cooking mode note card
 recipe-cooking-note = Σημείωση
+
+# Tag pages
+tags-title = Ετικέτες
+tags-empty = Δεν υπάρχουν ακόμα ετικέτες. Προσθέστε μια γραμμή tags στο frontmatter μιας συνταγής, π.χ. tags: δείπνο, ζυμαρικά, για να εμφανιστεί εδώ.
+tag-empty = Καμία συνταγή δεν έχει αυτή την ετικέτα.
+tags-count =
+    { $count ->
+        [one] { $count } ετικέτα
+       *[other] { $count } ετικέτες
+    }
+tags-popular = Δημοφιλείς
+tags-all = Όλες οι ετικέτες
+tags-order = Σειρά
+tags-order-name = Α–Ω
+tags-order-count = Πιο συχνές
+tags-filter = Φιλτράρισμα ετικετών
+tags-filter-empty = Καμία ετικέτα δεν ταιριάζει με αυτό το φίλτρο.
+tag-refine = Περιορισμός
+tag-refine-all = Εμφάνιση όλων των ετικετών

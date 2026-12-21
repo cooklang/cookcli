@@ -585,15 +585,29 @@ pub fn find(field: &str) -> Option<&'static Nutrient> {
     NUTRIENTS.iter().find(|n| n.matches(field))
 }
 
-/// A finite number written with a `.` or a `,` as decimal separator.
+/// The largest amount read from a recipe, in whatever unit it is written: far
+/// above any real figure, small enough to print.
+const MAX_AMOUNT: f64 = 1e9;
+
+/// Whether `value` can be an amount: finite, not negative, not absurdly large.
+pub fn is_plausible_amount(value: f64) -> bool {
+    value.is_finite() && (0.0..=MAX_AMOUNT).contains(&value)
+}
+
+/// A plausible number written with a `.` or a `,` as decimal separator. A
+/// comma that may group thousands (`1,200`) is not guessed: it gives `None`.
 fn number(text: &str) -> Option<f64> {
-    let value: f64 = text.trim().replace(',', ".").parse().ok()?;
-    value.is_finite().then_some(value)
+    let text = text.trim();
+    if ambiguous_comma(text) {
+        return None;
+    }
+    let value: f64 = text.replace(',', ".").parse().ok()?;
+    is_plausible_amount(value).then_some(value)
 }
 
 /// Whether the comma of `text` may group thousands (`1,200`) as well as give
 /// decimals.
-fn ambiguous_comma(text: &str) -> bool {
+pub fn ambiguous_comma(text: &str) -> bool {
     text.split_once(',').is_some_and(|(before, after)| {
         !before.starts_with('0') && before.len() <= 3 && after.len() == 3
     })
@@ -608,7 +622,10 @@ fn ambiguous_comma(text: &str) -> bool {
 /// twelve hundred, is not guessed.
 pub fn amount_and_unit(value: &Value) -> Option<(f64, String)> {
     match value {
-        Value::Number(n) => Some((n.as_f64()?, String::new())),
+        Value::Number(n) => Some((
+            n.as_f64().filter(|v| is_plausible_amount(*v))?,
+            String::new(),
+        )),
         Value::String(s) => {
             if let Some((amount, unit)) = s.split_once('%') {
                 // nothing after the sign: a percentage, not an amount
@@ -623,9 +640,6 @@ pub fn amount_and_unit(value: &Value) -> Option<(f64, String)> {
             let (amount, unit) = s.split_at(split);
             let unit = unit.trim();
             to_micrograms(1.0, unit).or_else(|| to_kilocalories(1.0, unit))?;
-            if ambiguous_comma(amount) {
-                return None;
-            }
             Some((number(amount)?, unit.to_string()))
         }
         _ => None,
@@ -770,9 +784,33 @@ mod tests {
             );
         }
         // not amounts: another unit, a bound, a number that may group thousands
-        for text in ["1 bowl", "<1 g", "10 %", "\"1,200 mg\"", "g", "inf", "nan"] {
+        for text in [
+            "1 bowl",
+            "<1 g",
+            "10 %",
+            "\"1,200 mg\"",
+            "g",
+            "inf",
+            "nan",
+            // a bare number that may group thousands, with or without `%unit`
+            "\"1,200\"",
+            "\"1,200%kcal\"",
+            // not a plausible amount
+            ".nan",
+            ".inf",
+            "-.inf",
+            "-50",
+            "\"-5 g\"",
+            "1e308",
+        ] {
             assert_eq!(amount_and_unit(&y(text)), None, "{text}");
         }
+        // a comma with another count of digits after it is a decimal separator
+        assert_eq!(amount_and_unit(&y("\"1,5\"")), Some((1.5, String::new())));
+        assert_eq!(
+            amount_and_unit(&y("\"0,125\"")),
+            Some((0.125, String::new()))
+        );
     }
 
     #[test]

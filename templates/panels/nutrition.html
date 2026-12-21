@@ -31,14 +31,14 @@
             <div class="nutri-side">
                 <div class="nutri-cols">
                 {% if !panel.macros.is_empty() %}
-                <ul class="nutri-macros">
+                <div class="nutri-macros">
                     {% for m in panel.macros %}
-                    <li data-macro="{{ m.kind }}" data-pick="{{ m.kind }}" role="button" tabindex="0" aria-pressed="false">
+                    <div data-macro="{{ m.kind }}" data-pick="{{ m.kind }}" role="button" tabindex="0" aria-pressed="false">
                         <span><i class="nutri-dot nutri-dot-{{ m.kind }}"></i>{{ m.label }}</span>
                         <b><span class="nutri-amt">{{ m.amount }}</span>{% match m.pct %}{% when Some with (pct) %}<span class="nutri-sep">&middot;</span><span class="nutri-pct">{{ pct }} %</span>{% when None %}{% endmatch %}</b>
-                    </li>
+                    </div>
                     {% endfor %}
-                </ul>
+                </div>
                 {% endif %}
 
                 {% if !panel.cards.is_empty() %}
@@ -108,12 +108,15 @@
             <div class="nutri-tools">
                 <button type="button" data-fold="all">{{ panel.collapse_all_label }}</button>
                 <button type="button" data-fold="none">{{ panel.expand_all_label }}</button>
-                {#- The standard that lays the table out, or the simple view that follows none. -#}
+                {#- The standard that lays the table out, or the simple view that follows none. A
+                    static page is laid out once, with the default standard: nothing to pick there. -#}
+                {% if !static_mode %}
                 <select class="nutri-pick" aria-label="{{ panel.pick_label }}">
                     {% for p in panel.picks %}
                     <option value="{{ p.id }}"{% if p.selected %} selected{% endif %}>{{ p.name }}</option>
                     {% endfor %}
                 </select>
+                {% endif %}
             </div>
             <table id="nutrition-table">
                 <thead>
@@ -156,7 +159,9 @@
         var root = document.querySelector('.nutri');
         if (!root) return;
         // What the reader chose survives the reload that follows a change of servings.
-        var OPEN = 'cook-nutrition-open', ACTIVE = 'cook-nutrition-active', FOLDED = 'cook-nutrition-folded';
+        // Kept per recipe: what was opened on one must not open on the next.
+        var KEY = ':' + location.pathname;
+        var OPEN = 'cook-nutrition-open' + KEY, ACTIVE = 'cook-nutrition-active' + KEY, FOLDED = 'cook-nutrition-folded' + KEY;
         function save(key, value) {
             try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch (e) {}
         }
@@ -234,15 +239,15 @@
 
         // ---- a slice of the donut: its macro, its weight and its share of the energy, in a small bubble by the pointer
         function showSlice(arc, x, y) {
-            var li = root.querySelector('.nutri-macros li[data-pick="' + arc.getAttribute('data-pick') + '"]');
-            if (!li) return;
-            var amount = li.querySelector('.nutri-amt'), pct = li.querySelector('.nutri-pct');
+            var macroLine = root.querySelector('.nutri-macros [data-pick="' + arc.getAttribute('data-pick') + '"]');
+            if (!macroLine) return;
+            var amount = macroLine.querySelector('.nutri-amt'), pct = macroLine.querySelector('.nutri-pct');
             tipFor = null;
             tipBox.textContent = '';
             tipBox.classList.add('nutri-tip-mini');
             var title = document.createElement('strong');
             title.className = 'nutri-tip-title';
-            title.textContent = li.querySelector('span').textContent.trim();
+            title.textContent = macroLine.querySelector('span').textContent.trim();
             tipBox.appendChild(title);
             line(tipBox, 'nutri-tip-now', (amount ? amount.textContent.trim() : '') + (pct ? ' \u00b7 ' + pct.textContent.trim() : ''));
             tipBox.hidden = false;
@@ -386,7 +391,7 @@
         // ---- the list of standards, and the essential table as its last entry: the choice is the
         // `cook_standard` cookie, the same as on the preferences page, and the server lays the table out
         var pick = root.querySelector('.nutri-pick');
-        pick.addEventListener('change', function () {
+        if (pick) pick.addEventListener('change', function () {
             document.cookie = 'cook_standard=' + pick.value + '; path={{ prefix }}/; max-age=' + (365 * 24 * 60 * 60) + '; SameSite=Lax';
             window.location.reload();
         });
@@ -408,7 +413,7 @@
         // Which column of values a phone shows: 100 g, per serving or the whole recipe.
         var seg = full.querySelector('.nutri-seg');
         if (seg) {
-            var COL = 'cook-nutrition-col';
+            var COL = 'cook-nutrition-col' + KEY;
             var setCol = function (col) {
                 full.setAttribute('data-col', col);
                 seg.querySelectorAll('button').forEach(function (b) {

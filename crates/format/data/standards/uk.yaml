@@ -27,3 +27,10 @@ rating:
     # by a source read yet.
     salt: { low: 0.3, high: 1.5, unit: g }
   unverified: [salt]
+  # The FSA also makes a portion red when it holds more than 30 % of the reference intake
+  # of a nutrient, for portions over 100 g. The rule comes from a review of this file against
+  # the FSA/DH 2016 front-of-pack guide and has not been read there yet (`status.rating` stays partly-verified).
+  per_portion: { red_percent: 30, min_portion_grams: 100 }
+
+# The four traffic-light nutrients first (the FSA's), then what the EU cards single out.
+cards: [fatContent, saturatedFatContent, sugarContent, salt, monounsaturatedFatContent, polyunsaturatedFatContent, omega3, transFatContent, cholesterolContent, starchContent, fiberContent]

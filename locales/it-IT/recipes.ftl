@@ -14,6 +14,7 @@ recipe-steps = Preparazione
 recipe-notes = Note
 recipe-cookware = Utensili
 recipe-optional = (facoltativo)
+recipe-note-optional = ({ $note }, facoltativo)
 recipe-timers = Timer
 recipe-tags = Tag
 recipe-add-to-shopping = Aggiungi alla lista della spesa
@@ -121,6 +122,8 @@ nutrition-legend-good = buono per la salute
 nutrition-legend-medium = medio
 nutrition-legend-bad = non buono per la salute
 nutrition-legend-unrated = nessuna soglia
+nutrition-legend-no-claim = nessuna indicazione ottenuta
+nutrition-legend-no-weight = non valutato: peso non indicato
 
 # Standards: the layout, intakes and ratings come from the standard in use.
 nutrition-more-info = Più informazioni
@@ -177,7 +180,7 @@ nutrition-vitamin-b2 = vitamina B2
 nutrition-vitamin-b3 = vitamina B3
 nutrition-vitamin-b5 = vitamina B5
 nutrition-vitamin-b6 = vitamina B6
-nutrition-vitamin-b8 = vitamina B8
+nutrition-vitamin-b8 = biotina
 nutrition-vitamin-b9 = vitamina B9
 nutrition-vitamin-b12 = vitamina B12
 
@@ -381,3 +384,22 @@ nutrition-help-vitamin-k-source = NHS, Vitamin K (2020)
 
 # Cooking mode note card
 recipe-cooking-note = Nota
+
+# Tag pages
+tags-title = Etichette
+tags-empty = Ancora nessuna etichetta. Aggiungi una riga tags all'intestazione di una ricetta, per esempio tags: cena, pasta, per vederla qui.
+tag-empty = Nessuna ricetta ha questa etichetta.
+tags-count =
+    { $count ->
+        [one] { $count } etichetta
+       *[other] { $count } etichette
+    }
+tags-popular = Più popolari
+tags-all = Tutte le etichette
+tags-order = Ordine
+tags-order-name = A–Z
+tags-order-count = Più usate
+tags-filter = Filtra etichette
+tags-filter-empty = Nessuna etichetta corrisponde a questo filtro.
+tag-refine = Restringi
+tag-refine-all = Mostra tutte le etichette

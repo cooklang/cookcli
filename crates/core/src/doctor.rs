@@ -232,8 +232,7 @@ impl ValidationReport {
 ///
 /// The walk uses [`PARSER`](crate::PARSER), then warns when a timer's
 /// quantity is text — `~{a few%minutes}`, `~{overnight}`, `~{½%hour}` — but
-/// not a numeric range such as `~{10-20%minutes}`, which the parser reads as
-/// text only because range values are off. The unit is not checked, so
+/// not a numeric range such as `~{10-20%minutes}`. The unit is not checked, so
 /// `~{1%hr}` and `~{10%Minutes}` are not diagnostics, and neither is a textual
 /// ingredient quantity (`@salt{to taste}`). A named timer with no quantity
 /// (`~dough`) stays valid. The warning does not drop the recipe, so its
@@ -396,19 +395,14 @@ fn relative_to(base_dir: &Utf8Path, path: &Utf8Path) -> Utf8PathBuf {
 /// its source, frontmatter included. Timers without a unit are skipped:
 /// the parser already warns "missing unit" for them at the same spot, so
 /// `~{a while}` reports one defect, not two. `~{1%hr}` is a number and is
-/// not warned about. Range values are turned on for this pass
-/// only, so a range such as `~{10-20%minutes}` comes back as a range, by
-/// cooklang's own rules, and is not warned about either. Its errors are not
-/// collected: the shared parser has already reported on the recipe.
+/// not warned about, and neither is a range such as `~{10-20%minutes}`, which
+/// is a number by cooklang's own rules. Its errors are not collected: the
+/// shared parser has already reported on the recipe.
 fn textual_timer_warnings(source: &str, path: &Utf8Path) -> Vec<Diagnostic> {
-    use cooklang::{
-        parser::{Event, PullParser},
-        Extensions,
-    };
+    use cooklang::parser::{Event, PullParser};
 
     let mut warnings = Vec::new();
-    let extensions = PARSER.extensions() | Extensions::RANGE_VALUES;
-    for event in PullParser::new(source, extensions) {
+    for event in PullParser::new(source, PARSER.extensions()) {
         let Event::Timer(timer) = event else {
             continue;
         };
@@ -1486,8 +1480,7 @@ mod tests {
         assert_eq!(report.total_warnings(), 1);
     }
 
-    /// A range is text to the shared parser, which has range values off, but
-    /// it is still a number, so it is not reported. What cooklang does not
+    /// A range is a number, so it is not reported. What cooklang does not
     /// read as a number is: words, a Unicode fraction, and digits that only
     /// look numeric.
     #[test]
@@ -1609,20 +1602,30 @@ mod tests {
         assert_eq!(report.total_warnings(), 1);
     }
 
-    /// Ingredient quantities stay on the shared parser. These are text there
-    /// and an error under a parser with advanced units and ranges turned on.
+    /// Ingredient quantities stay on the shared parser. `1/0 cups` is text
+    /// there, as a unit needs `%` without advanced units. `1-1/0%cans` is a
+    /// range, and a zero denominator at either end is an error (spec 0011).
     #[test]
     fn ingredient_quantities_follow_the_shared_parser() {
+        let source = "Add @flour{1/0 cups} and @beans{1-1/0%cans}.\n";
         let dir = tempfile::TempDir::new().unwrap();
-        write(
-            &base(&dir).join("dish.cook"),
-            "Add @flour{1/0 cups} and @beans{1-1/0%cans}.\n",
-        );
+        write(&base(&dir).join("dish.cook"), source);
         let report = run(&base(&dir));
         let dish = recipe(&report, "dish.cook");
-        assert!(
-            dish.diagnostics.is_empty(),
-            "the shared parser accepts these as text: {:?}",
+        // The beans' `1/0`, not the flour's.
+        let beans = source.rfind("1/0").unwrap();
+        let found: Vec<_> = dish
+            .diagnostics
+            .iter()
+            .map(|diagnostic| {
+                let span = diagnostic.location.as_ref().and_then(|l| l.span);
+                (diagnostic.severity, span.map(|span| span.start..span.end))
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [(Severity::Error, Some(beans..beans + 3))],
+            "{:?}",
             dish.diagnostics
         );
     }

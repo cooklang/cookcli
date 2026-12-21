@@ -10,6 +10,7 @@ recipe-steps = 作り方
 recipe-notes = メモ
 recipe-cookware = 調理器具
 recipe-optional = （任意）
+recipe-note-optional = （{ $note }、任意）
 recipe-timers = タイマー
 recipe-tags = タグ
 recipe-add-to-shopping = 買い物リストに追加
@@ -113,6 +114,8 @@ nutrition-legend-good = 健康に良い
 nutrition-legend-medium = 普通
 nutrition-legend-bad = 健康に良くない
 nutrition-legend-unrated = 基準なし
+nutrition-legend-no-claim = 表示条件を満たさない
+nutrition-legend-no-weight = 評価なし:重量の記載なし
 
 # Standards: the layout, intakes and ratings come from the standard in use.
 nutrition-more-info = 詳細を表示
@@ -169,7 +172,7 @@ nutrition-vitamin-b2 = ビタミンB2
 nutrition-vitamin-b3 = ビタミンB3
 nutrition-vitamin-b5 = ビタミンB5
 nutrition-vitamin-b6 = ビタミンB6
-nutrition-vitamin-b8 = ビタミンB8
+nutrition-vitamin-b8 = ビオチン
 nutrition-vitamin-b9 = ビタミンB9
 nutrition-vitamin-b12 = ビタミンB12
 
@@ -373,3 +376,18 @@ nutrition-help-vitamin-k-source = NHS, Vitamin K (2020)
 
 # Cooking mode note card
 recipe-cooking-note = メモ
+
+# Tag pages
+tags-title = タグ
+tags-empty = タグはまだありません。レシピのフロントマターに tags: 夕食, パスタ のような行を追加すると、ここに表示されます。
+tag-empty = このタグが付いたレシピはありません。
+tags-count = { $count } 件のタグ
+tags-popular = よく使うタグ
+tags-all = すべてのタグ
+tags-order = 並び順
+tags-order-name = 名前順
+tags-order-count = 使用数順
+tags-filter = タグを絞り込む
+tags-filter-empty = この条件に一致するタグはありません。
+tag-refine = 絞り込み
+tag-refine-all = すべてのタグを表示

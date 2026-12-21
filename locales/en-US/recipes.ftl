@@ -14,6 +14,7 @@ recipe-steps = Instructions
 recipe-notes = Notes
 recipe-cookware = Cookware
 recipe-optional = (optional)
+recipe-note-optional = ({ $note }, optional)
 recipe-timers = Timers
 recipe-tags = Tags
 recipe-add-to-shopping = Add to Shopping List
@@ -82,6 +83,8 @@ nutrition-legend-good = good for health
 nutrition-legend-medium = medium
 nutrition-legend-bad = not good for health
 nutrition-legend-unrated = no threshold
+nutrition-legend-no-claim = no claim earned
+nutrition-legend-no-weight = not rated: no weight given
 
 # Recipe Types
 recipe-type-menu = Menu
@@ -174,11 +177,11 @@ nutrition-vitamin-k = vitamin K
 nutrition-vitamin-c = vitamin C
 nutrition-vitamin-b1 = vitamin B1
 nutrition-vitamin-b2 = vitamin B2
-nutrition-vitamin-b3 = vitamin B3
-nutrition-vitamin-b5 = vitamin B5
+nutrition-vitamin-b3 = niacin
+nutrition-vitamin-b5 = pantothenic acid
 nutrition-vitamin-b6 = vitamin B6
-nutrition-vitamin-b8 = vitamin B8
-nutrition-vitamin-b9 = vitamin B9
+nutrition-vitamin-b8 = biotin
+nutrition-vitamin-b9 = folate
 nutrition-vitamin-b12 = vitamin B12
 
 # Explanation bubbles: what each text says comes from the source its -source message names.
@@ -381,3 +384,22 @@ nutrition-help-vitamin-k-source = NHS, Vitamin K (2020)
 
 # Cooking mode note card
 recipe-cooking-note = Note
+
+# Tag pages
+tags-title = Tags
+tags-empty = No tags yet. Add a tags line to a recipe's frontmatter, like tags: dinner, pasta, to list it here.
+tag-empty = No recipe has this tag.
+tags-count =
+    { $count ->
+        [one] { $count } tag
+       *[other] { $count } tags
+    }
+tags-popular = Popular
+tags-all = All tags
+tags-order = Order
+tags-order-name = A–Z
+tags-order-count = Most used
+tags-filter = Filter tags
+tags-filter-empty = No tag matches this filter.
+tag-refine = Narrow down
+tag-refine-all = Show every tag

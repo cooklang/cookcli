@@ -93,7 +93,7 @@ The feed title is the localized "All Recipes" heading (see `--lang`). Like `--si
   cook build web --lang fr-FR
   ```
 
-Supported languages: `en-US`, `de-DE`, `nl-NL`, `fr-FR`, `es-ES`, `eu-ES`, `sv-SE`, `it-IT`, `ja-JP`, `el-GR`. Bare language codes work too (`--lang fr`).
+Supported languages: `en-US`, `de-DE`, `nl-NL`, `fr-FR`, `es-ES`, `eu-ES`, `sv-SE`, `it-IT`, `ja-JP`, `el-GR`, `zh-CN`, `cs-CZ`, `ar-SA`. Bare language codes work too (`--lang fr`).
 
 Note that only the UI chrome (navigation, headings, labels) is translated — your recipe content is rendered as written.
 
@@ -103,6 +103,8 @@ Note that only the UI chrome (navigation, headings, labels) is translated — yo
 |--------|----------|
 | `index.html` | Root recipe listing |
 | `directory/<path>.html` | One listing page per subdirectory |
+| `tags.html` | Every tag of the collection, with how many recipes carry it |
+| `tag/<tag>.html` | One page per tag, listing every recipe and menu that carries it, whatever its folder |
 | `recipe/<path>.html` | One page per `.cook` recipe (URL uses the file stem, not the title metadata) |
 | `recipe/<path>.cook` | Raw `.cook` source for each recipe — exposed as a download link on the recipe page |
 | `menu/<path>.html` | One page per `.menu` file |

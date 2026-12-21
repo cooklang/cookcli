@@ -265,15 +265,23 @@ fn test_schema_unknown_timer_unit_skipped() {
 
 #[test]
 fn test_schema_text_value_timer_skipped() {
-    // The parser treats "10-20" as a text value, not a numeric range.
     // Text-value timers should not contribute to timeRequired.
-    let json = schema_output("Cook for ~{10-20%minutes}.");
+    let json = schema_output("Cook for ~{a few%minutes}.");
 
     let step = &json["recipeInstructions"][0];
     assert!(
         step.get("timeRequired").is_none(),
         "Text-value timers should not produce timeRequired"
     );
+}
+
+#[test]
+fn test_schema_range_timer_is_averaged() {
+    // A range is a number (spec 0011); timeRequired takes its average.
+    let json = schema_output("Cook for ~{10-20%minutes}.");
+
+    let step = &json["recipeInstructions"][0];
+    assert_eq!(step["timeRequired"], "PT15M");
 }
 
 #[test]

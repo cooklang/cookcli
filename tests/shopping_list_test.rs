@@ -470,6 +470,37 @@ fn test_shopping_list_directory_skips_hidden_files() {
         .stdout(predicate::str::contains("ghost").not());
 }
 
+#[cfg(unix)]
+#[test]
+fn test_shopping_list_directory_with_colon_in_name() {
+    // A colon in a directory name is part of the path, not the start of a
+    // scaling factor: only a trailing `:number` is. Splitting on the first
+    // colon looked for a directory named `dinner` here and never expanded
+    // the real one (the same mistake an absolute Windows path such as
+    // `C:\\recipes` would hit).
+    let temp_dir = tempfile::TempDir::new().unwrap();
+    let dinner = temp_dir.path().join("dinner:week");
+    fs::create_dir_all(&dinner).unwrap();
+    fs::write(dinner.join("soup.cook"), "Boil @leeks{2}.\n").unwrap();
+
+    for arg in ["dinner:week", "dinner:week:2"] {
+        let output = shopping_list_in(temp_dir.path())
+            .arg(arg)
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let stdout = String::from_utf8(output).unwrap();
+        let expected = if arg.ends_with(":2") {
+            "leeks 4"
+        } else {
+            "leeks 2"
+        };
+        assert!(stdout.contains(expected), "{arg}: {stdout}");
+    }
+}
+
 #[test]
 fn test_shopping_list_menu_only_directory_errors_clearly() {
     // A directory of only menus has nothing to expand to. Falling back to the
@@ -586,4 +617,41 @@ fn test_shopping_list_from_today_is_accepted() {
         .args(["week.menu", "--from", "today"])
         .assert()
         .success();
+}
+
+// -- --extra ----------------------------------------------------------------
+
+/// An extra item's name is taken as written, so `#1 flour` is no tag and
+/// `~ramen` no timer; one leading `@` is dropped.
+#[test]
+fn test_shopping_list_extra_keeps_names_that_look_like_markup() {
+    let dir = week_dir();
+
+    shopping_list_in(dir.path())
+        .args([
+            "stew.cook",
+            "--extra",
+            "#1 flour{2}",
+            "--extra",
+            "~ramen",
+            "--extra",
+            "@milk{1%l}",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::is_match(r"(?m)^#1 flour\s+2$").unwrap())
+        .stdout(predicate::str::is_match(r"(?m)^~ramen\s*$").unwrap())
+        .stdout(predicate::str::is_match(r"(?m)^milk\s+1 l$").unwrap());
+}
+
+/// An extra item with no name is refused, naming what was given.
+#[test]
+fn test_shopping_list_extra_without_a_name_fails() {
+    let dir = week_dir();
+
+    shopping_list_in(dir.path())
+        .args(["stew.cook", "--extra", "{2}"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("{2}"));
 }

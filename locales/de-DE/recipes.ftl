@@ -14,6 +14,7 @@ recipe-steps = Anleitung
 recipe-notes = Notizen
 recipe-cookware = Kochgeschirr
 recipe-optional = (optional)
+recipe-note-optional = ({ $note }, optional)
 recipe-timers = Timer
 recipe-tags = Schlagwörter
 recipe-add-to-shopping = Zur Einkaufsliste hinzufügen
@@ -82,6 +83,8 @@ nutrition-legend-good = gut für die Gesundheit
 nutrition-legend-medium = mittel
 nutrition-legend-bad = nicht gut für die Gesundheit
 nutrition-legend-unrated = kein Schwellenwert
+nutrition-legend-no-claim = keine Auszeichnung erreicht
+nutrition-legend-no-weight = nicht bewertet: kein Gewicht angegeben
 
 # Recipe Types
 recipe-type-menu = Menü
@@ -177,7 +180,7 @@ nutrition-vitamin-b2 = Vitamin B2
 nutrition-vitamin-b3 = Vitamin B3
 nutrition-vitamin-b5 = Vitamin B5
 nutrition-vitamin-b6 = Vitamin B6
-nutrition-vitamin-b8 = Vitamin B8
+nutrition-vitamin-b8 = Biotin
 nutrition-vitamin-b9 = Vitamin B9
 nutrition-vitamin-b12 = Vitamin B12
 
@@ -381,3 +384,22 @@ nutrition-help-vitamin-k-source = NHS, Vitamin K (2020)
 
 # Cooking mode note card
 recipe-cooking-note = Hinweis
+
+# Tag pages
+tags-title = Schlagwörter
+tags-empty = Noch keine Schlagwörter. Füge dem Frontmatter eines Rezepts eine tags-Zeile hinzu, etwa tags: Abendessen, Pasta, damit es hier erscheint.
+tag-empty = Kein Rezept hat dieses Schlagwort.
+tags-count =
+    { $count ->
+        [one] { $count } Schlagwort
+       *[other] { $count } Schlagwörter
+    }
+tags-popular = Beliebt
+tags-all = Alle Schlagwörter
+tags-order = Reihenfolge
+tags-order-name = A–Z
+tags-order-count = Meistgenutzt
+tags-filter = Schlagwörter filtern
+tags-filter-empty = Kein Schlagwort passt zu diesem Filter.
+tag-refine = Eingrenzen
+tag-refine-all = Alle Schlagwörter zeigen

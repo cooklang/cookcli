@@ -14,6 +14,7 @@ recipe-steps = Instruktioner
 recipe-notes = Anteckningar
 recipe-cookware = Köksredskap
 recipe-optional = (valfritt)
+recipe-note-optional = ({ $note }, valfritt)
 recipe-timers = Timers
 recipe-tags = Taggar
 recipe-add-to-shopping = Lägg till handlingslistan
@@ -82,6 +83,8 @@ nutrition-legend-good = bra för hälsan
 nutrition-legend-medium = medel
 nutrition-legend-bad = inte bra för hälsan
 nutrition-legend-unrated = ingen gräns
+nutrition-legend-no-claim = inget påstående uppnått
+nutrition-legend-no-weight = inte bedömd: ingen vikt angiven
 
 # Recipe Types
 recipe-type-menu = Meny
@@ -177,7 +180,7 @@ nutrition-vitamin-b2 = vitamin B2
 nutrition-vitamin-b3 = vitamin B3
 nutrition-vitamin-b5 = vitamin B5
 nutrition-vitamin-b6 = vitamin B6
-nutrition-vitamin-b8 = vitamin B8
+nutrition-vitamin-b8 = biotin
 nutrition-vitamin-b9 = vitamin B9
 nutrition-vitamin-b12 = vitamin B12
 
@@ -381,3 +384,22 @@ nutrition-help-vitamin-k-source = NHS, Vitamin K (2020)
 
 # Cooking mode note card
 recipe-cooking-note = Anteckning
+
+# Tag pages
+tags-title = Taggar
+tags-empty = Inga taggar än. Lägg till en tags-rad i ett recepts frontmatter, till exempel tags: middag, pasta, för att visa det här.
+tag-empty = Inget recept har den här taggen.
+tags-count =
+    { $count ->
+        [one] { $count } tagg
+       *[other] { $count } taggar
+    }
+tags-popular = Populära
+tags-all = Alla taggar
+tags-order = Ordning
+tags-order-name = A–Ö
+tags-order-count = Mest använda
+tags-filter = Filtrera taggar
+tags-filter-empty = Ingen tagg matchar filtret.
+tag-refine = Avgränsa
+tag-refine-all = Visa alla taggar

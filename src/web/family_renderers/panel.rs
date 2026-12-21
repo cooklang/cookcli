@@ -42,7 +42,7 @@ use super::nutrition::{
 };
 use super::FamilyRenderer;
 use crate::util::format::nutrition::{amount_and_unit, find, to_micrograms, Nutrient};
-use crate::util::format::reference::{Node, Rating, Standard};
+use crate::util::format::reference::{Node, Rating, Recipe, Standard};
 use crate::web::templates::{
     LegendItem, ListNutrition, MacroLine, NutrientCard, NutritionPanel, NutritionPick,
     NutritionRow, RingArc, WellPresent,
@@ -57,6 +57,14 @@ pub(super) fn parse_weight_grams(value: &serde_yaml::Value) -> Option<f64> {
     let grams = match value {
         serde_yaml::Value::Number(n) => n.as_f64()?,
         serde_yaml::Value::String(s) => {
+            // `1,200 g` may mean twelve hundred: not guessed
+            let digits = s
+                .trim()
+                .split(|c: char| !(c.is_ascii_digit() || c == ','))
+                .next();
+            if digits.is_some_and(crate::util::format::nutrition::ambiguous_comma) {
+                return None;
+            }
             let s = s.trim().to_lowercase().replace(',', ".");
             let split = s
                 .find(|c: char| !(c.is_ascii_digit() || c == '.'))
@@ -71,7 +79,7 @@ pub(super) fn parse_weight_grams(value: &serde_yaml::Value) -> Option<f64> {
         }
         _ => return None,
     };
-    (grams.is_finite() && grams > 0.0).then_some(grams)
+    (crate::util::format::nutrition::is_plausible_amount(grams) && grams > 0.0).then_some(grams)
 }
 
 /// An amount of an unknown nutrient: one decimal, without a trailing `.0`.
@@ -408,6 +416,25 @@ impl Layout<'_> {
         self.weight.map(|w| per_serving * self.base / w * 100.0)
     }
 
+    /// What the rest of the recipe says, for the ratings that look beyond one nutrient: the
+    /// energy, the other fats, how much a serving weighs.
+    fn facts(&self) -> Recipe {
+        Recipe {
+            energy_kcal: energy_per_serving(self.entries, self.standard),
+            micrograms: self
+                .entries
+                .iter()
+                .filter_map(|e| {
+                    Some((
+                        e.canon()?.to_string(),
+                        to_micrograms(e.per_serving, &e.unit)?,
+                    ))
+                })
+                .collect(),
+            grams_per_serving: self.weight.map(|w| w / self.base),
+        }
+    }
+
     /// Whether a nutrient of the tree has a row: the recipe gave it.
     fn has(&self, canon: &str) -> bool {
         self.entries.iter().any(|e| e.canon() == Some(canon))
@@ -691,6 +718,7 @@ const SIMPLE_VIEW: &[(&str, bool)] = &[
 /// The small cards: the nutrients the standard singles out, coloured by its own rating.
 fn cards_of(layout: &Layout<'_>, renderer: &NutritionRenderer) -> Vec<NutrientCard> {
     let standard = layout.standard;
+    let facts = layout.facts();
     standard
         .cards
         .iter()
@@ -700,11 +728,12 @@ fn cards_of(layout: &Layout<'_>, renderer: &NutritionRenderer) -> Vec<NutrientCa
                 .iter()
                 .find(|e| e.canon() == Some(canon.as_str()))?;
             let level = if to_micrograms(1.0, &entry.unit).is_some() {
-                standard.rate(
+                standard.rate_in(
                     canon,
                     layout.per_100g(entry.per_serving),
                     entry.per_serving,
                     &entry.unit,
+                    &facts,
                 )
             } else {
                 "neutral"
@@ -716,10 +745,17 @@ fn cards_of(layout: &Layout<'_>, renderer: &NutritionRenderer) -> Vec<NutrientCa
                 "high" => Some(layout.l("nutrition-rating-bad")),
                 _ => None,
             };
+            // The figure is the one the rating is made on: per serving under a share of the
+            // daily value, per 100 g under a rating per 100 g (per serving when the recipe has
+            // no weight, where nothing is rated anyway).
+            let shown = match (&standard.rating, layout.per_100g(entry.per_serving)) {
+                (Rating::PercentDv { .. }, _) | (_, None) => entry.per_serving,
+                (_, Some(per_100g)) => per_100g,
+            };
             Some(NutrientCard {
                 icon: renderer.mapping_icon(entry.field).map(str::to_string),
                 label: capitalize(&layout.label_of(entry)),
-                value: layout.text(entry, entry.per_serving * layout.chosen),
+                value: layout.text(entry, shown),
                 level: level.to_string(),
                 word,
                 group: slice_of(standard, canon).unwrap_or("other").to_string(),
@@ -1094,11 +1130,20 @@ pub fn build_nutrition_panel(
         Vec::new()
     } else {
         let claims_only = matches!(standard.rating, Rating::Claims {});
+        // What "neutral" means: no claim earned under the EU, nothing rated without a weight
+        // where a rating is per 100 g, no threshold otherwise.
+        let unrated = match (&standard.rating, weight.is_some()) {
+            (Rating::Claims {} | Rating::TrafficLight { .. }, false) => {
+                "nutrition-legend-no-weight"
+            }
+            (Rating::Claims {}, true) => "nutrition-legend-no-claim",
+            _ => "nutrition-legend-unrated",
+        };
         [
             ("low", &["low", "good"][..], "nutrition-legend-good"),
             ("mid", &["mid"][..], "nutrition-legend-medium"),
             ("high", &["high"][..], "nutrition-legend-bad"),
-            ("neutral", &["neutral"][..], "nutrition-legend-unrated"),
+            ("neutral", &["neutral"][..], unrated),
         ]
         .iter()
         .filter(|(swatch, _, _)| !claims_only || matches!(*swatch, "low" | "neutral"))
@@ -1470,7 +1515,9 @@ mod tests {
                 .map(|c| c.level.clone())
         };
         let uk = panel(recipe, weight, servings, "uk");
-        assert_eq!(level(&uk, "saturated").as_deref(), Some("mid"));
+        // 1.7 g per 100 g is amber, but 6.2 g in a 360 g portion is 31 % of the 20 g intake: the
+        // FSA makes a portion over 100 g red from 30 %
+        assert_eq!(level(&uk, "saturated").as_deref(), Some("high"));
         assert_eq!(level(&uk, "sugar").as_deref(), Some("low"));
         let eu = panel(recipe, weight, servings, "eu");
         assert_eq!(level(&eu, "saturated").as_deref(), Some("neutral"));
@@ -1480,6 +1527,65 @@ mod tests {
         // the US card is the sodium, not the salt
         assert!(level(&us, "sodium").is_some() && level(&us, "salt").is_none());
         assert!(level(&eu, "salt").is_some() && level(&eu, "sodium").is_none());
+    }
+
+    #[test]
+    fn a_weight_that_may_group_thousands_is_not_guessed() {
+        let weight = |text: &str| parse_weight_grams(&serde_yaml::Value::String(text.into()));
+        assert_eq!(weight("1,200 g"), None);
+        assert_eq!(weight("1,5 kg"), Some(1500.0));
+        assert_eq!(weight("900 g"), Some(900.0));
+        assert_eq!(parse_weight_grams(&yaml(".inf")), None);
+        assert_eq!(parse_weight_grams(&yaml("-300")), None);
+    }
+
+    #[test]
+    fn a_card_shows_the_figure_its_rating_is_made_on() {
+        let recipe = "sodiumContent: 1206\nsaturatedFatContent: 6.2";
+        let value = |p: &NutritionPanel, key: &str| {
+            p.cards
+                .iter()
+                .find(|c| c.key == key)
+                .map(|c| c.value.clone())
+        };
+        // the US rates the share of the daily value in one serving: 4 servings, 302 mg each
+        let us = panel(recipe, Some("800g"), Some((4.0, 4.0)), "us");
+        assert_eq!(value(&us, "sodiumContent").as_deref(), Some("1206 mg"));
+        // (the figures are per serving in the file: 1206 mg per serving, not per recipe)
+        let uk = panel(
+            "saturatedFatContent: 6.2",
+            Some("800g"),
+            Some((4.0, 4.0)),
+            "uk",
+        );
+        // the UK rates per 100 g: 6.2 g x 4 / 800 g
+        assert_eq!(value(&uk, "saturatedFatContent").as_deref(), Some("3.1 g"));
+        // without a weight, per serving
+        let none = panel("saturatedFatContent: 6.2", None, Some((4.0, 4.0)), "uk");
+        assert_eq!(
+            value(&none, "saturatedFatContent").as_deref(),
+            Some("6.2 g")
+        );
+    }
+
+    #[test]
+    fn the_legend_says_why_a_card_is_not_rated() {
+        let recipe = "fiberContent: 1\nsaturatedFatContent: 1";
+        let lang: LanguageIdentifier = "en-US".parse().unwrap();
+        let word = |id: &str, weight: Option<&str>| {
+            let p = panel(recipe, weight, Some((1.0, 1.0)), id);
+            p.legend
+                .iter()
+                .find(|i| i.level == "neutral")
+                .unwrap()
+                .word
+                .clone()
+        };
+        let say = |key: &str| crate::web::i18n::LOCALES.lookup(&lang, key);
+        assert_eq!(word("eu", Some("500g")), say("nutrition-legend-no-claim"));
+        assert_eq!(word("eu", None), say("nutrition-legend-no-weight"));
+        assert_eq!(word("uk", None), say("nutrition-legend-no-weight"));
+        assert_eq!(word("us", None), say("nutrition-legend-unrated"));
     }
 
     #[test]

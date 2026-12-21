@@ -287,6 +287,34 @@
         font-weight: 600;
     }
 
+    .menu-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+    /* A <details> whose <summary> is a button and whose panel is a list of
+       .menu-item links (the recipe listing's New menu). static/js/dropdown.js
+       closes it on Escape and on a click outside. */
+    .dropdown { position: relative; }
+
+    .dropdown > summary { list-style: none; }
+    .dropdown > summary::-webkit-details-marker { display: none; }
+
+    .dropdown-chevron { transition: transform .15s; }
+    .dropdown[open] .dropdown-chevron { transform: rotate(180deg); }
+
+    .dropdown-panel {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 6px);
+        z-index: 50;
+        min-width: 14rem;
+        padding: 4px 0;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-overlay);
+    }
+
+    .dropdown-panel .menu-item { white-space: nowrap; }
+
     /* The brand mark is orange with dark dots on transparency; it needs a
        light backing on a dark nav. */
     .dark .brand-mark {
@@ -505,6 +533,16 @@
         color: var(--text-muted);
     }
 
+    /* A tag or tag pill that links to its tag page. */
+    .tag-link {
+        text-decoration: none;
+    }
+
+    .tag-link:hover {
+        color: var(--text);
+        border-color: var(--text-faint);
+    }
+
     /* Neutral bordered pill. The metadata-* key classes stay in the markup as
        hooks but carry no colour of their own any more. */
     .metadata-pill {
@@ -584,6 +622,161 @@
     .recipe-card-sub {
         display: block;
         font-size: var(--text-meta);
+        color: var(--text-faint);
+    }
+
+    /* Time, servings and difficulty under a card's title. */
+    .recipe-card-facts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .25rem 1rem;
+        margin: 0;
+        font-size: var(--text-meta);
+        color: var(--text-muted);
+    }
+
+    .recipe-card-tags {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+        margin-top: .75rem;
+    }
+
+    /* Every tag is in the markup (a tag page reorders them); a card shows
+       three, then the "+N" after them. */
+    .recipe-card-tags > .tag:nth-child(n+4) { display: none; }
+
+    /* The tag a page is about, or that it is narrowed down by. */
+    .tag.tag-active {
+        background: var(--accent-soft);
+        border-color: transparent;
+        color: var(--accent-text);
+    }
+
+    /* ---------- Tag pages ---------- */
+
+    /* A tag to narrow a tag page down by: pressed, it is one of the tags
+       every recipe shown carries. */
+    .facet-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        height: 32px;
+        padding: 0 .75rem;
+        border-radius: 9999px;
+        font-size: var(--text-ui);
+        font-weight: 500;
+        white-space: nowrap;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        color: var(--text-muted);
+        cursor: pointer;
+    }
+
+    .facet-chip:hover {
+        border-color: var(--border-strong);
+        color: var(--text);
+    }
+
+    .facet-chip[aria-pressed="true"] {
+        background: var(--accent-soft);
+        border-color: transparent;
+        color: var(--accent-text);
+    }
+
+    .facet-count { color: var(--text-faint); }
+
+    .facet-chip[aria-pressed="true"] .facet-count { color: inherit; }
+
+    /* A tag on /tags shown like a collection of recipes. */
+    .collection-card {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        overflow: hidden;
+        text-decoration: none;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
+    }
+
+    .collection-card:hover { border-color: var(--border-strong); }
+
+    .collection-icon {
+        width: 48px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background: var(--accent-soft);
+        color: var(--accent-text);
+        font-size: 22px;
+        font-weight: 700;
+        margin-bottom: .875rem;
+    }
+
+    .collection-recipes {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        margin: 0;
+        font-size: var(--text-body);
+        color: var(--text-muted);
+    }
+
+    /* Up to four pictures of a tag's recipes, as its cover on /tags and on its
+       page: one, two side by side, one beside two, or two by two. */
+    .tag-mosaic {
+        display: grid;
+        gap: 2px;
+        height: 9rem;
+        background: var(--surface-sunk);
+        overflow: hidden;
+    }
+
+    .tag-mosaic img {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        object-fit: cover;
+    }
+
+    .tag-mosaic[data-count="2"] { grid-template-columns: 1fr 1fr; }
+    .tag-mosaic[data-count="3"] { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
+    .tag-mosaic[data-count="3"] img:first-child { grid-row: span 2; }
+    .tag-mosaic[data-count="4"] { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+
+    /* The cover beside a tag page's title. */
+    .tag-cover {
+        flex-shrink: 0;
+        width: 6rem;
+        height: 6rem;
+        border-radius: var(--radius-card);
+        border: 1px solid var(--border);
+    }
+
+    @media (min-width: 640px) {
+        .tag-cover { width: 8.5rem; height: 8.5rem; }
+    }
+
+    /* A letter of the A–Z list on /tags, beside its tags. */
+    .tag-letter-row {
+        display: grid;
+        grid-template-columns: 2rem 1fr;
+        align-items: start;
+        gap: .75rem;
+    }
+
+    .tag-letter {
+        margin: 0;
+        padding-top: .3rem;
+        font-size: var(--text-title);
+        font-weight: 700;
+        line-height: 1.35;
         color: var(--text-faint);
     }
 
@@ -963,7 +1156,7 @@
     .nutri [data-pick] { cursor: pointer; }
     .nutri-arc.nutri-hl { stroke-width: 5.75; }
     .nutri-dim { opacity: .3; }
-    .nutri-macros li.nutri-hl, .nutri-card.nutri-hl { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-control); }
+    .nutri-macros > .nutri-hl, .nutri-card.nutri-hl { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-control); }
     .nutri-full tr.nutri-hl > th, .nutri-full tr.nutri-hl > td { background: var(--accent-soft); }
     /* The donut takes the colours of the food families, apart from the ratings of the cards. */
     .nutri-arc-fat { stroke: var(--macro-fat); }
@@ -973,8 +1166,8 @@
     .nutri-kcal b { font-size: 1.5rem; color: var(--text); }
 
     .nutri-macros { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .25rem; font-size: var(--text-ui); }
-    .nutri-macros li { display: flex; gap: 1rem; align-items: baseline; justify-content: space-between; }
-    .nutri-macros li > span { min-width: 5.75rem; white-space: nowrap; }
+    .nutri-macros > :is(li, div) { display: flex; gap: 1rem; align-items: baseline; justify-content: space-between; }
+    .nutri-macros > :is(li, div) > span { min-width: 5.75rem; white-space: nowrap; }
     /* The values end flush right, the weight and the share each in a column of their own. */
     .nutri-macros b { display: inline-flex; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .nutri-amt { min-width: 4.25rem; text-align: right; }
@@ -1096,7 +1289,8 @@
     .nutri-well-title b { font-size: var(--text-ui); }
     .nutri-well-title span { font-size: var(--text-meta); color: var(--text-muted); }
     .nutri-well-tiles { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); flex: none; width: 100%; }
-    .nutri-claim { font-size: var(--text-meta); opacity: .9; }
+    /* No opacity: the card's colour is only just dark enough to read on its tint. */
+    .nutri-claim { font-size: var(--text-meta); }
 
 
     /* The explanation bubble of a card or a row */
@@ -1147,8 +1341,8 @@
     /* On a recipe card: the donut with the three macros, per serving. */
     .nutri-list { display: flex; align-items: center; gap: .875rem; }
     .nutri-list .nutri-macros { flex: 1; min-width: 0; }
-    .nutri-list .nutri-macros li { justify-content: space-between; }
-    .nutri-list .nutri-macros li > span { min-width: 0; }
+    .nutri-list .nutri-macros > :is(li, div) { justify-content: space-between; }
+    .nutri-list .nutri-macros > :is(li, div) > span { min-width: 0; }
     .nutri-list-note { margin-top: .25rem; font-size: var(--text-meta); color: var(--text-faint); }
 
     /* On a phone the macros sit to the right of the donut, and the cards, the
@@ -1161,8 +1355,8 @@
         .nutri-cards, .nutri-legend, .nutri-foot { grid-column: 1 / -1; }
         .nutri-ring { width: 5.75rem; height: 5.75rem; }
         .nutri-ring-mid b { font-size: 1.3rem; }
-        .nutri-macros li { gap: .625rem; }
-        .nutri-macros li > span { min-width: 4.25rem; }
+        .nutri-macros > :is(li, div) { gap: .625rem; }
+        .nutri-macros > :is(li, div) > span { min-width: 4.25rem; }
         .nutri-amt { min-width: 3.5rem; }
         .nutri-pct { min-width: 1.75rem; }
     }
@@ -1172,8 +1366,8 @@
         .nutri-ring { width: 4.75rem; height: 4.75rem; }
         .nutri-ring-mid b { font-size: 1.1rem; }
         .nutri-top { gap: .75rem .75rem; }
-        .nutri-macros li { gap: .5rem; }
-        .nutri-macros li > span { min-width: 0; }
+        .nutri-macros > :is(li, div) { gap: .5rem; }
+        .nutri-macros > :is(li, div) > span { min-width: 0; }
         .nutri-amt, .nutri-pct { min-width: 0; }
         .nutri-sep { padding: 0 .25rem; }
     }
@@ -1188,5 +1382,18 @@
         .nutri-full[data-col="p100"] .nutri-c-ps, .nutri-full[data-col="p100"] .nutri-c-tot,
         .nutri-full[data-col="ps"] .nutri-c-p100, .nutri-full[data-col="ps"] .nutri-c-tot,
         .nutri-full[data-col="tot"] .nutri-c-p100, .nutri-full[data-col="tot"] .nutri-c-ps { display: none; }
+    }
+
+    /* A row just added from the add field: tinted for 2 s, then fading. */
+    .row-flashable {
+        transition: background-color 0.5s ease-out;
+    }
+    .row-flash {
+        background-color: var(--accent-soft);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .row-flashable {
+            transition: none;
+        }
     }
 }

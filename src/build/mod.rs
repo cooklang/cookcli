@@ -74,7 +74,7 @@ pub struct WebBuildArgs {
     ///
     /// Accepts a BCP-47 tag like `de-DE`, or a bare language code like `de`
     /// that matches a supported region. Supported: en-US, de-DE, nl-NL,
-    /// fr-FR, es-ES, eu-ES, sv-SE, it-IT, ja-JP, el-GR.
+    /// fr-FR, es-ES, eu-ES, sv-SE, it-IT, ja-JP, el-GR, zh-CN, cs-CZ, ar-SA.
     #[arg(long, value_parser = parse_lang_arg)]
     pub lang: Option<LanguageIdentifier>,
 
@@ -121,7 +121,7 @@ pub struct WebBuildArgs {
 fn parse_lang_arg(s: &str) -> Result<LanguageIdentifier, String> {
     parse_supported_language(s).ok_or_else(|| {
         format!(
-            "unsupported language '{s}'. Supported: en-US, de-DE, nl-NL, fr-FR, es-ES, eu-ES, sv-SE, it-IT, ja-JP, el-GR"
+            "unsupported language '{s}'. Supported: en-US, de-DE, nl-NL, fr-FR, es-ES, eu-ES, sv-SE, it-IT, ja-JP, el-GR, zh-CN, cs-CZ, ar-SA"
         )
     })
 }
@@ -231,6 +231,10 @@ fn run_web(ctx: &Context, args: WebBuildArgs) -> Result<()> {
         String::new(),
     )?;
 
+    let tag_slugs =
+        renderer::render_tags(&source, &output, &tree, base_url, repo_url, &lang, features)?;
+    let tag_count = tag_slugs.len();
+
     let aisle = ctx.aisle().path().map(camino::Utf8Path::to_path_buf);
     let recipe_count = walk_recipes(
         &tree,
@@ -261,7 +265,7 @@ fn run_web(ctx: &Context, args: WebBuildArgs) -> Result<()> {
 
     // The URL was already validated near the top of run_web.
     let sitemap_written = if let Some(base) = sitemap_base {
-        sitemap::write_sitemap(&output, base, &tree)?;
+        sitemap::write_sitemap(&output, base, &tree, &tag_slugs)?;
         true
     } else {
         false
@@ -293,7 +297,7 @@ fn run_web(ctx: &Context, args: WebBuildArgs) -> Result<()> {
         None => String::new(),
     };
     println!(
-        "Wrote index, directories, {recipe_count} recipe pages, {image_count} images, {asset_count} static assets, {entry_count} search entries{sitemap_note}{feed_note}{compressed_note}"
+        "Wrote index, directories, {tag_count} tag pages, {recipe_count} recipe pages, {image_count} images, {asset_count} static assets, {entry_count} search entries{sitemap_note}{feed_note}{compressed_note}"
     );
     Ok(())
 }

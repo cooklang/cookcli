@@ -154,8 +154,8 @@ claims:
   - { claim: energy-free, nutrient: calories, per: 100ml, liquid_max: 4, unit: kcal }
   - { claim: low-fat, nutrient: fatContent, per: 100g, max: 3, liquid_max: 1.5, unit: g, note: "1,8 g per 100 ml for semi-skimmed milk" }
   - { claim: fat-free, nutrient: fatContent, per: 100g, max: 0.5, liquid_max: 0.5, unit: g }
-  - { claim: low-saturated-fat, nutrient: saturatedFatContent, per: 100g, max: 1.5, liquid_max: 0.75, unit: g, note: "saturated plus trans fatty acids, and not more than 10 % of the energy" }
-  - { claim: saturated-fat-free, nutrient: saturatedFatContent, per: 100g, max: 0.1, liquid_max: 0.1, unit: g, note: "saturated plus trans fatty acids" }
+  - { claim: low-saturated-fat, nutrient: saturatedFatContent, per: 100g, max: 1.5, liquid_max: 0.75, unit: g, plus: [transFatContent], max_energy_share: 10, note: "saturated plus trans fatty acids, and not more than 10 % of the energy" }
+  - { claim: saturated-fat-free, nutrient: saturatedFatContent, per: 100g, max: 0.1, liquid_max: 0.1, unit: g, plus: [transFatContent], note: "saturated plus trans fatty acids" }
   - { claim: low-sugars, nutrient: sugarContent, per: 100g, max: 5, liquid_max: 2.5, unit: g }
   - { claim: sugars-free, nutrient: sugarContent, per: 100g, max: 0.5, liquid_max: 0.5, unit: g }
   - { claim: low-sodium, nutrient: sodiumContent, per: 100g, max: 120, liquid_max: 120, unit: mg, note: "or the salt equivalent" }

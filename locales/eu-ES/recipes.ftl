@@ -14,6 +14,7 @@ recipe-steps = Urratsak
 recipe-notes = Oharrak
 recipe-cookware = Tresnak
 recipe-optional = (aukerakoa)
+recipe-note-optional = ({ $note }, aukerakoa)
 recipe-timers = Tenporizadoreak
 recipe-tags = Etiketak
 recipe-add-to-shopping = Gehitu erosketa zerrendara
@@ -78,6 +79,8 @@ nutrition-legend-good = osasunerako ona
 nutrition-legend-medium = ertaina
 nutrition-legend-bad = osasunerako ez ona
 nutrition-legend-unrated = atalaserik gabe
+nutrition-legend-no-claim = aldarrikapenik gabe
+nutrition-legend-no-weight = kalifikatu gabe: pisurik ez dago
 
 # Recipe Types
 recipe-type-menu = Menua
@@ -173,7 +176,7 @@ nutrition-vitamin-b2 = bitamina B2
 nutrition-vitamin-b3 = bitamina B3
 nutrition-vitamin-b5 = bitamina B5
 nutrition-vitamin-b6 = bitamina B6
-nutrition-vitamin-b8 = bitamina B8
+nutrition-vitamin-b8 = biotina
 nutrition-vitamin-b9 = bitamina B9
 nutrition-vitamin-b12 = bitamina B12
 
@@ -377,3 +380,22 @@ nutrition-help-vitamin-k-source = NHS, Vitamin K (2020)
 
 # Cooking mode note card
 recipe-cooking-note = Oharra
+
+# Tag pages
+tags-title = Etiketak
+tags-empty = Oraindik ez dago etiketarik. Gehitu tags lerro bat errezeta baten goiburuan, adibidez tags: afaria, pasta, hemen ager dadin.
+tag-empty = Ez dago etiketa hau duen errezetarik.
+tags-count =
+    { $count ->
+        [one] { $count } etiketa
+       *[other] { $count } etiketa
+    }
+tags-popular = Ezagunenak
+tags-all = Etiketa guztiak
+tags-order = Ordena
+tags-order-name = A–Z
+tags-order-count = Erabilienak
+tags-filter = Iragazi etiketak
+tags-filter-empty = Ez dago iragazki honekin bat datorren etiketarik.
+tag-refine = Fintu
+tag-refine-all = Erakutsi etiketa guztiak

@@ -30,9 +30,9 @@ cook server hash-password
 | `--url-prefix <PREFIX>` | Serve the web UI under a subpath, such as `/cook`, behind a reverse proxy. Every route moves under the prefix, and every link, redirect and cookie the server sends starts with it. |
 | `--proxy-strips-prefix` | With `--url-prefix`, for a proxy that removes the prefix before forwarding: routes stay at `/`, while links, redirects and cookies still start with the prefix. See [Behind a proxy that strips the prefix](#behind-a-proxy-that-strips-the-prefix). |
 | `--open` | Automatically open the web interface in your default browser |
-| `--cors-origin <ORIGIN>` | Origin allowed to make cross-origin browser requests, and whose host the server answers at. Repeatable. `*` lets any origin read. Default: none, same-origin only. |
+| `--cors-origin <ORIGIN>` | Origin allowed to make cross-origin browser requests, and whose host the server answers at. Repeatable. `*` lets any origin read, except the cook.md sign-in state and the Preferences page. Default: none, same-origin only. |
 | `--cors-allow-credentials` | Allow cross-origin requests to carry cookies and credentials. Requires an explicit `--cors-origin`. |
-| `--no-csrf-check` | Disable same-origin enforcement: the `Host` check, requests that modify recipes and the editor's language server connection. |
+| `--no-csrf-check` | Disable same-origin enforcement: the `Host` check, requests that modify recipes, the cook.md sign-in state and the editor's language server connection. |
 | `--max-lsp-sessions <N>` | Language server sessions to run at once (default: 8). `0` disables the editor's language server. |
 | `--users-file <PATH>` | Users who may sign in to make changes. Defaults to `COOK_USERS_FILE`, then `users.toml` in the configuration directory. See [Signing in to make changes](#signing-in-to-make-changes). |
 | `--recipes-only` | Show visitors who are not signed in only the recipes: no shopping list, pantry, editor or preferences beyond the language. Signed-in users keep everything their role allows. See [Showing guests only the recipes](#showing-guests-only-the-recipes). |
@@ -94,14 +94,16 @@ cook server --host
 - By default the server sends no CORS headers, so a page on another site cannot read anything from it, even though your browser can reach it. `--cors-origin '*'` lets any origin read (`GET`), as 0.37.0 and earlier did by default, while still refusing a cross-origin request that would modify recipes with `403`. Naming origins with `--cors-origin` lets those origins read and write, so a page you have not listed cannot change your recipes. See [the API reference](api.md).
 - The server only answers requests sent to `localhost`, an IP address, such as `http://127.0.0.1:9080` or `http://192.168.1.20:9080`, or the host of a `--cors-origin`. Opened at any other host name — `http://nas.local:9080`, or a reverse proxy's `https://cook.example.com` that passes `Host` through — every request is refused with `403` until that origin is named with `--cors-origin`. Otherwise any website could point a domain of its own at your server (DNS rebinding) and read it, or pass for the web UI and change it. This applies to `curl` and other clients too: the `Host` is all the server can go by. The `403` and the server's log name the exact flag to add; only add origins you recognise.
 - Behind a reverse proxy that rewrites `Host` to an IP address, such as `proxy_pass http://127.0.0.1:9080`, the check passes on its own, but writes from the web UI still need the public origin named (for example `--cors-origin https://cook.example.com`). The checks read the real `Host` header and ignore `X-Forwarded-Host`, which any client can set freely.
+- The cook.md sign-in state — `/api/sync/status` and the Preferences page — is only shown to the server's own pages and to origins named with `--cors-origin`, even under `--cors-origin '*'`. While you sign in it holds the pending login code, which another site could otherwise approve with an account of its own. Links to the Preferences page, `curl` and other clients that send no `Origin` are unaffected.
 - The recipe editor talks to its language server over a websocket, which browsers exempt from CORS, so the server checks that connection's `Origin` itself, by the same rule: only its own page at `localhost` or an IP address, or a `--cors-origin`, may open it. Under any other host name the editor's completions and diagnostics stop until you name that origin. Whatever a client asks for, the language server only ever sees the directory being served.
-- `--no-csrf-check` turns that same-origin enforcement off entirely: the `Host` check, the API, the web UI's new-recipe form and the editor's language server. Its former spelling, `--no-cors`, still works.
+- `--no-csrf-check` turns that same-origin enforcement off entirely: the `Host` check, the API, the web UI's new-recipe form, the sign-in state and the editor's language server. Its former spelling, `--no-cors`, still works.
 - The built-in editor gets its diagnostics and completions from a `cook lsp` subprocess, one per open edit tab, and the endpoint that starts them has no authentication unless [sign-in](#signing-in-to-make-changes) is on. `--max-lsp-sessions` caps how many run at once (8 by default) so that a client which is not that editor cannot spawn them without bound; beyond the cap the websocket handshake is refused with `503` and the editor retries. Under `--host`, consider `--max-lsp-sessions 0`, which serves the recipes but never starts a subprocess for a remote client.
 - The web interface supports recipe browsing, scaling, search, editing, and shopping list management
+- Items no recipe calls for can be typed into the shopping list ("Milk 2 l", "2l milk"), or pasted as a list. The amount is recognised as you type, the name takes the aisle file's spelling, and the item is stored as a free-hand line of `.shopping-list` that the Cooklang apps read too. Edit or remove them under **Other items**
 - The server does not follow links out of the recipe directory. A `Linked` folder pointing elsewhere is left out of listings, search and stats, and a request, recipe reference or stored shopping-list entry that resolves through it reads as missing — a linked collection is still yours to share, but the CLI (`cook shopping-list`, `cook report`, `cook doctor`) follows links normally since it runs as you
 - A recipe or menu that declares a whole number of `servings` is scaled by servings: the stepper starts at its own servings and goes from half a serving up, with no upper limit (`/recipe/Pizza?servings=3`). Any other keeps the multiplier (`?scale=1.5`, from 0.5 to 200). `?scale=` links still work on both and, on a recipe with servings, show as the servings they give. A menu links each recipe it references by servings when that recipe declares them (`?servings=4`), and by its factor otherwise (`?scale=2`)
 - A menu can use another menu as a meal (`- @./Brunches/Sunday.menu{}`): its link opens that menu, marked **Menu**, and **Add All to Shopping List** adds what that menu needs too. The editor's **Add recipe** offers menus as well as recipes
-- The UI language is negotiated per request from the browser's `Accept-Language` header — each visitor sees the interface in their own language (supported: `en-US`, `de-DE`, `nl-NL`, `fr-FR`, `es-ES`, `eu-ES`, `sv-SE`, `it-IT`, `ja-JP`, `el-GR`). For static sites, see the `--lang` flag of [`cook build web`](build.md#localization).
+- The UI language is negotiated per request from the browser's `Accept-Language` header — each visitor sees the interface in their own language (supported: `en-US`, `de-DE`, `nl-NL`, `fr-FR`, `es-ES`, `eu-ES`, `sv-SE`, `it-IT`, `ja-JP`, `el-GR`, `zh-CN`, `cs-CZ`, `ar-SA`). For static sites, see the `--lang` flag of [`cook build web`](build.md#localization).
 - Mobile-friendly responsive layout
 
 ## Behind a proxy that strips the prefix
@@ -355,6 +357,29 @@ Dinner: \
   - A meal whose lines the calendar cannot match one for one with the file, such as one with free text between bullets, can still be added to, but its lines are only changed in the editor. The calendar uses [`POST /api/plans/{*path}`](api.md).
 - **Some days to the shopping list.** Those who may change the shopping list get a checkbox on each day, with **All**, **Next 7 days** and **None** shortcuts, and **Add days to shopping list**. Only those days' recipes go on the list, at the plan's servings, and the ingredients written straight into those days (`@almonds{50%g}`) go on as items of their own, added up when several days name them. **Add All to Shopping List** still adds the whole plan as one entry. Both are written in the `.shopping-list` format the Cooklang apps share: the days' recipes as ordinary recipe lines and their ingredients as free-hand lines, so the list removes them one by one rather than as a menu.
 
+## Tags
+
+A folder gives a recipe one place. Its `tags` give it as many as it has:
+
+```yaml
+---
+tags: [lunch, dinner, pasta, easy]
+---
+```
+
+`/tags` lists the tags of the collection. The **Tags** button on the recipe listing links to it. The six most used tags are shown as cards, like collections: a cover made of up to four pictures of their recipes, how many recipes carry them and the first of their names. When there are more tags, all of them follow, A–Z under their first letter (`Été` under `E`), or most used first, with a box to filter them by name.
+
+`/tag/dinner` shows every recipe and menu tagged `dinner`, whatever its folder, and each card shows the folder the recipe is in. On this page:
+
+- **Narrow down** lists the other tags of these recipes. Pick `easy` to keep the recipes tagged both `dinner` and `easy`, then another to narrow further. The tags you pick stay in the address (`/tag/dinner?and=easy`), so the page can be shared or bookmarked that way.
+- The dice button opens one of the recipes shown, at random.
+- The recipes sort by name, modification or creation date, as on the listing.
+- When its recipes have pictures, the tag's cover sits beside its name. Each card marks the tag, and the tags picked to narrow it down.
+
+The tags on a recipe page link to their tag pages. Recipe cards, here, on the listing and in search results, show the recipe's `time`, `servings` and `difficulty` when its metadata has them.
+
+Tags are matched without regard to case or surrounding spaces, so `Dinner` and `dinner` are one tag. The page shows the spelling most recipes use. In the URL, the tag is lowercased, and a character that cannot go in a file name, such as `/`, `:` or `?`, becomes `-`. A tag nothing carries answers `404`. [`cook build web`](build.md) writes the same pages as `tags.html` and `tag/<tag>.html`.
+
 ## Web feeds
 
 The server publishes an Atom feed at `/atom.xml`, an RSS 2.0 feed at `/rss.xml` and a [JSON Feed](https://jsonfeed.org/version/1.1) at `/feed.json`, with one item per recipe and menu, newest first. They are built from the recipe files on each request, so they are always up to date. Every page advertises them with `<link rel="alternate">` tags, so a feed reader finds them from the site's address alone.
@@ -377,6 +402,10 @@ The recipe editor's **Picture** button adds, replaces or removes a recipe's pict
 - A recipe whose metadata names a picture (`image:` in its frontmatter) shows that one as its title picture instead. The dialog says so; remove the line to use an uploaded picture.
 
 The dialog uses `/api/recipe_image/{*path}`; see [the API reference](api.md).
+
+### Folder pictures
+
+A folder's card in the recipe list shows a picture in place of the folder icon when the folder holds a `folder.jpg`, the name Windows Explorer, Kodi and Plex use for a folder's cover. `folder.jpeg`, `folder.png` and `folder.webp` work too, tried in that order. A `folder.heic` is skipped, as browsers can't show it, and the next one is used. The name matches in any case, so `Folder.jpg` counts. There is no upload button for it: put the file in the folder. A static site built with `cook build` shows it the same way.
 
 ## Notes in cooking mode
 
@@ -425,7 +454,7 @@ allergens:
 
 ### Hiding a family or a single entry
 
-Prefix a key with `.` to hide it from the recipe page: `.internal-notes:` hides the whole family, and `.lipids:` (inside `nutrition:`) hides just that one entry while the rest of the family still shows. `tags` is never treated as a custom family — it keeps its own dedicated row above, and can't be hidden this way.
+Prefix a key with `.` to hide it from the recipe or menu page (it is hidden, not private: the key still goes out in the API and in the exports): `.internal-notes:` hides the whole family, and `.lipids:` (inside `nutrition:`) hides just that one entry while the rest of the family still shows. `tags` is never treated as a custom family — it keeps its own dedicated row above, and can't be hidden this way.
 
 ### Specific renderers: `nutrition` and `file`/`meta`
 
@@ -517,7 +546,7 @@ The nutrients form a tree, but **the tree belongs to the standard**, not to the 
 
 `salt` is the one key schema.org has no property for, so it keeps its own name. `monounsaturatedFatContent`, `polyunsaturatedFatContent` and `starchContent` are CookCLI's own: shown on the page, left out of the JSON-LD.
 
-The page reads more keys than that: `cholesterolContent` and `sodiumContent` (schema.org's, in mg, exported to JSON-LD), `addedSugars`, `polyols`, `omega3`, `omega6`, the minerals `calcium`, `phosphorus`, `magnesium`, `potassium`, `chloride`, `iron`, `zinc`, `copper`, `manganese`, `fluoride`, `selenium`, `chromium`, `molybdenum`, `iodine` and the vitamins `vitaminA`, `vitaminD`, `vitaminE`, `vitaminK`, `vitaminC`, `thiamin` (B1), `riboflavin` (B2), `niacin` (B3), `pantothenicAcid` (B5), `vitaminB6`, `biotin` (B8), `folate` (B9), `vitaminB12` and `choline`. A bare number gets the unit of its row (mg for most minerals, µg for selenium, iodine, vitamin A, D, K, biotin, folate and B12). They are not exported to JSON-LD, which has no property for them. Where they nest, and which ones a norm lists at all, is the standard's tree (see below).
+The page reads more keys than that: `cholesterolContent` and `sodiumContent` (schema.org's, in mg, exported to JSON-LD), `addedSugars`, `polyols`, `omega3`, `omega6`, the minerals `calcium`, `phosphorus`, `magnesium`, `potassium`, `chloride`, `iron`, `zinc`, `copper`, `manganese`, `fluoride`, `selenium`, `chromium`, `molybdenum`, `iodine` and the vitamins `vitaminA`, `vitaminD`, `vitaminE`, `vitaminK`, `vitaminC`, `thiamin` (B1), `riboflavin` (B2), `niacin` (B3), `pantothenicAcid` (B5), `vitaminB6`, `biotin` (B7), `folate` (B9), `vitaminB12` and `choline`. A bare number gets the unit of its row (mg for most minerals, µg for selenium, iodine, vitamin A, D, K, biotin, folate and B12). They are not exported to JSON-LD, which has no property for them. Where they nest, and which ones a norm lists at all, is the standard's tree (see below).
 
 ### JSON-LD export
 
