@@ -474,3 +474,65 @@ file:
 - **Translated from en** from `source-locale`, the language the recipe was in before it was translated.
 
 A key that is absent leaves its chip out (a recipe with only `modified-at` and `modified-by` shows one chip). Dates are shown as written. Any other key of the family keeps a chip of its own, and a key starting with `.` is hidden. The labels follow the language of the page.
+
+### Nutrients
+
+`nutrition:` takes these keys, shown in this order. They are the [schema.org `NutritionInformation`](https://schema.org/NutritionInformation) properties, the same names the JSON-LD output uses. The short spellings of the last column are accepted too.
+
+**Units.** Each key has one unit, the one of its row. A bare number is in that unit. A value written with another unit of the same kind is converted to it before anything is computed, shown or exported: `g`, `mg` and `µg` (or `mcg`, `ug`, `grams`...) between themselves, `kJ` to `kcal` (1 kcal = 4.184 kJ; "calories" means kcal). A value that cannot be read as an amount of its key (`<1 g`, `10 %`, or `1,200 mg`, whose comma may group thousands) is left out of the table.
+
+**Carbohydrates include the fibre**, as on a US label. The standards that give them without it (EU, UK) subtract `fiberContent`: a figure copied from an EU label, which already leaves the fibre out, needs the fibre added back.
+
+| Key | Content | Unit | Rounding | Also accepted |
+|-----|---------|------|----------|---------------|
+| `calories` | Energy | kcal | whole number | `kcal` |
+| `fatContent` | Fat | g | 1 decimal | `lipids` |
+| `saturatedFatContent` | of which saturated fat | g | 1 decimal | `saturated-fat` |
+| `unsaturatedFatContent` | of which unsaturated fat | g | 1 decimal | `unsaturated-fat` |
+| `monounsaturatedFatContent` | of which monounsaturated fat (not exported to JSON-LD) | g | 1 decimal | `monounsaturated-fat` |
+| `polyunsaturatedFatContent` | of which polyunsaturated fat (not exported to JSON-LD) | g | 1 decimal | `polyunsaturated-fat` |
+| `transFatContent` | of which trans fat | g | 1 decimal | `trans-fat` |
+| `carbohydrateContent` | Carbohydrates, fibre included | g | 1 decimal | `carbohydrates` |
+| `sugarContent` | of which sugars | g | 1 decimal | `sugars` |
+| `starchContent` | of which starch (not exported to JSON-LD) | g | 1 decimal | `starch` |
+| `fiberContent` | Fibre | g | 1 decimal | `fibers` |
+| `proteinContent` | Protein | g | 1 decimal | `proteins` |
+| `salt` | Salt (from sodium: mg × 2.5 / 1000) | g | 2 decimals | |
+
+The nutrients form a tree, but **the tree belongs to the standard**, not to the nutrient: fat has saturated, unsaturated and trans fat below it, monounsaturated and polyunsaturated fat sit below the unsaturated fat, carbohydrates have sugars and starch, and the fibre sits next to the carbohydrates or inside them as the norm says. The table indents each part under its parent with "of which"; clicking a slice of the donut highlights the whole branch.
+
+`salt` is the one key schema.org has no property for, so it keeps its own name. `monounsaturatedFatContent`, `polyunsaturatedFatContent` and `starchContent` are CookCLI's own: shown on the page, left out of the JSON-LD.
+
+The page reads more keys than that: `cholesterolContent` and `sodiumContent` (schema.org's, in mg, exported to JSON-LD), `addedSugars`, `polyols`, `omega3`, `omega6`, the minerals `calcium`, `phosphorus`, `magnesium`, `potassium`, `chloride`, `iron`, `zinc`, `copper`, `manganese`, `fluoride`, `selenium`, `chromium`, `molybdenum`, `iodine` and the vitamins `vitaminA`, `vitaminD`, `vitaminE`, `vitaminK`, `vitaminC`, `thiamin` (B1), `riboflavin` (B2), `niacin` (B3), `pantothenicAcid` (B5), `vitaminB6`, `biotin` (B7), `folate` (B9), `vitaminB12` and `choline`. A bare number gets the unit of its row (mg for most minerals, µg for selenium, iodine, vitamin A, D, K, biotin, folate and B12). They are not exported to JSON-LD, which has no property for them. Where they nest, and which ones a norm lists at all, is the standard's tree (see below).
+
+### JSON-LD export
+
+`cook recipe -f schema` (schema.org JSON-LD) writes the same data as a `NutritionInformation` block under the same names (`calories`, `fatContent`, ...). schema.org has no salt, so `salt` goes out as `sodiumContent` in mg (g × 1000 / 2.5). Flat top-level keys (`calories: 111`, `proteinContent: 4.2 g`) are read too. From the legacy list form (`- "111%kcal"`) only the energy is exported.
+
+### Standards: tree, reference intakes and ratings
+
+`crates/format/data/standards/` holds one file per standard (`eu`, `us`, `uk`).
+A file says how a label is read under that norm:
+
+- `tree`: which nutrients exist and how they nest. The EU leaves fibre next to
+  carbohydrate, the US puts it inside (`conventions.fibre_in_carbohydrate`, and a
+  test keeps that flag and the tree in agreement); the EU label gives salt, the
+  US one sodium.
+- `intakes`: the daily amount a "% of reference" is computed against.
+- `rating`: how a nutrient is rated. The UK has traffic-light thresholds per
+  100 g, the US the 5 % / 20 % rule of the daily value. The EU has no traffic
+  light: its file lists the conditions of the nutrition claims of Regulation (EC)
+  No 1924/2006 ("low fat" up to 3 g per 100 g, "high fibre" from 6 g, "source of
+  protein" from 12 % of the energy, a "source of" vitamin or mineral from 15 % of
+  the reference value per 100 g). It also holds the energy per gram of Annex XIV
+  (fibre 2 kcal, polyols 2,4).
+
+Each file carries its source and a `status` saying what was checked against the
+printed text (`verified`, `to-verify`, `partly-verified`); `unverified` lists the
+thresholds that are not confirmed. The EU texts were read on the UK-retained
+copies on legislation.gov.uk, which keep the EU wording. `uk` extends `eu` and reuses its tree and
+intakes. `cooklang_format::reference` loads them (`standard("eu")`,
+`depth("fiberContent")`, `percent(...)`). To add a standard, add a file and list
+it in `reference.rs`.
+
+Beyond the tree, the intakes and the rating, a file holds what a display needs: `conventions` (fibre inside the carbohydrates or not, which of salt and sodium the label gives, the salt-per-sodium factor), `energy_sources` (the substances the donut is made of), `direction` (what to get less of and more of, with its source), `significant_amount` (what counts as a vitamin or mineral well present), `cards` (the nutrients singled out as small cards) and, where the norm has them, `claims` and `energy_factors`. A test of the loader checks that each nutrient these lists name is in the tree.
