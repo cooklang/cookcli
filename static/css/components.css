@@ -548,11 +548,16 @@
     .metadata-pill {
         display: inline-flex;
         align-items: center;
+        max-width: 100%;
+        min-width: 0;
         padding: .25rem .75rem;
-        border-radius: 9999px;
+        border-radius: 1rem;
         font-size: var(--text-body);
         font-weight: 500;
-        white-space: nowrap;
+        /* A long value (a URL, a source) wraps inside the pill rather than
+           pushing the page wider than a phone. */
+        white-space: normal;
+        overflow-wrap: anywhere;
         background: var(--surface);
         border: 1px solid var(--border);
         color: var(--text-muted);
@@ -1103,6 +1108,21 @@
         .pantry-actions { opacity: 1; }
         .plan-add,
         .plan-line-button { width: 36px; height: 36px; }
+    }
+
+    /* ---------- Metadata panels (file, allergens, ...) ---------- */
+    /* A frame like the Ingredients card, as wide as the page, with the title
+       on its top border so no column is spent on a label. */
+    .panel-frame {
+        margin: 0; min-width: 0; width: 100%; max-width: 100%;
+        padding: .375rem .875rem .75rem;
+        border: 1px solid var(--border); border-radius: var(--radius-card);
+        background: var(--surface); box-shadow: var(--shadow-card);
+    }
+    .panel-frame > legend {
+        padding: 0 .375rem; margin-left: -.25rem;
+        font-size: var(--text-meta); line-height: 1.2; letter-spacing: .06em;
+        text-transform: uppercase; color: var(--text-muted);
     }
 
     /* A row just added from the add field: tinted for 2 s, then fading. */

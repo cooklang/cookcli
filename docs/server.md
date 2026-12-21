@@ -420,3 +420,57 @@ through them. Long notes scroll within their card. HTTP and HTTPS links in a not
 open in a separate tab, in cooking mode and on the recipe page alike; the rest of
 the note stays plain text. A timer started on a step keeps running while you read
 a note.
+
+## Custom Metadata Families
+
+Beyond the [standard Cooklang metadata keys](https://cooklang.org/docs/spec/#canonical-metadata) (`servings`, `time`, `course`, `author`, ...), any YAML frontmatter key whose value is a **list** or a **mapping** is shown on the recipe page as its own line below the tags, grouped by key — one line per family. This works for any such key — e.g. `allergens:` below renders as its own "Allergens" line automatically, with no code changes required.
+
+```yaml
+---
+tags:
+  - vegan
+  - gluten-free
+file:
+  created-by: Yannick
+  created-at: 2026-08-20
+  modified-by: Yannick
+  modified-at: 2026-08-24
+allergens:
+  - gluten
+  - tree nuts
+---
+```
+
+### Two forms
+
+- **Mapping** (recommended, shown above): `field: value`.
+- **List** (legacy, still supported): `- "gluten"`. Entries are shown as written. A `%` is replaced with a space (`"258%kcal"` is shown as `258 kcal`). Because list entries are free text, they aren't translated — write them in whichever language you want displayed.
+
+### Hiding a family or a single entry
+
+Prefix a key with `.` to hide it from the recipe or menu page (it is hidden, not private: the key still goes out in the API and in the exports): `.internal-notes:` hides the whole family; inside a mapping, `.entry:` hides just that one entry while the rest of the family still shows. `tags` is never treated as a custom family — it keeps its own dedicated row above, and can't be hidden this way.
+
+### Specific renderers: `file`/`meta`
+
+The **`file`** family (or `meta`, both work) gets dedicated icons, matched on its fields: `created-by`/`created-at`/`modified-by`/`modified-at` — person, calendar, pencil, and history icons respectively, with a translated `"Label: value"` line (e.g. `"Modified at: 2026-08-24"`, `"Modifié le : 2026-08-24"` in French, with the French space before `:`).
+
+Every other family (like `allergens` above) falls back to a generic rendering: list entries as-authored, mapping entries as `"field: value"`, no icon. Adding a specific renderer means adding a case in `src/web/family_renderers/mod.rs`'s `renderer_for` plus a small renderer file next to `file.rs` — there's no filename-based auto-discovery (Rust has no runtime filesystem scanning for this), so that match statement is always the definitive list of which families get special treatment.
+
+### File information
+
+The `file:` family (or `meta:`) shows one chip per event instead of one per key, in a frame titled "File":
+
+```yaml
+file:
+  created-at: 2026-08-20
+  created-by: Yannick
+  modified-at: 2026-08-24
+  modified-by: Yannick
+  source-locale: en
+```
+
+- **Created on 2026-08-20 · Yannick** from `created-at` and `created-by`.
+- **Modified on 2026-08-24 · Yannick** from `modified-at` and `modified-by`.
+- **Translated from en** from `source-locale`, the language the recipe was in before it was translated.
+
+A key that is absent leaves its chip out (a recipe with only `modified-at` and `modified-by` shows one chip). Dates are shown as written. Any other key of the family keeps a chip of its own, and a key starting with `.` is hidden. The labels follow the language of the page.

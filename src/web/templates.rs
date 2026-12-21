@@ -1146,6 +1146,42 @@ pub struct RecipeMetadata {
     pub source: Option<String>,
     pub source_url: Option<String>,
     pub custom: Vec<(String, String)>,
+    /// One panel per non-standard metadata family (`file:`, `allergens:`, ...),
+    /// each built by that family's renderer and drawn by its own template
+    /// under `templates/panels/`.
+    pub panels: Vec<FamilyPanel>,
+}
+
+/// The panel of one metadata family. Each variant is drawn by its own
+/// template (`templates/panels/<variant>.html`); `panels/families.html`
+/// picks the template.
+#[derive(Debug, Clone, Serialize)]
+pub enum FamilyPanel {
+    /// `file:` / `meta:`: dated and attributed entries with icons.
+    File(MetaListFamily),
+    /// Any other list or mapping: one line of chips.
+    Generic(MetaListFamily),
+}
+
+/// One family line of list-valued custom metadata (e.g. `allergens`).
+#[derive(Debug, Clone, Serialize)]
+pub struct MetaListFamily {
+    pub label: String,
+    /// Small translated qualifier shown under the label, or `None` for
+    /// families without one.
+    pub note: Option<String>,
+    pub items: Vec<MetaListItem>,
+}
+
+/// One entry within a [`MetaListFamily`] (e.g. `"gluten"`).
+#[derive(Debug, Clone, Serialize)]
+pub struct MetaListItem {
+    /// The address, when the value is a web link: `text` then shows only its
+    /// host, so a long URL cannot push the page wider than the screen.
+    pub url: Option<String>,
+    /// Inline SVG markup (Tabler Icons, MIT), or `None` for a plain bullet.
+    pub icon: Option<String>,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -86,6 +86,14 @@ sort-created = Data di creazione
 sort-direction-toggle = Inverti l'ordine
 random-recipe = Ricetta a caso
 
+# Nutrition panel and file information
+meta-created-by = Creato da
+meta-created-at = Creato il
+meta-modified-by = Modificato da
+meta-modified-at = Modificato il
+meta-file-title = File
+meta-translated-from = Tradotto da
+
 # Cooking mode note card
 recipe-cooking-note = Nota
 
