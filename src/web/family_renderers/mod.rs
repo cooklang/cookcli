@@ -28,15 +28,19 @@
 //! Every family renders generically by default ([`generic::GenericRenderer`]:
 //! `field: value`, no icon). A family opts into a specific rendering by
 //! adding a case to [`renderer_for`] plus a [`FamilyRenderer`] impl in its
-//! own file — [`file::FileRender`] for `file:`/`meta:`. There's no filename-based
+//! own file — [`nutrition::NutritionRenderer`] for `nutrition:`,
+//! [`file::FileRender`] for `file:`/`meta:`. There's no filename-based
 //! auto-discovery: Rust has no runtime filesystem scanning for this, so
 //! `renderer_for` stays the single explicit, greppable registry — adding a
 //! renderer still means adding one match arm here.
 
 pub mod file;
 pub mod generic;
+pub mod nutrition;
+pub mod panel;
 
 use crate::web::templates::{FamilyPanel, MetaListFamily, MetaListItem};
+pub use panel::build_list_nutrition;
 use unic_langid::LanguageIdentifier;
 
 /// Converts a YAML scalar to its display string, matching the number
@@ -83,7 +87,8 @@ fn format_mapping_entry_default(field: &str, raw: &str) -> String {
 
 /// How one metadata family (a non-standard, list- or mapping-valued YAML
 /// key) renders its entries. Every method has a generic default; a family
-/// overrides only what makes it "specific" — see [`file::FileRender`].
+/// overrides only what makes it "specific" — see [`nutrition::NutritionRenderer`]
+/// and [`file::FileRender`].
 trait FamilyRenderer {
     /// Icon for one list-form entry, given its already-formatted display
     /// text. `None` renders as a plain bullet.
@@ -133,15 +138,28 @@ trait FamilyRenderer {
 /// fallback.
 fn renderer_for(family: &str) -> Box<dyn FamilyRenderer> {
     match family.to_lowercase().as_str() {
+        "nutrition" => Box::new(nutrition::NutritionRenderer),
         "file" | "meta" => Box::new(file::FileRender),
         _ => Box::new(generic::GenericRenderer),
     }
 }
 
-/// What a renderer may need beyond its own family's value: the page language.
+/// What a renderer may need beyond its own family's value: the page language
+/// and the servings the page is scaled to.
 pub struct PanelContext<'a> {
     /// The page language.
     pub lang: &'a LanguageIdentifier,
+    /// The servings the recipe was written for and the ones the page is scaled
+    /// to, when the recipe declares a whole number of servings. `None` for a
+    /// recipe without `servings` or with a range such as `10-12`: its
+    /// nutrition can only be shown per serving.
+    pub servings: Option<(f64, f64)>,
+    /// The recipe's `weight:` metadata, when it has one.
+    pub weight: Option<&'a serde_yaml::Value>,
+    /// The standard that decides how nutrition is laid out and rated.
+    pub standard: &'a crate::util::format::reference::Standard,
+    /// Whether the table is the essential one: the basic rows, flat.
+    pub essential: bool,
 }
 
 /// The host of `raw` when it is an absolute http(s) URL, so a chip shows
@@ -243,4 +261,51 @@ pub fn build_family_panels<'a>(
     }
     // The panels come in the order the recipe's front matter lists its families.
     panels
+}
+
+/// Extracts the calorie entry from a recipe's `nutrition:` metadata, for the
+/// compact badge shown on the recipe list page — from either the list form
+/// (`"258%kcal"` -> `"258 kcal"`) or the mapping form (`kcal: 258`).
+/// Uses the lightweight [`cooklang_find::Metadata`] (frontmatter only, no
+/// full recipe parse) so listing a directory stays cheap.
+pub fn extract_nutrition_kcal(metadata: &cooklang_find::Metadata) -> Option<String> {
+    let nutrition_value = metadata.get("nutrition")?;
+
+    if let Some(seq) = nutrition_value.as_sequence() {
+        return seq.iter().find_map(|v| {
+            let raw = v.as_str()?;
+            if raw.to_lowercase().contains("kcal") {
+                Some(format_list_entry_default(raw))
+            } else {
+                None
+            }
+        });
+    }
+
+    if let Some(mapping) = nutrition_value.as_mapping() {
+        for (k, v) in mapping {
+            if let Some(energy) = k
+                .as_str()
+                .and_then(crate::util::format::nutrition::find)
+                .filter(|n| n.energy)
+            {
+                // an energy written with its unit (kJ, calories) is shown in kcal
+                let written = crate::util::format::nutrition::amount_and_unit(v)
+                    .is_some_and(|(_, unit)| !unit.is_empty());
+                if let Some(kcal) = energy.amount(v).filter(|_| written) {
+                    return Some(format!("{} kcal", energy.format_amount(kcal)));
+                }
+                if let Some(raw) = scalar_to_string(v) {
+                    // "kcal" needs no translation, so any locale works here.
+                    return Some(nutrition::NutritionRenderer.format_mapping_entry(
+                        "kcal",
+                        &raw,
+                        &LanguageIdentifier::default(),
+                    ));
+                }
+            }
+        }
+    }
+
+    None
 }

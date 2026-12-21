@@ -204,7 +204,13 @@ mod tests {
     fn panel_of(yaml: &str) -> Option<MetaListFamily> {
         let value: serde_yaml::Value = serde_yaml::from_str(yaml).unwrap();
         let lang = LanguageIdentifier::default();
-        let ctx = PanelContext { lang: &lang };
+        let ctx = PanelContext {
+            lang: &lang,
+            servings: None,
+            weight: None,
+            standard: crate::util::format::reference::standard("eu").unwrap(),
+            essential: false,
+        };
         match FileRender.panel("file", &value, &ctx)? {
             FamilyPanel::File(family) => Some(family),
             _ => None,

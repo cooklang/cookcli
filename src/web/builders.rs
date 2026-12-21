@@ -129,6 +129,8 @@ pub(crate) fn recipe_item(
         count: None,
         description: None,
         tags: recipe.tags(),
+        nutrition_kcal: None,
+        nutrition_ring: None,
         image_path,
         is_menu: recipe.is_menu(),
         modified_at,
@@ -138,6 +140,20 @@ pub(crate) fn recipe_item(
         servings: facts.servings,
         difficulty: facts.difficulty,
     }
+}
+
+/// `item` with the nutrition its card shows: the donut of a recipe that gives all three macros,
+/// otherwise the kcal badge.
+pub(crate) fn with_nutrition(
+    mut item: RecipeItem,
+    recipe: &cooklang_find::RecipeEntry,
+    lang: &LanguageIdentifier,
+    standard: &crate::util::format::reference::Standard,
+) -> RecipeItem {
+    item.nutrition_kcal = crate::web::family_renderers::extract_nutrition_kcal(recipe.metadata());
+    item.nutrition_ring =
+        crate::web::family_renderers::build_list_nutrition(recipe.metadata(), lang, standard);
+    item
 }
 
 /// What a recipe card says about the recipe besides its name: how long it
@@ -229,7 +245,12 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
         };
 
         let mut item = match child.recipe {
-            Some(ref recipe) => recipe_item(base_path, url_prefix, name, item_path, recipe),
+            Some(ref recipe) => with_nutrition(
+                recipe_item(base_path, url_prefix, name, item_path, recipe),
+                recipe,
+                &lang,
+                features.standard(),
+            ),
             None => {
                 let image_path = if is_dir {
                     folder_picture(&child.path)
@@ -247,6 +268,8 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
                     count: None,
                     description: None,
                     tags: Vec::new(),
+                    nutrition_kcal: None,
+                    nutrition_ring: None,
                     image_path,
                     is_menu: false,
                     modified_at: None,
@@ -1076,6 +1099,11 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
                 {
                     continue;
                 }
+                // The weight feeds the nutrition panel's per-100 g column; as a
+                // pill of its own it only adds noise.
+                if key_str == "weight" && recipe.metadata.get("nutrition").is_some() {
+                    continue;
+                }
                 // A key prefixed with "." is hidden from the recipe page.
                 if key_str.starts_with('.') {
                     continue;
@@ -1089,9 +1117,18 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
         }
 
         let (source, source_url) = source_metadata(|key| recipe.metadata.get(key));
+        // The servings the nutrition was written for and the ones shown, when
+        // the recipe declares a whole number of servings.
+        let nutrition_servings = servings.as_ref().map(|s| (f64::from(s.base), s.chosen));
         let panels = crate::web::family_renderers::build_family_panels(
             recipe.metadata.map_filtered(),
-            &crate::web::family_renderers::PanelContext { lang: &lang },
+            &crate::web::family_renderers::PanelContext {
+                lang: &lang,
+                servings: nutrition_servings,
+                weight: recipe.metadata.get("weight"),
+                standard: features.standard(),
+                essential: features.nutrition_essential,
+            },
         );
 
         Some(RecipeMetadata {
@@ -1368,7 +1405,7 @@ fn build_menu_template_inner(
 
         let (source, source_url) = source_metadata(|key| menu.metadata.get(key));
         // Menus expose their metadata as a plain map without YAML values, so
-        // the family panels are recipe-only for now.
+        // the family panels (e.g. nutrition) are recipe-only for now.
         let panels = Vec::new();
 
         Some(RecipeMetadata {

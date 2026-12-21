@@ -4,6 +4,8 @@
 <div class="flex flex-col gap-2 max-w-full">
     {% for family_panel in metadata.panels %}
     {% match family_panel %}
+    {% when FamilyPanel::Nutrition with (panel) %}
+    {% include "panels/nutrition.html" %}
     {% when FamilyPanel::File with (panel) %}
     {% include "panels/file.html" %}
     {% when FamilyPanel::Generic with (panel) %}
