@@ -108,6 +108,15 @@
             <div class="nutri-tools">
                 <button type="button" data-fold="all">{{ panel.collapse_all_label }}</button>
                 <button type="button" data-fold="none">{{ panel.expand_all_label }}</button>
+                {#- The standard that lays the table out, or the simple view that follows none. A
+                    static page is laid out once, with the default standard: nothing to pick there. -#}
+                {% if !static_mode %}
+                <select class="nutri-pick" aria-label="{{ panel.pick_label }}">
+                    {% for p in panel.picks %}
+                    <option value="{{ p.id }}"{% if p.selected %} selected{% endif %}>{{ p.name }}</option>
+                    {% endfor %}
+                </select>
+                {% endif %}
             </div>
             <table id="nutrition-table">
                 <thead>
@@ -378,6 +387,13 @@
                 tbody.querySelectorAll('.nutri-fold').forEach(function (f) { folded.add(f.getAttribute('data-name')); });
             }
             applyFold(); drawLines();
+        });
+        // ---- the list of standards, and the essential table as its last entry: the choice is the
+        // `cook_standard` cookie, the same as on the preferences page, and the server lays the table out
+        var pick = root.querySelector('.nutri-pick');
+        if (pick) pick.addEventListener('change', function () {
+            document.cookie = 'cook_standard=' + pick.value + '; path={{ prefix }}/; max-age=' + (365 * 24 * 60 * 60) + '; SameSite=Lax';
+            window.location.reload();
         });
         window.addEventListener('resize', drawLines);
 

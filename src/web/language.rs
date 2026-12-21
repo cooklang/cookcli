@@ -49,6 +49,9 @@ pub struct FeatureFlags {
 /// The standard in use when nothing was chosen.
 pub const DEFAULT_STANDARD: &str = "eu";
 
+/// What the `cook_standard` cookie holds for the essential table, which is no standard file.
+pub const ESSENTIAL: &str = "essential";
+
 impl Default for FeatureFlags {
     fn default() -> Self {
         Self {
@@ -71,6 +74,11 @@ impl FeatureFlags {
     }
 }
 
+/// The id of the standard a `cook_standard` cookie names, when it is one that exists.
+pub fn parse_standard(value: &str) -> Option<&'static str> {
+    crate::util::format::reference::standard(value.trim()).map(|s| s.id.as_str())
+}
+
 /// Parse feature flag cookies from request headers.
 /// Absent cookie → feature enabled (default true).
 /// Cookie value "0" → disabled. Any other value → enabled.
@@ -86,6 +94,14 @@ pub fn parse_feature_flags(headers: &HeaderMap) -> FeatureFlags {
                     match parts[0] {
                         "show_shopping_list" => flags.show_shopping_list = parts[1] != "0",
                         "show_pantry" => flags.show_pantry = parts[1] != "0",
+                        "cook_standard" if parts[1].trim() == ESSENTIAL => {
+                            flags.nutrition_essential = true;
+                        }
+                        "cook_standard" => {
+                            if let Some(id) = parse_standard(parts[1]) {
+                                flags.nutrition_standard = id;
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -245,6 +261,14 @@ pub async fn features_middleware(
             },
         ),
         ("show_pantry", if features.show_pantry { "1" } else { "0" }),
+        (
+            "cook_standard",
+            if features.nutrition_essential {
+                ESSENTIAL
+            } else {
+                features.nutrition_standard
+            },
+        ),
     ] {
         let cookie = format!("{name}={val}; path={cookie_path}; max-age={max_age}; SameSite=Lax");
         if let Ok(header_val) = cookie.parse() {

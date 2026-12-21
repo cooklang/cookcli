@@ -132,6 +132,18 @@ test.describe('Nutrition dashboard', () => {
     await expect(card(page, 'sugarContent')).not.toHaveClass(/nutri-dim/);
   });
 
+  test('follows the standard chosen above the table', async ({ page }) => {
+    await openTable(page);
+    await page.locator('.nutri-pick').selectOption('us');
+
+    // the US gives the sodium, per serving as its daily value is, and counts
+    // the fibre in the carbohydrates
+    await expect(card(page, 'sodiumContent')).toContainText('400 mg');
+    await expect(macro(page, 'carb')).toContainText('80.0 g');
+    // the table stays open across the reload
+    await expect(row(page, 'vitaminD')).toBeVisible();
+  });
+
   test('shows one column of values on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openTable(page);
@@ -151,7 +163,7 @@ test.describe('Nutrition dashboard', () => {
     await expect(summary).toContainText('20.0 g');
   });
 
-  for (const standard of ['eu']) {
+  for (const standard of ['eu', 'us', 'uk']) {
     for (const theme of ['light', 'dark']) {
       test(`has no accessibility violations (${standard}, ${theme})`, async ({ page, context, baseURL }) => {
         await context.addCookies([{ name: 'cook_standard', value: standard, url: baseURL! }]);

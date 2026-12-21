@@ -252,6 +252,13 @@ impl FamilyRenderer for NutritionRenderer {
         )
         .map(|mut panel| {
             panel.essential = ctx.essential;
+            if ctx.essential {
+                // the choice is the essential table, not the standard that still rates the cards
+                panel
+                    .picks
+                    .iter_mut()
+                    .for_each(|p| p.selected = p.id == "essential");
+            }
             FamilyPanel::Nutrition(Box::new(panel))
         })
         .or_else(|| list_family(self, family, value, ctx.lang).map(FamilyPanel::Generic))

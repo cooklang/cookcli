@@ -1277,6 +1277,24 @@ async fn preferences_page(
         String::new()
     };
 
+    // One button per standard file: a new file shows up here without touching this code.
+    let standards = crate::util::format::reference::standards()
+        .values()
+        .map(|s| crate::web::templates::StandardChoice {
+            id: s.id.clone(),
+            name: tr.t(&format!("standard-{}", s.id)),
+            description: tr.t(&format!("standard-{}-desc", s.id)),
+            selected: s.id == features.nutrition_standard && !features.nutrition_essential,
+        })
+        // the essential table is no standard file, but it is chosen in the same list
+        .chain(std::iter::once(crate::web::templates::StandardChoice {
+            id: crate::web::language::ESSENTIAL.to_string(),
+            name: tr.t("standard-essential"),
+            description: tr.t("standard-essential-desc"),
+            selected: features.nutrition_essential,
+        }))
+        .collect();
+
     PreferencesTemplate {
         active: "preferences".to_string(),
         aisle_path,
@@ -1293,6 +1311,7 @@ async fn preferences_page(
         repo_url: None,
         features,
         viewer,
+        standards,
     }
 }
 
