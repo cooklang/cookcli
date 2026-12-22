@@ -69,11 +69,13 @@ test.describe('Nutrition dashboard', () => {
     // the carbohydrates without the fibre, as the EU gives them
     await expect(macro(page, 'carb')).toContainText('68.0 g');
     await expect(macro(page, 'fat')).toContainText('40.0 g');
-    await expect(card(page, 'salt')).toContainText('2.00 g');
+    // a card shows the figure its rating is made on: per 100 g under the EU
+    // (2 g of salt in 600 g), so the servings chosen do not change it
+    await expect(card(page, 'salt')).toContainText('0.33 g');
 
     await page.goto(`${page.url()}?servings=4`);
     await expect(page.locator('.nutri-ring-mid b')).toHaveText('1600');
-    await expect(card(page, 'salt')).toContainText('4.00 g');
+    await expect(card(page, 'salt')).toContainText('0.33 g');
   });
 
   test('opens the full table with its three columns', async ({ page }) => {
@@ -134,8 +136,9 @@ test.describe('Nutrition dashboard', () => {
     await openTable(page);
     await page.locator('.nutri-pick').selectOption('us');
 
-    // the US gives the sodium, and counts the fibre in the carbohydrates
-    await expect(card(page, 'sodiumContent')).toContainText('800 mg');
+    // the US gives the sodium, per serving as its daily value is, and counts
+    // the fibre in the carbohydrates
+    await expect(card(page, 'sodiumContent')).toContainText('400 mg');
     await expect(macro(page, 'carb')).toContainText('80.0 g');
     // the table stays open across the reload
     await expect(row(page, 'vitaminD')).toBeVisible();
