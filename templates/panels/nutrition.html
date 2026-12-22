@@ -69,6 +69,10 @@
                 </div>
                 {% endif %}
 
+                {% if !panel.notes.is_empty() %}
+                <p class="nutri-notes">{% for note in panel.notes %}<span>{{ note.label }}: <b>{{ note.text }}</b></span>{% endfor %}</p>
+                {% endif %}
+
                 <div class="nutri-foot">
                     <span>{% if panel.per_serving_only %}{{ panel.per_serving_label }}{% else %}{{ panel.for_label }} <b>{{ panel.servings }}</b> {{ tr.t("recipe-servings-label") }}{% match panel.kcal_per_serving %}{% when Some with (kcal) %} &middot; {{ kcal }} kcal {{ panel.per_serving_label }}{% when None %}{% endmatch %}{% endif %}</span>
                     <button type="button" class="nutri-more" aria-expanded="false" aria-controls="nutrition-full" data-label-open="{{ panel.less_label }}" data-label-closed="{{ panel.full_table_label }}">{{ panel.full_table_label }}</button>

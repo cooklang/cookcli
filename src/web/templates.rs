@@ -1202,6 +1202,8 @@ pub struct NutritionPanel {
     /// sections, then for each nutrient what it is, what it is for, where it is found, the source of
     /// that text, the reference intake and the rating of the standard in use, and the recipe's figure.
     pub tips_json: String,
+    /// The fields of the mapping that hold words (`servingSize: 1 bowl`), shown as they are.
+    pub notes: Vec<NutritionNote>,
     /// The servings the amounts are for.
     pub servings: String,
     /// Whether the recipe gave a `weight:`, which the per-100 g column needs.
@@ -1331,6 +1333,13 @@ pub struct NutritionRow {
     /// Its place in the simple view (the table as it was before the standards): `0` not shown,
     /// `1` a line of its own, `2` an "of which" line under the nutrient above.
     pub simple: u8,
+}
+
+/// A field of `nutrition:` that holds words, not an amount.
+#[derive(Debug, Clone, Serialize)]
+pub struct NutritionNote {
+    pub label: String,
+    pub text: String,
 }
 
 /// One family line of list-valued custom metadata (e.g. `nutrition`).

@@ -199,6 +199,11 @@ Configuration search order:
   source and a `status`; do not fill unverified values from memory), to the
   loader and to a test, then read it. Only presentation stays in code: labels
   (Fluent, every locale), icons, the wording of sentences.
+  Three things are still in the Rust and are not to be copied as a pattern: the
+  rows of `SIMPLE_VIEW` (the simple table belongs to no standard), the general
+  4/4/9 kcal per gram of `kcal_per_gram` where a standard gives no energy
+  factors, and the group names `minerals` / `vitamins` that
+  `Standard::is_micronutrient` and the table's families read. A fourth is not to be added.
 - Files from the recipe directory are served narrowly: `/api/static` gives
   only pictures and never a name starting with `.` (`server/static_files.rs`),
   and the recipe endpoints take only `.cook` / `.menu` paths

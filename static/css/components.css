@@ -1217,6 +1217,7 @@
     .nutri-swatch.nutri-card-neutral { background: var(--cool-soft); border-color: var(--cool); }
 
     /* Spread over the width of the macros and the cards: the button ends under the last card (Salt). */
+    .nutri-notes { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0; font-size: var(--text-meta); color: var(--text-muted); }
     .nutri-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; font-size: var(--text-meta); color: var(--text-muted); }
     .nutri-more {
         margin-left: auto; /* always the right end of the row, under the last card */

@@ -431,11 +431,11 @@ tags:
   - vegan
   - gluten-free
 nutrition:
-  kcal: 258
-  proteins: 4.2
-  lipids: 4.8
-  sugars: 39.4
-  fibers: 5.3
+  calories: 258
+  proteinContent: 4.2
+  fatContent: 4.8
+  sugarContent: 39.4
+  fiberContent: 5.3
 file:
   created-by: Yannick
   created-at: 2026-08-20
@@ -458,12 +458,12 @@ Prefix a key with `.` to hide it from the recipe or menu page (it is hidden, not
 
 ### Specific renderers: `nutrition` and `file`/`meta`
 
-Two families get dedicated icons and (for `nutrition`) localized labels, matched on their fields:
+Two families are shown in a way of their own:
 
-- **`nutrition`**: `kcal`/`cal`/`energy` (flame), `proteins` (meat), `lipids`/`fat` (droplet), `saturated-fat` (filled droplet), `carbohydrates`/`carbs` (bread), `sugars` (candy), `fibers`/`fibre` (wheat), `salt`/`sodium` (salt shaker). The nutrient name (everything but `kcal`, which needs none) is translated into the viewer's UI language — see [Localization](build.md#localization) for the supported locales.
+- **`nutrition`**: a mapping is laid out as the [nutrition dashboard](#nutrition-table-per-serving-per-100-g-whole-recipe). The legacy list form keeps a line of icons, matched on the words of each entry, not on pieces of words: `kcal`, `cal`, `calories` or `energy` (flame), `protein` (meat), `lipid` or `fat` (droplet), `sugar` (candy), `fiber` or `fibre` (wheat). `calcium` is not energy.
 - **`file`** (or `meta`, both work): `created-by`/`created-at`/`modified-by`/`modified-at` — person, calendar, pencil, and history icons respectively, with a translated `"Label: value"` line (e.g. `"Modified at: 2026-08-24"`, `"Modifié le : 2026-08-24"` in French, with the French space before `:`).
 
-Every other family (like `allergens` above) falls back to a generic rendering: list entries as-authored, mapping entries as `"field: value"`, no icon. Adding a third specific renderer means adding a case in `src/web/family_renderers/mod.rs`'s `renderer_for` plus a small renderer file next to `nutrition.rs`/`file.rs` — there's no filename-based auto-discovery (Rust has no runtime filesystem scanning for this), so that match statement is always the definitive list of which families get special treatment.
+Every other family (like `allergens` above) falls back to a generic rendering: list entries as-authored, mapping entries as `"field: value"`, no icon.
 
 ### Nutrition table: per serving, per 100 g, whole recipe
 
@@ -478,7 +478,7 @@ nutrition:          # values per serving
 ```
 
 - **Per serving** is what you wrote. It does not change with the servings stepper.
-- **Whole recipe** is the per-serving value times the servings shown, so it follows the stepper (`?servings=6`). A recipe without `servings` counts as one serving, scaled by `?scale=`.
+- **Whole recipe** is the per-serving value times the servings shown, so it follows the stepper (`?servings=6`). A recipe without a whole number of `servings` has no such column, and no per-100 g one either: its figures stay per serving, as written.
 - **Per 100 g** needs `weight:`, the weight of the whole recipe at its own `servings` (`900g`, `"0.9 kg"` or a bare number of grams). It is the per-serving value times `servings`, divided by the weight, so it does not change with the stepper either. Without `weight:` the column is left out.
 - The list form (`- "258%kcal"`) keeps the plain line of icons.
 
@@ -552,7 +552,7 @@ The page reads more keys than that: `cholesterolContent` and `sodiumContent` (sc
 
 ### Recipe list page
 
-Only the calorie entry from `nutrition` (`kcal`) is shown, as a compact badge next to the tags — the other custom families are only shown on the recipe detail page, to keep list cards compact.
+A recipe card, in the folder view and in the search results, shows the donut of the energy with the share of carbohydrates, fat and proteins when `nutrition:` gives those three and the energy, and otherwise a compact badge with the calories. The other custom families are only shown on the recipe page, to keep the cards compact.
 
 ### Standards: tree, reference intakes and ratings
 
