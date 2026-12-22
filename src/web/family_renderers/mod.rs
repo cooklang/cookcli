@@ -133,9 +133,11 @@ trait FamilyRenderer {
 }
 
 /// The renderer "registry": maps a family's YAML key to its
-/// [`FamilyRenderer`]. Add a case here (plus an impl in its own file) to
-/// give a new family its own icons/formatting instead of the generic
-/// fallback.
+/// [`FamilyRenderer`]. `nutrition` and `file`/`meta` have one of their own,
+/// every other family the generic one. To give a family its own icons and
+/// formatting, add a case here and a small file next to `nutrition.rs` and
+/// `file.rs`. There is no discovery by file name, so this match is the whole
+/// list of the families shown in a special way.
 fn renderer_for(family: &str) -> Box<dyn FamilyRenderer> {
     match family.to_lowercase().as_str() {
         "nutrition" => Box::new(nutrition::NutritionRenderer),
