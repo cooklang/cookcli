@@ -134,7 +134,15 @@ impl FamilyRenderer for NutritionRenderer {
         // Legacy list form: entries are free text written by the recipe
         // author (not translated), so match on keywords in the text itself.
         let lower = text.to_lowercase();
-        if lower.contains("kcal") || lower.contains("cal") || lower.contains("energy") {
+        // "cal" and "kcal" are words of their own: `calcium` or `local` are not energy. A number
+        // stuck to the word (`258kcal`) is read as the word.
+        let is_word = |wanted: &[&str]| {
+            lower
+                .split(|c: char| !c.is_alphanumeric())
+                .map(|w| w.trim_start_matches(|c: char| c.is_ascii_digit()))
+                .any(|w| wanted.contains(&w))
+        };
+        if is_word(&["kcal", "cal", "calorie", "calories", "energy"]) {
             Some(ICON_FLAME)
         } else if lower.contains("protein") {
             Some(ICON_MEAT)
@@ -376,4 +384,29 @@ pub(super) fn translated_group_label(group: &str, lang: &LanguageIdentifier) -> 
 /// every supported locale).
 fn format_with_label(amount: &str, unit: &str, label: &str) -> String {
     format!("{amount} {unit} {label}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_energy_icon_is_for_energy_words_only() {
+        let renderer = NutritionRenderer;
+        let flame = Some(ICON_FLAME);
+        for text in [
+            "258%kcal",
+            "258kcal",
+            "120 cal",
+            "Calories: 250",
+            "energy 1200 kJ",
+        ] {
+            assert_eq!(renderer.list_icon(text), flame, "{text}");
+        }
+        // `cal` inside another word is not energy
+        for text in ["120%mg calcium", "local honey", "Fiscal"] {
+            assert_ne!(renderer.list_icon(text), flame, "{text}");
+        }
+        assert_eq!(renderer.list_icon("12%g protein"), Some(ICON_MEAT));
+    }
 }

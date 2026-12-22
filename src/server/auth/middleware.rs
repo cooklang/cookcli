@@ -155,8 +155,6 @@ pub async fn middleware(
                 None => StatusCode::NOT_FOUND.into_response(),
             };
         }
-        // Leaves the visitor's own choice in its cookie alone, for when they
-        // sign in.
         // The nutrition standard is a way of reading a recipe, not a feature: it stays.
         let (nutrition_standard, nutrition_essential) =
             request.extensions().get::<FeatureFlags>().map_or_else(
@@ -166,6 +164,8 @@ pub async fn middleware(
                 },
                 |f| (f.nutrition_standard, f.nutrition_essential),
             );
+        // Leaves the visitor's own choice in its cookie alone, for when they
+        // sign in.
         request.extensions_mut().insert(FeatureFlags {
             show_shopping_list: false,
             show_pantry: false,

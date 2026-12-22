@@ -44,8 +44,8 @@ use super::FamilyRenderer;
 use crate::util::format::nutrition::{amount_and_unit, find, to_micrograms, Nutrient};
 use crate::util::format::reference::{Node, Rating, Recipe, Standard};
 use crate::web::templates::{
-    LegendItem, ListNutrition, MacroLine, NutrientCard, NutritionPanel, NutritionPick,
-    NutritionRow, RingArc, WellPresent,
+    LegendItem, ListNutrition, MacroLine, NutrientCard, NutritionNote, NutritionPanel,
+    NutritionPick, NutritionRow, RingArc, WellPresent,
 };
 use fluent_templates::Loader;
 use std::collections::{BTreeMap, HashMap};
@@ -212,6 +212,24 @@ fn entries(mapping: &serde_yaml::Mapping) -> Vec<Entry<'_>> {
         .collect()
 }
 
+/// The fields of a `nutrition:` mapping that hold words, not an amount: `servingSize: 1 bowl`, as an
+/// importer writes it. They have no place in the table, so the panel shows them as they are,
+/// the hidden (`.`-prefixed) ones and the very long ones left out.
+fn text_notes(mapping: &serde_yaml::Mapping) -> Vec<(String, String)> {
+    mapping
+        .iter()
+        .filter_map(|(key, value)| {
+            let field = key.as_str().filter(|f| !f.starts_with('.'))?;
+            if find(field).is_some() || amount_and_unit(value).is_some() {
+                return None;
+            }
+            let text = value.as_str()?.trim();
+            (!text.is_empty() && text.chars().count() <= 80)
+                .then(|| (field.to_string(), text.to_string()))
+        })
+        .collect()
+}
+
 /// What a recipe gives once the standard has read it.
 struct Prepared<'a> {
     entries: Vec<Entry<'a>>,
@@ -341,6 +359,26 @@ fn capitalize(text: &str) -> String {
         Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
         None => String::new(),
     }
+}
+
+/// A field name as words: `servingSize`, `serving_size` and `serving-size` give `serving size`.
+fn readable(field: &str) -> String {
+    let mut out = String::new();
+    let mut previous_lower = false;
+    for c in field.chars() {
+        if c == '_' || c == '-' {
+            out.push(' ');
+            previous_lower = false;
+        } else if c.is_uppercase() && previous_lower {
+            out.push(' ');
+            out.extend(c.to_lowercase());
+            previous_lower = false;
+        } else {
+            out.extend(c.to_lowercase());
+            previous_lower = c.is_lowercase() || c.is_ascii_digit();
+        }
+    }
+    out
 }
 
 /// `text` with the unit `ug` written as `µg`.
@@ -892,6 +930,21 @@ fn rating_line(layout: &Layout<'_>, canon: &str) -> Option<String> {
                 ],
             ));
         }
+        // The lights are given for salt: the sodium card carries the same limits, in milligrams
+        // of sodium, rather than the claim of another standard.
+        if canon == "sodiumContent" && factor > 0.0 {
+            if let Some(t) = nutrients.get("salt").filter(|t| t.unit == "g") {
+                return Some(say(
+                    lang,
+                    "nutrition-help-rating-traffic",
+                    &[
+                        ("low", threshold((t.low / factor * 1000.0).round())),
+                        ("high", threshold((t.high / factor * 1000.0).round())),
+                        ("unit", V::from("mg".to_string())),
+                    ],
+                ));
+            }
+        }
     }
     if matches!(
         standard.rating,
@@ -1195,6 +1248,13 @@ pub fn build_nutrition_panel(
         pick_label: l("nutrition-pick-label"),
         well_present: well_present(&layout, &renderer),
         tips_json: tips_json(&layout),
+        notes: text_notes(mapping)
+            .into_iter()
+            .map(|(field, text)| NutritionNote {
+                label: capitalize(&readable(&field)),
+                text,
+            })
+            .collect(),
         servings: fmt_unknown(chosen).replace('.', &layout.separator),
         has_100g: weight.is_some(),
         per_serving_only,
@@ -1279,6 +1339,25 @@ mod tests {
             .iter()
             .find(|r| r.key == key)
             .unwrap_or_else(|| panic!("no row {key}"))
+    }
+
+    #[test]
+    fn a_field_that_holds_words_is_shown_as_a_note_not_lost() {
+        let p = panel(
+            "calories: 300\nservingSize: 1 bowl\n.secret: hidden\nfatContent: 10\nnotes: 7 g",
+            None,
+            Some((1.0, 1.0)),
+            "eu",
+        );
+        let notes: Vec<(&str, &str)> = p
+            .notes
+            .iter()
+            .map(|n| (n.label.as_str(), n.text.as_str()))
+            .collect();
+        // an amount stays in the table, a hidden key stays hidden
+        assert_eq!(notes, vec![("Serving size", "1 bowl")]);
+        assert_eq!(readable("serving_size"), "serving size");
+        assert_eq!(readable("servingSize"), "serving size");
     }
 
     #[test]
@@ -1770,6 +1849,16 @@ sodiumContent: 560";
             .as_str()
             .unwrap()
             .contains("1.5"));
+        // the UK's lights are written for salt: the sodium card gives them as sodium, 0,3 g of
+        // salt being 120 mg of sodium, and does not fall back on the EU's claim text
+        let uk_sodium = tips("uk")["tips"]["sodiumContent"]["rating"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(
+            uk_sodium.contains("120") && uk_sodium.contains("600") && uk_sodium.contains("mg"),
+            "{uk_sodium}"
+        );
         assert!(tips("us")["tips"]["sodiumContent"]["rating"]
             .as_str()
             .unwrap()
