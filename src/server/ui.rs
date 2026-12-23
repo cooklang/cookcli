@@ -24,9 +24,22 @@ pub(crate) fn error_page(
     features: FeatureFlags,
     viewer: Viewer,
 ) -> axum::response::Response {
+    error_page_with_edit(lang, prefix, msg, None, features, viewer)
+}
+
+/// An error page that also offers to open `edit_url` in the editor.
+fn error_page_with_edit(
+    lang: LanguageIdentifier,
+    prefix: &str,
+    msg: impl std::fmt::Display,
+    edit_url: Option<String>,
+    features: FeatureFlags,
+    viewer: Viewer,
+) -> axum::response::Response {
     let template = ErrorTemplate {
         active: String::new(),
         error_message: super::private_paths::hide(&msg.to_string()),
+        edit_url,
         tr: Tr::new(lang),
         prefix: prefix.to_string(),
         static_mode: false,
@@ -420,7 +433,22 @@ async fn recipe_page(
         }
         Err(e) => {
             tracing::error!("Failed to build recipe template: {:?}", e);
-            error_page(lang, &state.url_prefix, &e, features, viewer)
+            // A recipe or menu with a mistake in it fails to build, but the
+            // editor opens it as text. Link there, or the only way to fix the
+            // file would be outside CookCLI.
+            let edit_url = (viewer.can_edit_recipes()
+                && matches!(
+                    recipe_file(&state.base_path, &path),
+                    Ok(RecipeFile::Existing(_))
+                ))
+            .then(|| {
+                format!(
+                    "{}/edit/{}",
+                    state.url_prefix,
+                    crate::util::encode_url_path(&path)
+                )
+            });
+            error_page_with_edit(lang, &state.url_prefix, &e, edit_url, features, viewer)
         }
     }
 }
