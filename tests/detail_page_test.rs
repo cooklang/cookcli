@@ -176,8 +176,14 @@ async fn a_page_that_does_not_exist_says_so_like_the_recipe_page_does() {
         // not a recipe
         "/detail/nutrition/Mains/Soup.txt",
         "/detail/nutrition/Missing",
+        // a folder, which has no file to read (#915)
+        "/detail/nutrition/Mains",
     ] {
-        let (_, body) = get(&server, path).await;
+        let (status, body) = get(&server, path).await;
+        assert!(
+            status == StatusCode::NOT_FOUND || status == StatusCode::BAD_REQUEST,
+            "GET {path} answered {status}"
+        );
         assert!(
             body.contains("not found") || body.contains("Invalid path"),
             "GET {path}: {body}"
