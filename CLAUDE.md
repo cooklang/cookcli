@@ -204,6 +204,11 @@ Configuration search order:
   4/4/9 kcal per gram of `kcal_per_gram` where a standard gives no energy
   factors, and the group names `minerals` / `vitamins` that
   `Standard::is_micronutrient` and the table's families read. A fourth is not to be added.
+- A metadata family with a page of its own (`nutrition`) is a chip on the recipe page and
+  a full panel on `/detail/{family}/{path}` (`ui::family_page`, `builders::build_family_page`;
+  `cook build web` writes `detail/<family>/<path>.html`). A family gets one by saying `has_page` on
+  its `FamilyRenderer` and by being listed in `PAGE_FAMILIES`; the route is in `RECIPE_READS`, so
+  a `--recipes-only` visitor reads it as they read the recipe.
 - Files from the recipe directory are served narrowly: `/api/static` gives
   only pictures and never a name starting with `.` (`server/static_files.rs`),
   and the recipe endpoints take only `.cook` / `.menu` paths
@@ -305,6 +310,7 @@ The web UI uses server-side rendering with Askama templates:
 - `base.html` - Common layout with navigation and search
 - `recipes.html` - Recipe listing with directory navigation
 - `recipe.html` - Individual recipe display with scaling
+- `family_page.html` - The page of one metadata family of a recipe (the nutrition dashboard)
 - `menu.html` - Menu and meal plan display
 - `edit.html` / `new.html` - Recipe and menu editor, new file form
 - `shopping_list.html` - Shopping list management

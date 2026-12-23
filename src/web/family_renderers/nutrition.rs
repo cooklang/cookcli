@@ -24,7 +24,7 @@
 
 use super::{list_family, FamilyRenderer, PanelContext};
 use crate::util::format::nutrition::find;
-use crate::web::templates::FamilyPanel;
+use crate::web::templates::{FamilyLink, FamilyPanel};
 use fluent_templates::Loader;
 use unic_langid::LanguageIdentifier;
 
@@ -263,6 +263,27 @@ impl FamilyRenderer for NutritionRenderer {
             FamilyPanel::Nutrition(Box::new(panel))
         })
         .or_else(|| list_family(self, family, value, ctx.lang).map(FamilyPanel::Generic))
+    }
+
+    fn has_page(&self) -> bool {
+        true
+    }
+
+    /// A mapping of numbers is a chip: the energy of a serving and the worst rating.
+    fn link(
+        &self,
+        family: &str,
+        value: &serde_yaml::Value,
+        ctx: &PanelContext<'_>,
+    ) -> Option<FamilyLink> {
+        super::panel::build_nutrition_panel(
+            Some(value),
+            ctx.weight,
+            ctx.servings,
+            ctx.lang,
+            ctx.standard,
+        )
+        .map(|panel| super::panel::link_of(family, &panel, ctx.lang))
     }
 }
 

@@ -61,6 +61,8 @@ const RECIPE_READS: &[&str] = &[
     "/directory",
     "/random",
     "/recipe",
+    // The pages of a recipe's metadata (`/detail/nutrition/<recipe>`) read it like `/recipe` does.
+    "/detail",
     "/search",
     "/tags",
     "/tag",
