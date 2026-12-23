@@ -108,6 +108,26 @@ pub fn prune_outside(tree: &mut cooklang_find::RecipeTree, base: &Utf8Path) {
     }
 }
 
+/// The recipe tree of `dir`, a folder a visitor asked for, without anything
+/// that resolves outside `base`.
+///
+/// A folder that is itself outside, through a `Link -> /outside` symlink, is
+/// reported as missing rather than listed empty: telling the two apart would
+/// let a visitor find out which folders and files exist beyond the link.
+pub(crate) fn build_tree_inside(
+    base: &Utf8Path,
+    dir: &Utf8Path,
+) -> Result<cooklang_find::RecipeTree, cooklang_find::tree::TreeError> {
+    if !crate::util::inside_collection(base, dir) {
+        return Err(cooklang_find::tree::TreeError::DirectoryNotFound(
+            dir.to_string(),
+        ));
+    }
+    let mut tree = cooklang_find::build_tree(dir)?;
+    prune_outside(&mut tree, base);
+    Ok(tree)
+}
+
 /// The card of one recipe or menu in a listing: its tags, title image, kind
 /// and file timestamps. `path` is the URL path, without the extension.
 pub(crate) fn recipe_item(
@@ -214,7 +234,14 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
         base_path.to_path_buf()
     };
 
-    let mut tree = cooklang_find::build_tree(&search_path).map_err(|e| match e {
+    // A static site is built by its owner from their own collection and
+    // links; the server publishes, so it lists nothing that resolves out.
+    let mut tree = if static_mode {
+        cooklang_find::build_tree(&search_path)
+    } else {
+        build_tree_inside(base_path, &search_path)
+    }
+    .map_err(|e| match e {
         cooklang_find::tree::TreeError::DirectoryNotFound(_)
         | cooklang_find::tree::TreeError::NotADirectory(_) => {
             PathError::NotFound(format!("Failed to build recipe tree: {e}")).into()
@@ -223,11 +250,6 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
     })?;
     if let Some(dir) = exclude {
         prune_subtree(&mut tree, dir);
-    }
-    // A static site is built by its owner from their own collection and
-    // links; the server publishes, so it lists nothing that resolves out.
-    if !static_mode {
-        prune_outside(&mut tree, base_path);
     }
 
     let mut items = Vec::new();

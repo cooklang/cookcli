@@ -205,6 +205,30 @@ async fn directory_route_stays_inside_the_recipe_directory() {
     assert_refused(&absolute, &body, SECRET_NAME);
 }
 
+/// A recipe directory is often a git checkout or a home directory: its hidden
+/// folders are no part of the collection. `/recipe` and `/edit` refuse them,
+/// and so do the routes that take a folder, whether it exists or not.
+#[tokio::test]
+async fn folder_routes_refuse_hidden_folders() {
+    let server = start_server().await;
+    let hidden = server.outside_dir().join("recipes/.drafts/Sub");
+    std::fs::create_dir_all(&hidden).unwrap();
+    std::fs::write(hidden.join("Unfinished.cook"), "Add @salt{}.\n").unwrap();
+
+    for route in ["/directory", "/random"] {
+        for folder in [".drafts", ".drafts/Sub", "Sub/.drafts", ".missing"] {
+            let path = format!("{route}/{folder}");
+            let (status, body) = get(&server, &path).await;
+            assert_eq!(status, 400, "GET {path}");
+            assert!(
+                body.contains(&format!("Invalid path: {folder}")),
+                "GET {path}: {body}"
+            );
+            assert!(!body.contains("Unfinished"), "GET {path}: {body}");
+        }
+    }
+}
+
 /// The editor already refused these; this guards its move to the shared check.
 #[tokio::test]
 async fn edit_route_stays_inside_the_recipe_directory() {
