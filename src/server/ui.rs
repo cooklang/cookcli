@@ -104,6 +104,18 @@ async fn recipes_directory(
     Extension(features): Extension<FeatureFlags>,
     Extension(viewer): Extension<Viewer>,
 ) -> axum::response::Response {
+    if !is_request_path(&path) {
+        tracing::error!("Invalid path: {path}");
+        let error = format!("Invalid path: {path}");
+        return error_page(
+            StatusCode::BAD_REQUEST,
+            lang,
+            &state.url_prefix,
+            error,
+            features,
+            viewer,
+        );
+    }
     recipes_handler(state, Some(path), lang, features, viewer).await
 }
 
@@ -253,7 +265,7 @@ fn random_recipe_handler(
 ) -> axum::response::Response {
     let prefix = &state.url_prefix;
     let dir = match path {
-        Some(p) if !crate::util::is_safe_relative_path(p) => {
+        Some(p) if !is_request_path(p) => {
             return error_page(
                 StatusCode::BAD_REQUEST,
                 lang,
@@ -266,7 +278,8 @@ fn random_recipe_handler(
         Some(p) => state.base_path.join(p),
         None => state.base_path.clone(),
     };
-    let mut tree = match cooklang_find::build_tree(&dir) {
+    // A random pick must not reach files outside the collection (#698).
+    let tree = match crate::web::builders::build_tree_inside(&state.base_path, &dir) {
         Ok(tree) => tree,
         Err(e) => {
             return error_page(
@@ -279,9 +292,6 @@ fn random_recipe_handler(
             );
         }
     };
-    // The glob walk follows linked folders; a random pick or a directory
-    // page must not reach files outside the collection (#698).
-    crate::web::builders::prune_outside(&mut tree, &state.base_path);
     let recipes = crate::web::builders::cook_recipe_paths(&tree);
     if recipes.is_empty() {
         return error_page(
