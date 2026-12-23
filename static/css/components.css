@@ -448,6 +448,13 @@
         white-space: nowrap;
     }
 
+    /* On a phone a long name kept on one line runs off the screen, so there
+       it breaks like the prose around it. */
+    @media (max-width: 639px) {
+        .ingredient-badge,
+        .cookware-badge { white-space: normal; }
+    }
+
     /* Timers are only interactive inside cooking mode (static/js/timers.js) —
        the same badge in the plain recipe view stays a plain, static label. */
     .cooking-overlay .timer-badge[data-timer] {

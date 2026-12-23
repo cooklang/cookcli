@@ -81,10 +81,10 @@
 {% block content %}
 <div id="menu-content">
     <nav class="mb-4 print:hidden">
-        <ol class="flex items-center space-x-2 text-sm text-muted">
+        <ol class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
             <li><a href="{{ prefix }}/{% if static_mode %}index.html{% endif %}" class="hover:text-text">{{ tr.t("nav-recipes") }}</a></li>
             {% for crumb in breadcrumbs %}
-            <li class="flex items-center">
+            <li class="flex items-center min-w-0 wrap-anywhere">
                 <span class="mx-2 text-faint">/</span>
                 {% if loop.last %}
                     <span class="text-text">{{ crumb }}</span>
@@ -111,7 +111,7 @@
         <!-- Title bar with scale and shopping list button -->
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4 print:mb-1">
             <div class="flex items-center gap-3">
-                <h1 class="text-display font-bold text-text print:text-2xl">{{ name }}</h1>
+                <h1 class="text-display font-bold text-text min-w-0 break-words print:text-2xl">{{ name }}</h1>
                 <span class="tag print:hidden">{% if plan.is_some() %}{{ tr.t("recipe-type-plan") }}{% else %}{{ tr.t("recipe-type-menu") }}{% endif %}</span>
             </div>
             {% if !static_mode %}

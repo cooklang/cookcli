@@ -6,10 +6,10 @@
 <script type="application/ld+json">{{ self.recipe_jsonld()|safe }}</script>
 <div>
     <nav class="mb-4 breadcrumb print:hidden">
-        <ol class="flex items-center space-x-2 text-sm text-muted">
+        <ol class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
             <li><a href="{{ prefix }}/{% if static_mode %}index.html{% endif %}" class="hover:text-text">{{ tr.t("nav-recipes") }}</a></li>
             {% for crumb in breadcrumbs %}
-            <li class="flex items-center">
+            <li class="flex items-center min-w-0 wrap-anywhere">
                 <span class="mx-2 text-faint">/</span>
                 {% if loop.last %}
                     <span class="text-text">{{ crumb }}</span>
@@ -33,7 +33,7 @@
 
         <!-- Title bar with scale and shopping list button -->
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6 print:flex-row print:items-center">
-            <h1 class="text-display font-bold text-text print:text-2xl">
+            <h1 class="text-display font-bold text-text min-w-0 break-words print:text-2xl">
                 {{ recipe.name }}
             </h1>
             {% if scale != 1.0 %}
@@ -44,7 +44,7 @@
             <div class="hidden print:block text-lg font-normal text-muted">{{ tr.t("recipe-scale-label") }}: {{ scale }}x</div>
             {% endmatch %}
             {% endif %}
-            <div class="flex flex-wrap items-center gap-2 lg:gap-3 print:hidden">
+            <div class="flex flex-wrap items-center gap-2 lg:gap-3 md:shrink-0 print:hidden">
                 {% if !static_mode %}
                 <div class="flex items-center">
                     {% match servings %}
@@ -249,7 +249,7 @@
         </div>
     </div>
 
-    <div id="recipe-body" class="grid md:grid-cols-3 gap-8 mb-8">
+    <div id="recipe-body" class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
         <div class="md:col-span-1">
             <div class="card p-6">
                 <h2 class="text-title font-bold mb-4 text-accent-text">🥘 {{ tr.t("recipe-ingredients") }}</h2>
@@ -266,7 +266,7 @@
                 <ul class="ingredient-list space-y-3 {% if !loop.last %}mb-4{% endif %}">
                     {% for ingredient in section.ingredients %}
                     <li class="ingredient-row">
-                        <div class="flex-1 flex items-center">
+                        <div class="flex-1 min-w-0 flex flex-wrap items-center wrap-anywhere">
                             {% match ingredient.reference_path %}
                             {% when Some with (path) %}
                             {% if !static_mode && viewer.can_edit_lists() && !ingredient.optional %}
@@ -317,7 +317,7 @@
                 <ul class="ingredient-list space-y-3">
                     {% for ingredient in ingredients %}
                     <li class="ingredient-row">
-                        <div class="flex-1 flex items-center">
+                        <div class="flex-1 min-w-0 flex flex-wrap items-center wrap-anywhere">
                             {% match ingredient.reference_path %}
                             {% when Some with (path) %}
                             {% if !static_mode && viewer.can_edit_lists() && !ingredient.optional %}
@@ -407,7 +407,7 @@
                             {% endmatch %}
                             <div class="flex gap-4">
                                 <div class="step-number">{{ step.number }}</div>
-                                <div class="flex-1">
+                                <div class="flex-1 min-w-0 wrap-anywhere">
                                     <div class="step-body mb-2">
                                         {% for (item_index, step_item) in step.items.iter().enumerate() %}
                                         {% match step_item %}
@@ -416,7 +416,7 @@
                                     {% if step.ingredients.len() > 0 %}
                                     <div class="step-refs">
                                         {% for ing in step.ingredients %}
-                                        <span class="inline-block mr-3">
+                                        <span class="inline-block max-w-full mr-3">
                                             {{ ing.name }}{% match ing.quantity %}{% when Some with (q) %}: {{ q }}{% when None %}{% endmatch %}{% match ing.unit %}{% when Some with (u) %} {{ u }}{% when None %}{% endmatch %}{% match ing.note %}{% when Some with (note) %} <span class="italic text-faint break-words" aria-label="{{ tr.t("recipe-preparation") }}: {{ note }}{% if ing.optional %} {{ tr.t("recipe-optional") }}{% endif %}">{{ tr.note(note, ing.optional) }}</span>{% when None %}{% endmatch %}{% if ing.optional && ing.note.is_none() %} <span class="italic text-faint break-words">{{ tr.t("recipe-optional") }}</span>{% endif %}{% if !loop.last %},{% endif %}
                                         </span>
                                         {% endfor %}
