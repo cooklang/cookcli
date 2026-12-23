@@ -71,6 +71,8 @@ fn render(format: &str) -> String {
     let output = Command::cargo_bin("cook")
         .unwrap()
         .current_dir(dir.path())
+        // The headings follow the locale; the snapshots are the English ones.
+        .env("LC_ALL", "en_US.UTF-8")
         .args(["recipe", "read", "-f", format, "dish.cook"])
         .output()
         .unwrap();

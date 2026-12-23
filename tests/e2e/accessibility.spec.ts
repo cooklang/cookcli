@@ -140,6 +140,21 @@ test.describe('Accessibility', () => {
     expect(colorViolations).toEqual([]);
   });
 
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`should have readable original servings in the ${colorScheme} theme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await helpers.navigateTo('/recipe/Neapolitan%20Pizza.cook?servings=3');
+      await expect(page.locator('.metadata-original-servings')).toBeVisible();
+
+      const results = await new AxeBuilder({ page })
+        .include('.metadata-original-servings')
+        .withRules(['color-contrast'])
+        .analyze();
+
+      expect(results.violations).toEqual([]);
+    });
+  }
+
   test('should have alt text for images', async ({ page }) => {
     await helpers.navigateTo('/');
 

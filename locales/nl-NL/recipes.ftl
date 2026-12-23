@@ -415,3 +415,22 @@ nutrition-chip-all-low = Alles laag
 nutrition-chip-worth-high = Hoog beoordeeld
 nutrition-chip-open = Voedingsdetails openen
 family-page-back = Terug naar het recept
+
+## `cook recipe` output (human, Markdown, LaTeX, Typst). Metadata labels are
+## written as they read mid-sentence; LaTeX and Typst capitalise them.
+cli-recipe-ingredients = Ingrediënten
+cli-recipe-cookware = Keukengerei
+cli-recipe-steps = Stappen
+cli-recipe-instructions = Bereidingswijze
+cli-recipe-description = Beschrijving
+cli-recipe-section = Sectie { $number }
+cli-recipe-optional = optioneel
+cli-recipe-note = Notitie
+cli-recipe-recipe = recept
+cli-recipe-author = auteur
+cli-recipe-source = bron
+cli-recipe-time = tijd
+cli-recipe-prep-time = voorbereidingstijd
+cli-recipe-cook-time = bereidingstijd
+cli-recipe-total-time = totale tijd
+cli-recipe-servings = porties

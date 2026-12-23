@@ -403,3 +403,22 @@ nutrition-chip-all-low = すべて低い
 nutrition-chip-worth-high = 高と評価
 nutrition-chip-open = 栄養の詳細を開く
 family-page-back = レシピに戻る
+
+## `cook recipe` output (human, Markdown, LaTeX, Typst). Metadata labels are
+## written as they read mid-sentence; LaTeX and Typst capitalise them.
+cli-recipe-ingredients = 材料
+cli-recipe-cookware = 調理器具
+cli-recipe-steps = 手順
+cli-recipe-instructions = 作り方
+cli-recipe-description = 説明
+cli-recipe-section = セクション { $number }
+cli-recipe-optional = 任意
+cli-recipe-note = メモ
+cli-recipe-recipe = レシピ
+cli-recipe-author = 作者
+cli-recipe-source = 出典
+cli-recipe-time = 時間
+cli-recipe-prep-time = 準備時間
+cli-recipe-cook-time = 調理時間
+cli-recipe-total-time = 合計時間
+cli-recipe-servings = 人数

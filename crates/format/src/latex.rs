@@ -1,6 +1,9 @@
 //! Format a recipe as a standalone LaTeX document.
 
-use crate::{number::format_quantity_with_unit, quantity::grouped_quantity_fmt, PaperSize};
+use crate::{
+    capitalized, number::format_quantity_with_unit, quantity::grouped_quantity_fmt, Labels,
+    PaperSize,
+};
 use cooklang::{
     convert::Converter,
     model::{Item, Section, Step},
@@ -11,7 +14,32 @@ use std::io;
 /// Write a complete LaTeX document for `recipe`.
 ///
 /// `margin` is in centimetres and is applied to all four sides.
+///
+/// The headings and labels are English; [`print_latex_with_labels`] takes others.
 pub fn print_latex(
+    recipe: &Recipe,
+    name: &str,
+    scale: f64,
+    converter: &Converter,
+    writer: impl io::Write,
+    paper_size: PaperSize,
+    margin: f64,
+) -> io::Result<()> {
+    print_latex_with_labels(
+        recipe,
+        name,
+        scale,
+        converter,
+        writer,
+        paper_size,
+        margin,
+        &Labels::default(),
+    )
+}
+
+/// [`print_latex`] with the headings and labels taken from `labels`.
+#[allow(clippy::too_many_arguments)]
+pub fn print_latex_with_labels(
     recipe: &Recipe,
     name: &str,
     scale: f64,
@@ -19,6 +47,7 @@ pub fn print_latex(
     mut writer: impl io::Write,
     paper_size: PaperSize,
     margin: f64,
+    labels: &Labels,
 ) -> io::Result<()> {
     write_document_header(&mut writer, paper_size, margin)?;
 
@@ -35,13 +64,13 @@ pub fn print_latex(
         write_tags(&mut writer, &tags_vec)?;
     }
 
-    write_metadata(&mut writer, recipe)?;
+    write_metadata(&mut writer, recipe, labels)?;
 
-    write_ingredients(&mut writer, recipe, converter)?;
+    write_ingredients(&mut writer, recipe, converter, labels)?;
 
-    write_cookware(&mut writer, recipe, converter)?;
+    write_cookware(&mut writer, recipe, converter, labels)?;
 
-    write_instructions(&mut writer, recipe)?;
+    write_instructions(&mut writer, recipe, labels)?;
 
     writeln!(writer, "% END_RECIPE_CONTENT")?;
 
@@ -165,13 +194,13 @@ fn write_tags(w: &mut impl io::Write, tags: &[String]) -> io::Result<()> {
     Ok(())
 }
 
-fn write_metadata(w: &mut impl io::Write, recipe: &Recipe) -> io::Result<()> {
+fn write_metadata(w: &mut impl io::Write, recipe: &Recipe, labels: &Labels) -> io::Result<()> {
     let mut metadata_items = Vec::new();
 
     if let Some(servings) = recipe.metadata.servings() {
         let servings = single_line(&servings.to_string());
         comment(w, "SERVINGS", &servings)?;
-        metadata_items.push(format!("Servings: {servings}"));
+        metadata_items.push(format!("{}: {servings}", capitalized(&labels.servings)));
     }
 
     // Get prep time from metadata
@@ -179,7 +208,10 @@ fn write_metadata(w: &mut impl io::Write, recipe: &Recipe) -> io::Result<()> {
         if let Some(prep_time_str) = prep_time_val.as_str() {
             let prep_time_str = single_line(prep_time_str);
             comment(w, "PREP_TIME", &prep_time_str)?;
-            metadata_items.push(format!("Prep time: {prep_time_str}"));
+            metadata_items.push(format!(
+                "{}: {prep_time_str}",
+                capitalized(&labels.prep_time)
+            ));
         }
     }
 
@@ -188,7 +220,10 @@ fn write_metadata(w: &mut impl io::Write, recipe: &Recipe) -> io::Result<()> {
         if let Some(cook_time_str) = cook_time_val.as_str() {
             let cook_time_str = single_line(cook_time_str);
             comment(w, "COOK_TIME", &cook_time_str)?;
-            metadata_items.push(format!("Cook time: {cook_time_str}"));
+            metadata_items.push(format!(
+                "{}: {cook_time_str}",
+                capitalized(&labels.cook_time)
+            ));
         }
     }
 
@@ -230,12 +265,13 @@ fn write_ingredients(
     w: &mut impl io::Write,
     recipe: &Recipe,
     converter: &Converter,
+    labels: &Labels,
 ) -> io::Result<()> {
     if recipe.ingredients.is_empty() {
         return Ok(());
     }
 
-    writeln!(w, r"\section*{{Ingredients}}")?;
+    writeln!(w, r"\section*{{{}}}", escape_latex(&labels.ingredients))?;
     writeln!(w)?;
 
     writeln!(w, r"\begin{{multicols}}{{2}}")?;
@@ -282,7 +318,7 @@ fn write_ingredients(
         }
 
         if ingredient.modifiers().is_optional() {
-            write!(w, r" \textit{{(optional)}}")?;
+            write!(w, r" \textit{{({})}}", escape_latex(&labels.optional))?;
         }
 
         if let Some(note) = &ingredient.note {
@@ -303,12 +339,13 @@ fn write_cookware(
     w: &mut impl io::Write,
     recipe: &Recipe,
     converter: &Converter,
+    labels: &Labels,
 ) -> io::Result<()> {
     if recipe.cookware.is_empty() {
         return Ok(());
     }
 
-    writeln!(w, r"\section*{{Cookware}}")?;
+    writeln!(w, r"\section*{{{}}}", escape_latex(&labels.cookware))?;
     writeln!(w)?;
 
     writeln!(w, r"\begin{{itemize}}[leftmargin=*]")?;
@@ -329,7 +366,7 @@ fn write_cookware(
         write!(w, r"\cookware{{{}}}", escape_latex(cw.display_name()))?;
 
         if cw.modifiers().is_optional() {
-            write!(w, r" \textit{{(optional)}}")?;
+            write!(w, r" \textit{{({})}}", escape_latex(&labels.optional))?;
         }
 
         if let Some(note) = &cw.note {
@@ -345,12 +382,12 @@ fn write_cookware(
     Ok(())
 }
 
-fn write_instructions(w: &mut impl io::Write, recipe: &Recipe) -> io::Result<()> {
-    writeln!(w, r"\section*{{Instructions}}")?;
+fn write_instructions(w: &mut impl io::Write, recipe: &Recipe, labels: &Labels) -> io::Result<()> {
+    writeln!(w, r"\section*{{{}}}", escape_latex(&labels.instructions))?;
     writeln!(w)?;
 
     for (idx, section) in recipe.sections.iter().enumerate() {
-        write_section(w, section, recipe, idx + 1)?;
+        write_section(w, section, recipe, idx + 1, labels)?;
     }
 
     Ok(())
@@ -361,12 +398,13 @@ fn write_section(
     section: &Section,
     recipe: &Recipe,
     num: usize,
+    labels: &Labels,
 ) -> io::Result<()> {
     if section.name.is_some() || recipe.sections.len() > 1 {
         if let Some(name) = &section.name {
             writeln!(w, r"\subsection*{{{}}}", escape_latex(name))?;
         } else {
-            writeln!(w, r"\subsection*{{Section {num}}}")?;
+            writeln!(w, r"\subsection*{{{}}}", escape_latex(&labels.section(num)))?;
         }
         writeln!(w)?;
     }
@@ -381,7 +419,12 @@ fn write_section(
             cooklang::Content::Text(text) => {
                 if text.trim() != "-" {
                     writeln!(w)?;
-                    writeln!(w, r"\textit{{Note: {}}}", escape_latex(text.trim()))?;
+                    writeln!(
+                        w,
+                        r"\textit{{{}: {}}}",
+                        escape_latex(&labels.note),
+                        escape_latex(text.trim())
+                    )?;
                     writeln!(w)?;
                 }
             }

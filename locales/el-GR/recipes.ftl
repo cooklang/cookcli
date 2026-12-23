@@ -415,3 +415,22 @@ nutrition-chip-all-low = Όλα χαμηλά
 nutrition-chip-worth-high = Βαθμολογείται υψηλό
 nutrition-chip-open = Άνοιγμα των διατροφικών στοιχείων
 family-page-back = Πίσω στη συνταγή
+
+## `cook recipe` output (human, Markdown, LaTeX, Typst). Metadata labels are
+## written as they read mid-sentence; LaTeX and Typst capitalise them.
+cli-recipe-ingredients = Υλικά
+cli-recipe-cookware = Σκεύη
+cli-recipe-steps = Βήματα
+cli-recipe-instructions = Εκτέλεση
+cli-recipe-description = Περιγραφή
+cli-recipe-section = Ενότητα { $number }
+cli-recipe-optional = προαιρετικό
+cli-recipe-note = Σημείωση
+cli-recipe-recipe = συνταγή
+cli-recipe-author = συγγραφέας
+cli-recipe-source = πηγή
+cli-recipe-time = χρόνος
+cli-recipe-prep-time = χρόνος προετοιμασίας
+cli-recipe-cook-time = χρόνος μαγειρέματος
+cli-recipe-total-time = συνολικός χρόνος
+cli-recipe-servings = μερίδες

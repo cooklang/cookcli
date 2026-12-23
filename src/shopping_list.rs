@@ -71,7 +71,7 @@ pub struct ShoppingListArgs {
     /// Output file path (stdout if not specified)
     ///
     /// The output format can be inferred from the file extension
-    /// (.json, .yaml, .txt, .md)
+    /// (.json, .yaml, .yml, .txt, .md)
     #[arg(short, long, value_hint = clap::ValueHint::FilePath)]
     output: Option<Utf8PathBuf>,
 
@@ -345,9 +345,14 @@ pub fn run(ctx: &Context, args: ShoppingListArgs) -> Result<()> {
         core_ctx = core_ctx.with_pantry(ConfigSource::None);
     }
 
+    // The extension names the format, the way `cook recipe -o` reads it, and
+    // `--format` still wins when both are given. Only `.json` used to be
+    // recognised, so `-o list.yaml` wrote the human table (#909).
     let format = args.format.unwrap_or_else(|| match &args.output {
         Some(p) => match p.extension() {
             Some("json") => OutputFormat::Json,
+            Some("yaml" | "yml") => OutputFormat::Yaml,
+            Some("md") => OutputFormat::Markdown,
             _ => OutputFormat::Human,
         },
         None => OutputFormat::Human,
