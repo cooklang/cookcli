@@ -13,6 +13,7 @@ mod common;
 
 use serde_json::Value;
 use std::net::TcpListener;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -47,8 +48,6 @@ impl ServerGuard {
         reqwest::get(self.url(path)).await.expect("GET").status()
     }
 
-    /// The body of `GET path`: the recipe page answers its errors with a
-    /// page, not a status, so what matters is what it shows.
     async fn body(&self, path: &str) -> String {
         reqwest::get(self.url(path))
             .await
@@ -163,11 +162,17 @@ async fn reads_through_a_linked_folder_are_refused() {
         assert_eq!(status, 404, "GET {path}");
     }
 
-    // The recipe page answers with an error page, not a status — the same
-    // page a missing recipe gets.
-    let page = server.body("/recipe/Linked/Secret.cook").await;
-    assert!(page.contains("Recipe not found"), "{page}");
-    assert!(!page.contains("The secret recipe"), "{page}");
+    // The same page a missing recipe gets, also when the file cannot be read.
+    let locked = server.outside().join("Locked.cook");
+    std::fs::write(&locked, "The secret recipe.\n").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let missing = server.body("/recipe/Linked/Missing.cook").await;
+    assert!(missing.contains("Recipe not found"), "{missing}");
+    for name in ["Secret", "Locked"] {
+        let path = format!("/recipe/Linked/{name}.cook");
+        assert_eq!(server.get(&path).await, 404, "GET {path}");
+        assert_eq!(server.body(&path).await, missing.replace("Missing", name));
+    }
 }
 
 #[tokio::test]

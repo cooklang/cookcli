@@ -139,6 +139,32 @@ async fn a_folder_that_does_not_exist_is_named_as_asked() {
 }
 
 #[tokio::test]
+async fn error_pages_answer_with_the_status_of_the_error() {
+    let server = start_server(Pantry::Local, &[]).await;
+    std::fs::create_dir(server.dir.path().join("recipes/Dir.cook")).unwrap();
+
+    for (path, status) in [
+        ("/directory/Soups", StatusCode::NOT_FOUND),
+        ("/directory/Omelette.cook", StatusCode::NOT_FOUND),
+        ("/recipe/Soup", StatusCode::NOT_FOUND),
+        ("/recipe/Dir.cook", StatusCode::NOT_FOUND),
+        ("/recipe/Dir", StatusCode::NOT_FOUND),
+        ("/recipe/config/pantry.conf", StatusCode::NOT_FOUND),
+        ("/edit/Soup", StatusCode::NOT_FOUND),
+        ("/edit/Dir.cook", StatusCode::NOT_FOUND),
+        // `..%2F` reaches the server as `../`.
+        ("/directory/..%2F", StatusCode::BAD_REQUEST),
+        ("/recipe/..%2FSoup", StatusCode::BAD_REQUEST),
+        ("/edit/..%2FSoup", StatusCode::BAD_REQUEST),
+        ("/recipe/Broken.cook", StatusCode::INTERNAL_SERVER_ERROR),
+    ] {
+        let (got, page) = server.get(path).await;
+        assert_eq!(got, status, "GET {path}");
+        assert!(page.contains("Something went wrong"), "GET {path}: {page}");
+    }
+}
+
+#[tokio::test]
 async fn a_recipe_that_does_not_parse_is_named_relative_to_the_recipes() {
     let server = start_server(Pantry::Local, &[]).await;
 
@@ -171,7 +197,8 @@ async fn a_recipe_that_does_not_parse_can_still_be_opened_in_the_editor() {
         ("/recipe/Broken.cook", "/edit/Broken.cook"),
         ("/recipe/Broken", "/edit/Broken"),
     ] {
-        let (_, body) = server.get(page).await;
+        let (status, body) = server.get(page).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
         assert!(body.contains("Failed to parse recipe"), "{body}");
         assert!(body.contains(&format!("href=\"{edit}\"")), "{body}");
         let (status, editor) = server.get(edit).await;
