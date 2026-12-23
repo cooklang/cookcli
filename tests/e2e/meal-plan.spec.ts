@@ -111,6 +111,28 @@ test.describe('Meal plan', () => {
     expect(boxes[1].y).toBeGreaterThan(boxes[0].y);
   });
 
+  for (const width of [768, 820, 1024, 1280]) {
+    test(`keeps scaled recipes inside the day cards at ${width}px`, async ({ page, request }) => {
+      const response = await request.put(`/api/recipes/${encodeURIComponent(name)}.menu`, {
+        data: [
+          '== Day (2026-10-07) ==\n\nDinner: \\\n- @./Neapolitan Pizza{1.167}\n',
+          '== Day (2026-10-08) ==\n\nDinner: \\\n- @./Breakfast/Chocolate Toast Delight{1.167}\n',
+        ].join('\n'),
+        headers: { 'content-type': 'text/plain' },
+      });
+      expect(response.ok()).toBeTruthy();
+      await page.setViewportSize({ width, height: 900 });
+
+      await page.goto(`/recipe/${encodeURIComponent(name)}.menu`);
+      await expect(page.locator('#plan .plan-day', { hasText: '(×1.167)' })).toHaveCount(2);
+
+      const overflowing = await page.locator('#plan .plan-day, #plan .plan-line > div').evaluateAll(elements =>
+        elements.filter(element => element.scrollWidth > element.clientWidth).map(element => element.textContent)
+      );
+      expect(overflowing).toEqual([]);
+    });
+  }
+
   test('has no accessibility violations', async ({ page, request }) => {
     await writePlan(request, name, '2026-10-07', 10);
 

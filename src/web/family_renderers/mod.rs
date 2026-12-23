@@ -39,7 +39,7 @@ pub mod generic;
 pub mod nutrition;
 pub mod panel;
 
-use crate::web::templates::{FamilyPanel, MetaListFamily, MetaListItem};
+use crate::web::templates::{FamilyLink, FamilyPanel, MetaListFamily, MetaListItem};
 pub use panel::build_list_nutrition;
 use unic_langid::LanguageIdentifier;
 
@@ -130,6 +130,24 @@ trait FamilyRenderer {
     ) -> Option<FamilyPanel> {
         list_family(self, family, value, ctx.lang).map(FamilyPanel::Generic)
     }
+
+    /// Whether the family has a page of its own, `/detail/<family>/<recipe>`. The recipe page then
+    /// shows [`FamilyRenderer::link`] where it would show the panel, and the page shows the panel.
+    fn has_page(&self) -> bool {
+        false
+    }
+
+    /// What the recipe page shows of a family that has a page of its own: a chip that opens it.
+    /// `None` when there is nothing to open (the recipe's value is not one the page can lay out),
+    /// and the recipe page shows [`FamilyRenderer::panel`] as it does for any other family.
+    fn link(
+        &self,
+        _family: &str,
+        _value: &serde_yaml::Value,
+        _ctx: &PanelContext<'_>,
+    ) -> Option<FamilyLink> {
+        None
+    }
 }
 
 /// The renderer "registry": maps a family's YAML key to its
@@ -162,6 +180,17 @@ pub struct PanelContext<'a> {
     pub standard: &'a crate::util::format::reference::Standard,
     /// Whether the table is the essential one: the basic rows, flat.
     pub essential: bool,
+}
+
+/// The families that have a page of their own, as they are written in its address. Each one is
+/// one whose renderer says [`FamilyRenderer::has_page`].
+pub const PAGE_FAMILIES: &[&str] = &["nutrition"];
+
+/// Whether `family` has a page of its own.
+pub fn has_page(family: &str) -> bool {
+    PAGE_FAMILIES
+        .iter()
+        .any(|known| known.eq_ignore_ascii_case(family))
 }
 
 /// The host of `raw` when it is an absolute http(s) URL, so a chip shows
@@ -257,12 +286,39 @@ pub fn build_family_panels<'a>(
         if key_str.starts_with('.') {
             continue;
         }
-        if let Some(panel) = renderer_for(key_str).panel(key_str, value, ctx) {
+        let renderer = renderer_for(key_str);
+        // A family with a page of its own is a chip on the recipe page.
+        if renderer.has_page() {
+            if let Some(link) = renderer.link(key_str, value, ctx) {
+                panels.push(FamilyPanel::Link(Box::new(link)));
+                continue;
+            }
+        }
+        if let Some(panel) = renderer.panel(key_str, value, ctx) {
             panels.push(panel);
         }
     }
     // The panels come in the order the recipe's front matter lists its families.
     panels
+}
+
+/// The panel of one family, laid out in full for the page of its own. `None` when the recipe has
+/// no such family, when it is hidden (`.nutrition`), when the family has no page, or when its value
+/// is not one the page can lay out (a list of chips has nothing more to show on a page).
+pub fn build_family_page<'a>(
+    mut map_filtered: impl Iterator<Item = (&'a serde_yaml::Value, &'a serde_yaml::Value)>,
+    family: &str,
+    ctx: &PanelContext<'_>,
+) -> Option<FamilyPanel> {
+    if !has_page(family) {
+        return None;
+    }
+    let (key, value) = map_filtered.find(|(key, _)| {
+        key.as_str()
+            .is_some_and(|key| !key.starts_with('.') && key.eq_ignore_ascii_case(family))
+    })?;
+    let panel = renderer_for(key.as_str()?).panel(family, value, ctx)?;
+    (!matches!(panel, FamilyPanel::Generic(_))).then_some(panel)
 }
 
 /// Extracts the calorie entry from a recipe's `nutrition:` metadata, for the
@@ -310,4 +366,77 @@ pub fn extract_nutrition_kcal(metadata: &cooklang_find::Metadata) -> Option<Stri
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RECIPE: &str = "nutrition:
+  calories: 300
+  fatContent: 10
+  carbohydrateContent: 30
+  proteinContent: 20
+file:
+  modified-at: 2026-08-24
+";
+
+    fn context(lang: &LanguageIdentifier) -> PanelContext<'_> {
+        PanelContext {
+            lang,
+            servings: None,
+            weight: None,
+            standard: crate::util::format::reference::standard("eu").unwrap(),
+            essential: false,
+        }
+    }
+
+    /// The panels the recipe page builds for this front matter.
+    fn panels(yaml: &str) -> Vec<FamilyPanel> {
+        let map: serde_yaml::Mapping = serde_yaml::from_str(yaml).unwrap();
+        let lang = LanguageIdentifier::default();
+        build_family_panels(map.iter(), &context(&lang))
+    }
+
+    /// The panel the page of `family` shows for this front matter.
+    fn page(yaml: &str, family: &str) -> Option<FamilyPanel> {
+        let map: serde_yaml::Mapping = serde_yaml::from_str(yaml).unwrap();
+        let lang = LanguageIdentifier::default();
+        build_family_page(map.iter(), family, &context(&lang))
+    }
+
+    #[test]
+    fn every_family_with_a_page_has_a_renderer_that_says_so() {
+        for family in PAGE_FAMILIES {
+            assert!(renderer_for(family).has_page(), "{family}");
+            assert!(has_page(&family.to_uppercase()), "{family}");
+        }
+        assert!(!has_page("file") && !has_page("meta") && !has_page("anything"));
+    }
+
+    #[test]
+    fn a_family_with_a_page_is_a_chip_on_the_recipe_page_and_a_panel_on_its_own() {
+        let on_the_recipe = panels(RECIPE);
+        assert_eq!(on_the_recipe.len(), 2);
+        assert!(matches!(&on_the_recipe[0], FamilyPanel::Link(link) if link.family == "nutrition"));
+        assert!(matches!(on_the_recipe[1], FamilyPanel::File(_)));
+        assert!(matches!(
+            page(RECIPE, "Nutrition"),
+            Some(FamilyPanel::Nutrition(_))
+        ));
+    }
+
+    #[test]
+    fn only_a_family_with_a_page_and_something_to_lay_out_gets_one() {
+        // a family without a page of its own
+        assert!(page(RECIPE, "file").is_none());
+        // a recipe without the family
+        assert!(page("file:\n  modified-at: 2026-08-24\n", "nutrition").is_none());
+        // a list of chips has nothing more to show on a page, and stays among the panels
+        let list = "nutrition:\n  - 258%kcal\n";
+        assert!(page(list, "nutrition").is_none());
+        assert!(matches!(panels(list)[..], [FamilyPanel::Generic(_)]));
+        // a hidden family has no page either
+        assert!(page(".nutrition:\n  calories: 300\n", "nutrition").is_none());
+    }
 }

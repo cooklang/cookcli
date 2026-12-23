@@ -376,8 +376,10 @@ impl Standard {
         })
     }
 
-    /// How a nutrient reads under this standard: `low`, `mid` and `high` for what it rates on
-    /// a scale, `good` for what earns a claim or is to get more of, `neutral` for the rest.
+    /// How a nutrient reads under this standard: `low`, `mid` and `high` for the traffic lights of a
+    /// scheme that has them, `dv-low`, `dv-mid` and `dv-high` for a share of the daily value,
+    /// `claim` for what earns a claim, `neutral` for the rest. Only a traffic light has a colour of
+    /// its own; the others are told apart without saying that one is better than another.
     /// `per_100g` is `None` when the recipe has no weight: what the standard rates per 100 g
     /// is then neutral. `unit` is the unit of both amounts.
     pub fn rate(
@@ -436,14 +438,14 @@ impl Standard {
                     }
                 }
                 if self.earns_a_claim(canon, per_100g, per_serving, unit, recipe) {
-                    "good"
+                    "claim"
                 } else {
                     "neutral"
                 }
             }
             Rating::Claims {} => {
                 if self.earns_a_claim(canon, per_100g, per_serving, unit, recipe) {
-                    "good"
+                    "claim"
                 } else {
                     "neutral"
                 }
@@ -452,28 +454,24 @@ impl Standard {
                 low_percent,
                 high_percent,
             } => {
+                // The FDA's own words: "5 % DV or less is low, 20 % DV or more is high", whatever the
+                // nutrient is. The nutrients it names in `direction` are the ones it rates.
                 for (c, v, u) in self.forms(canon, per_serving, unit) {
                     let Some(share) = self.share_of(&c, v, &u) else {
                         continue;
                     };
+                    if !self.direction.limit.contains(&c) && !self.direction.encourage.contains(&c)
+                    {
+                        return "neutral";
+                    }
                     let percent = share * 100.0;
-                    if self.direction.limit.contains(&c) {
-                        return if percent <= *low_percent {
-                            "low"
-                        } else if percent >= *high_percent {
-                            "high"
-                        } else {
-                            "mid"
-                        };
-                    }
-                    if self.direction.encourage.contains(&c) {
-                        return if percent >= *high_percent {
-                            "good"
-                        } else {
-                            "neutral"
-                        };
-                    }
-                    return "neutral";
+                    return if percent <= *low_percent {
+                        "dv-low"
+                    } else if percent >= *high_percent {
+                        "dv-high"
+                    } else {
+                        "dv-mid"
+                    };
                 }
                 "neutral"
             }
@@ -1014,24 +1012,28 @@ mod tests {
             eu.rate("saturatedFatContent", per_100g(6.2), 6.2, "g"),
             "neutral"
         );
-        assert_eq!(eu.rate("sugarContent", per_100g(7.5), 7.5, "g"), "good");
-        assert_eq!(eu.rate("fiberContent", per_100g(14.5), 14.5, "g"), "good");
+        assert_eq!(eu.rate("sugarContent", per_100g(7.5), 7.5, "g"), "claim");
+        assert_eq!(eu.rate("fiberContent", per_100g(14.5), 14.5, "g"), "claim");
         assert_eq!(eu.rate("salt", per_100g(1.4), 1.4, "g"), "neutral");
         // the US judges the share of the daily value of a serving, and gives no value to sugars
         assert_eq!(
             us.rate("saturatedFatContent", per_100g(6.2), 6.2, "g"),
-            "high"
+            "dv-high"
         );
         assert_eq!(
             us.rate("sodiumContent", per_100g(560.0), 560.0, "mg"),
-            "high"
+            "dv-high"
         );
-        assert_eq!(us.rate("salt", per_100g(1.4), 1.4, "g"), "high");
+        assert_eq!(us.rate("salt", per_100g(1.4), 1.4, "g"), "dv-high");
         assert_eq!(us.rate("sugarContent", per_100g(7.5), 7.5, "g"), "neutral");
-        assert_eq!(us.rate("fiberContent", per_100g(14.5), 14.5, "g"), "good");
+        // the same 5 % and 20 % for what the FDA says to get more of: no colour of approval
+        assert_eq!(
+            us.rate("fiberContent", per_100g(14.5), 14.5, "g"),
+            "dv-high"
+        );
         // no weight: what is rated per 100 g stays neutral, what is per serving does not
         assert_eq!(uk.rate("saturatedFatContent", None, 6.2, "g"), "neutral");
-        assert_eq!(us.rate("saturatedFatContent", None, 6.2, "g"), "high");
+        assert_eq!(us.rate("saturatedFatContent", None, 6.2, "g"), "dv-high");
     }
 
     #[test]
@@ -1105,7 +1107,7 @@ mod tests {
         let eu = standard("eu").unwrap();
         // 2 g of fibre in 100 g (below the 3 g) but in 100 kcal (above 1.5 g)
         let r = recipe(100.0, 100.0, &[("fiberContent", 2.0)]);
-        assert_eq!(eu.rate_in("fiberContent", Some(2.0), 2.0, "g", &r), "good");
+        assert_eq!(eu.rate_in("fiberContent", Some(2.0), 2.0, "g", &r), "claim");
         // too little either way
         let r = recipe(400.0, 100.0, &[("fiberContent", 2.0)]);
         assert_eq!(
@@ -1117,7 +1119,7 @@ mod tests {
             grams_per_serving: None,
             ..recipe(100.0, 0.0, &[("fiberContent", 2.0)])
         };
-        assert_eq!(eu.rate_in("fiberContent", None, 2.0, "g", &r), "good");
+        assert_eq!(eu.rate_in("fiberContent", None, 2.0, "g", &r), "claim");
     }
 
     #[test]
@@ -1127,7 +1129,7 @@ mod tests {
         let r = recipe(400.0, 100.0, &[("saturatedFatContent", 1.4)]);
         assert_eq!(
             eu.rate_in("saturatedFatContent", Some(1.4), 1.4, "g", &r),
-            "good"
+            "claim"
         );
         // 0.3 g of trans fat in 100 g takes the sum over 1.5 g
         let r = recipe(

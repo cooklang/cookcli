@@ -161,6 +161,38 @@ async fn a_recipe_that_does_not_parse_is_named_relative_to_the_recipes() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
+/// The editor opens a recipe the parser refuses, so its error page links there:
+/// otherwise a mistake saved in the editor would lock the recipe out of it.
+#[tokio::test]
+async fn a_recipe_that_does_not_parse_can_still_be_opened_in_the_editor() {
+    let server = start_server(Pantry::Local, &[]).await;
+
+    for (page, edit) in [
+        ("/recipe/Broken.cook", "/edit/Broken.cook"),
+        ("/recipe/Broken", "/edit/Broken"),
+    ] {
+        let (_, body) = server.get(page).await;
+        assert!(body.contains("Failed to parse recipe"), "{body}");
+        assert!(body.contains(&format!("href=\"{edit}\"")), "{body}");
+        let (status, editor) = server.get(edit).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(editor.contains("Add @salt{1/0}."), "{editor}");
+    }
+
+    // Nothing to edit when the recipe is not there.
+    let (_, body) = server.get("/recipe/Missing.cook").await;
+    assert!(!body.contains("/edit/"), "{body}");
+}
+
+#[tokio::test]
+async fn guests_of_a_recipes_only_server_are_not_offered_the_editor() {
+    let server = start_server(Pantry::Local, &["--recipes-only"]).await;
+
+    let (_, body) = server.get("/recipe/Broken.cook").await;
+    assert!(body.contains("Failed to parse recipe"), "{body}");
+    assert!(!body.contains("/edit/"), "{body}");
+}
+
 #[tokio::test]
 async fn guests_of_a_recipes_only_server_learn_no_paths_either() {
     let server = start_server(Pantry::Local, &["--recipes-only"]).await;

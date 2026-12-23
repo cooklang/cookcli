@@ -9,7 +9,7 @@
 {% when crate::web::templates::MenuSectionItem::Note with (note) %}
     <span class="italic text-muted">{{ note|link_urls|safe }}</span>
 {% when crate::web::templates::MenuSectionItem::RecipeReference with { name, scale, servings, menu } %}
-    <span class="inline-flex items-center gap-1">
+    <span class="inline-flex flex-wrap items-center gap-x-1">
         <a href="{{ prefix }}/{{ crate::web::templates::reference_path(name, menu.clone(), static_mode.clone()) }}{% if !static_mode %}{% if let Some(n) = servings %}?servings={{ n|scale_factor }}{% else if let Some(s) = scale %}?scale={{ s|scale_factor }}{% endif %}{% endif %}"
            class="text-info font-medium hover:underline"{% if short %} title="{{ crate::web::templates::reference_label(name) }}"{% endif %}>
             {% if short %}{{ name.rsplit("/").next().unwrap_or(name.as_str()).trim_end_matches(".menu") }}{% else %}{{ crate::web::templates::reference_label(name) }}{% endif %}
@@ -250,7 +250,7 @@
 
     {% match plan %}
     {% when Some with (plan) %}
-    <!-- Meal plan: one card a day, in calendar rows from md up -->
+    <!-- Meal plan: one card a day, in calendar rows from xl up -->
     <div id="plan">
         {% if !static_mode && viewer.can_edit_lists() %}
         <!-- Some days to the shopping list: tick the days, then add them. -->
@@ -268,12 +268,12 @@
             </button>
         </div>
         {% endif %}
-        <div class="hidden md:grid grid-cols-7 gap-2 mb-2" aria-hidden="true">
+        <div class="hidden xl:grid grid-cols-7 gap-2 mb-2" aria-hidden="true">
             {% for weekday in plan.weekdays %}
             <div class="px-3 text-sm font-medium text-muted">{{ weekday }}</div>
             {% endfor %}
         </div>
-        <ol class="grid grid-cols-1 md:grid-cols-7 gap-2">
+        <ol class="grid grid-cols-1 xl:grid-cols-7 gap-2">
             {% for week in plan.weeks %}
             {% for cell in week %}
             {% match cell %}
@@ -330,7 +330,7 @@
                 {% endfor %}
             </li>
             {% when None %}
-            <li class="hidden md:block" aria-hidden="true"></li>
+            <li class="hidden xl:block" aria-hidden="true"></li>
             {% endmatch %}
             {% endfor %}
             {% endfor %}

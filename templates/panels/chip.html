@@ -1,0 +1,48 @@
+{#- The chip of a family that has a page of its own (nutrition), in the row of pills of the recipe
+    page: the energy of a serving and the worst rating, with a bubble on hover or focus. Needs `link`,
+    `href` and `tr`. -#}
+<span class="family-chip-wrap print:hidden">
+    <a href="{{ href }}" class="family-chip{% if !link.level.is_empty() %} family-chip-{{ link.level }}{% endif %}" aria-describedby="family-tip-{{ link.family }}">
+        <span class="family-chip-main">
+            {% match link.ring %}
+            {% when Some with (arcs) %}
+            <svg class="family-chip-ring" viewBox="0 0 36 36" aria-hidden="true">{% for arc in arcs %}<circle class="nutri-arc nutri-arc-{{ arc.kind }}" cx="18" cy="18" r="15.9155" fill="none" stroke-width="7" stroke-dasharray="{{ arc.dasharray }}" stroke-dashoffset="{{ arc.dashoffset }}"/>{% endfor %}</svg>
+            {% when None %}
+            {% endmatch %}
+            <span><span class="sr-only">{{ link.title }}: </span>{% match link.kcal %}{% when Some with (kcal) %}<b>{{ kcal }}</b> kcal{% when None %}{{ link.title }}{% endmatch %}</span>
+        </span>
+        {% match link.status %}
+        {% when Some with (status) %}
+        <span class="family-chip-status">
+            {% let chip_level = link.level.as_str() %}{% include "panels/chip_icon.html" %}
+            {{ status }}
+        </span>
+        {% when None %}
+        {% endmatch %}
+    </a>
+    <div id="family-tip-{{ link.family }}" role="tooltip" class="family-chip-tip">
+        <div class="family-chip-tip-head">{{ link.header }}</div>
+        {% if !link.macros.is_empty() %}
+        <div class="family-chip-tip-body">
+            {% match link.ring %}
+            {% when Some with (arcs) %}
+            <svg class="family-chip-tip-ring" viewBox="0 0 36 36" aria-hidden="true">{% for arc in arcs %}<circle class="nutri-arc nutri-arc-{{ arc.kind }}" cx="18" cy="18" r="15.9155" fill="none" stroke-width="6" stroke-dasharray="{{ arc.dasharray }}" stroke-dashoffset="{{ arc.dashoffset }}"/>{% endfor %}</svg>
+            {% when None %}
+            {% endmatch %}
+            <div class="family-chip-tip-macros">
+                {% for m in link.macros %}
+                <div><span><i class="nutri-dot nutri-dot-{{ m.kind }}"></i> {{ m.label }}</span><b>{{ m.amount }}</b></div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        {% if !link.flagged.is_empty() %}
+        <h4>{{ link.flagged_title }}</h4>
+        {% for f in link.flagged %}
+        <div class="family-chip-flag family-chip-flag-{{ f.level }}"><span>{{ f.label }}</span><span>{{ f.value }} &middot; {{ f.word }}</span></div>
+        {% endfor %}
+        {% match link.rest %}{% when Some with (rest) %}<div class="family-chip-tip-head">{{ rest }}</div>{% when None %}{% endmatch %}
+        {% endif %}
+        <span class="family-chip-open">{{ link.open_label }} &rarr;</span>
+    </div>
+</span>

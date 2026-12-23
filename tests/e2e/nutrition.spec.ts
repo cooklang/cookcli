@@ -1,8 +1,9 @@
 import { test, expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-// The nutrition dashboard of a recipe page and of its card in the recipe list.
-// Each test writes a recipe of its own, so the figures do not depend on `./seed`.
+// The nutrition of a recipe: a chip on its page, the dashboard on a page of its own, and the donut
+// on its card in the recipe list. Each test writes a recipe of its own, so the figures do not
+// depend on `./seed`.
 
 // Values per serving, for 2 servings. The sodium is written with its unit: it
 // is converted, and shown as salt under the EU (0.4 g x 2.5 = 1 g a serving).
@@ -36,7 +37,7 @@ test.describe('Nutrition dashboard', () => {
       headers: { 'content-type': 'text/plain' },
     });
     expect(response.ok()).toBeTruthy();
-    await page.goto(`/recipe/${encodeURIComponent(name)}.cook`);
+    await page.goto(`/detail/nutrition/${encodeURIComponent(name)}.cook`);
   });
 
   test.afterEach(async ({ request }) => {
@@ -48,8 +49,7 @@ test.describe('Nutrition dashboard', () => {
   const row = (page: Page, key: string) => page.locator(`#nutrition-table tbody tr[data-key="${key}"]`);
   const bubble = (page: Page) => page.locator('#nutrition-tip');
 
-  async function openTable(page: Page) {
-    await page.getByRole('button', { name: 'More info' }).click();
+  async function expandAll(page: Page) {
     await page.getByRole('button', { name: 'Expand all' }).click();
   }
 
@@ -78,21 +78,19 @@ test.describe('Nutrition dashboard', () => {
     await expect(card(page, 'salt')).toContainText('0.33 g');
   });
 
-  test('opens the full table with its three columns', async ({ page }) => {
-    await expect(page.locator('#nutrition-table')).toBeHidden();
-    await openTable(page);
+  test('shows the full table with its three columns, open from the start', async ({ page }) => {
+    await expect(page.locator('#nutrition-table')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'More info' })).toHaveCount(0);
+    await expandAll(page);
 
     const vitamin = row(page, 'vitaminD');
     await expect(vitamin.locator('.nutri-c-p100')).toHaveText('4.0 µg');
     await expect(vitamin.locator('.nutri-c-ps')).toContainText('12.0 µg');
     await expect(vitamin.locator('.nutri-c-tot')).toHaveText('24.0 µg');
-
-    await page.getByRole('button', { name: 'Less info' }).click();
-    await expect(page.locator('#nutrition-table')).toBeHidden();
   });
 
   test('explains a nutrient under the pointer', async ({ page }) => {
-    await openTable(page);
+    await expandAll(page);
     await pointAtRow(page, 'vitaminD');
 
     await expect(bubble(page)).toBeVisible();
@@ -133,7 +131,7 @@ test.describe('Nutrition dashboard', () => {
   });
 
   test('follows the standard chosen above the table', async ({ page }) => {
-    await openTable(page);
+    await expandAll(page);
     await page.locator('.nutri-pick').selectOption('us');
 
     // the US gives the sodium, per serving as its daily value is, and counts
@@ -146,7 +144,7 @@ test.describe('Nutrition dashboard', () => {
 
   test('shows one column of values on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openTable(page);
+    await expandAll(page);
     const vitamin = row(page, 'vitaminD');
     await expect(vitamin.locator('.nutri-c-tot')).toBeVisible();
     await expect(vitamin.locator('.nutri-c-ps')).toBeHidden();
@@ -156,11 +154,58 @@ test.describe('Nutrition dashboard', () => {
     await expect(vitamin.locator('.nutri-c-tot')).toBeHidden();
   });
 
-  test('puts the donut on the card of the recipe list', async ({ page }) => {
+  test('leaves a chip on the recipe page, which opens the page and comes back', async ({ page }) => {
+    const recipe = `/recipe/${encodeURIComponent(name)}.cook`;
+    await page.goto(recipe);
+    // the energy of a serving and the worst rating (no warning under the EU: the vitamin D is
+    // well present), not the table
+    const chip = page.locator('.family-chip');
+    await expect(chip).toContainText('400 kcal');
+    await expect(chip).toContainText('well present');
+    await expect(page.locator('#nutrition-table')).toHaveCount(0);
+
+    await chip.click();
+    await expect(page).toHaveURL(new RegExp(`/detail/nutrition/${encodeURIComponent(name)}`));
+    await expect(page.locator('#nutrition-table')).toBeVisible();
+    await page.getByRole('link', { name: 'Back to the recipe' }).click();
+    await expect(page).toHaveURL(new RegExp(`/recipe/${encodeURIComponent(name)}`));
+  });
+
+  test('opens the page at the servings the recipe page was at', async ({ page }) => {
+    await page.goto(`/recipe/${encodeURIComponent(name)}.cook?servings=4`);
+    await page.locator('.family-chip').click();
+    await expect(page).toHaveURL(/servings=4/);
+    await expect(page.locator('.nutri-ring-mid b')).toHaveText('1600');
+    await page.getByRole('link', { name: 'Back to the recipe' }).click();
+    await expect(page).toHaveURL(/servings=4/);
+  });
+
+  test('says a little more in a bubble on the chip, to the pointer and the keyboard', async ({ page }) => {
+    await page.goto(`/recipe/${encodeURIComponent(name)}.cook`);
+    const tip = page.locator('.family-chip-tip');
+    await expect(tip).toBeHidden();
+    await page.locator('.family-chip').hover();
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText('for 2 servings');
+    await expect(tip).toContainText('Open the nutrition details');
+
+    await page.mouse.move(0, 0);
+    await expect(tip).toBeHidden();
+    await page.locator('.family-chip').focus();
+    await expect(tip).toBeVisible();
+  });
+
+  test('puts the chip, in little, on the card of the recipe list', async ({ page }) => {
     await page.goto('/');
-    const summary = page.locator('.recipe-card').filter({ hasText: name }).locator('.nutri-list');
-    await expect(summary.locator('.nutri-ring-mid b')).toHaveText('400');
-    await expect(summary).toContainText('20.0 g');
+    const card = page.locator('.recipe-card').filter({ hasText: name });
+    // the energy of a serving and the rating, as on the recipe page, not the macros
+    const chip = card.locator('.family-chip-card');
+    await expect(chip).toContainText('400');
+    await expect(chip).toContainText('kcal');
+    await expect(chip).toContainText('well present');
+    await expect(card.locator('.nutri-macros')).toHaveCount(0);
+    // the card is the link: no link inside it
+    await expect(card.locator('a')).toHaveCount(0);
   });
 
   for (const standard of ['eu', 'us', 'uk']) {
@@ -169,12 +214,27 @@ test.describe('Nutrition dashboard', () => {
         await context.addCookies([{ name: 'cook_standard', value: standard, url: baseURL! }]);
         await context.addInitScript(value => localStorage.setItem('theme', value), theme);
         await page.reload();
-        await openTable(page);
+        await expandAll(page);
         await pointAtRow(page, 'vitaminD');
         await expect(bubble(page)).toBeVisible();
 
         const results = await new AxeBuilder({ page })
           .include('.nutri')
+          .withTags(['wcag2a', 'wcag2aa'])
+          .analyze();
+
+        expect(results.violations).toEqual([]);
+      });
+
+      test(`has no accessibility violations on the chip and its bubble (${standard}, ${theme})`, async ({ page, context, baseURL }) => {
+        await context.addCookies([{ name: 'cook_standard', value: standard, url: baseURL! }]);
+        await context.addInitScript(value => localStorage.setItem('theme', value), theme);
+        await page.goto(`/recipe/${encodeURIComponent(name)}.cook`);
+        await page.locator('.family-chip').hover();
+        await expect(page.locator('.family-chip-tip')).toBeVisible();
+
+        const results = await new AxeBuilder({ page })
+          .include('.family-chip-wrap')
           .withTags(['wcag2a', 'wcag2aa'])
           .analyze();
 

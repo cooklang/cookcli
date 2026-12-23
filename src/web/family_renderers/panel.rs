@@ -44,8 +44,8 @@ use super::FamilyRenderer;
 use crate::util::format::nutrition::{amount_and_unit, find, to_micrograms, Nutrient};
 use crate::util::format::reference::{Node, Rating, Recipe, Standard};
 use crate::web::templates::{
-    LegendItem, ListNutrition, MacroLine, NutrientCard, NutritionNote, NutritionPanel,
-    NutritionPick, NutritionRow, RingArc, WellPresent,
+    FamilyLink, FlaggedLine, LegendItem, ListNutrition, MacroLine, NutrientCard, NutritionNote,
+    NutritionPanel, NutritionPick, NutritionRow, RingArc, WellPresent,
 };
 use fluent_templates::Loader;
 use std::collections::{BTreeMap, HashMap};
@@ -776,11 +776,13 @@ fn cards_of(layout: &Layout<'_>, renderer: &NutritionRenderer) -> Vec<NutrientCa
             } else {
                 "neutral"
             };
-            // The word says the rating, like the colour: a low sugar and a rich fibre are both "good".
+            // The word is the scheme's own (low, medium, high; a claim earned), never a verdict on
+            // health. A share of the daily value between the 5 % and the 20 % has no word.
             let word = match level {
-                "low" | "good" => Some(layout.l("nutrition-rating-good")),
+                "low" | "dv-low" => Some(layout.l("nutrition-rating-low")),
                 "mid" => Some(layout.l("nutrition-rating-medium")),
-                "high" => Some(layout.l("nutrition-rating-bad")),
+                "high" | "dv-high" => Some(layout.l("nutrition-rating-high")),
+                "claim" => Some(layout.l("nutrition-rating-claim")),
                 _ => None,
             };
             // The figure is the one the rating is made on: per serving under a share of the
@@ -825,7 +827,7 @@ fn well_present(layout: &Layout<'_>, renderer: &NutritionRenderer) -> Option<Wel
                     icon: renderer.mapping_icon(entry.field).map(str::to_string),
                     label: capitalize(&layout.label_of(entry)),
                     value: layout.text(entry, entry.per_serving * layout.chosen),
-                    level: "good".to_string(),
+                    level: "claim".to_string(),
                     word: None,
                     group: "other".to_string(),
                     key: canon.to_string(),
@@ -999,18 +1001,15 @@ fn rating_line(layout: &Layout<'_>, canon: &str) -> Option<String> {
     {
         let (low, high) = (V::from(*low_percent), V::from(*high_percent));
         for name in names.into_iter().flatten() {
-            if standard.direction.limit.iter().any(|n| n == name) {
+            // The FDA's own definition, for every nutrient it names: it does not say which to
+            // choose, so neither does the text.
+            if standard.direction.limit.iter().any(|n| n == name)
+                || standard.direction.encourage.iter().any(|n| n == name)
+            {
                 return Some(say(
                     lang,
-                    "nutrition-help-rating-dv-limit",
+                    "nutrition-help-rating-dv",
                     &[("low", low), ("high", high)],
-                ));
-            }
-            if standard.direction.encourage.iter().any(|n| n == name) {
-                return Some(say(
-                    lang,
-                    "nutrition-help-rating-dv-encourage",
-                    &[("high", high)],
                 ));
             }
         }
@@ -1176,13 +1175,12 @@ pub fn build_nutrition_panel(
 
     let cards = cards_of(&layout, &renderer);
 
-    // The legend lists the ratings the standard can give, once each, and greys those no card has.
-    // A low sugar and a rich fibre are both "good for health", so they share the green entry. The
-    // EU only gives a green (a claim earned) or nothing: no amber and no red to explain.
+    // The legend lists the ratings the standard can give, once each, and greys those no card has. It
+    // says what the scheme says, in its words: the traffic lights are the UK's, the 5 % and the
+    // 20 % are the FDA's, a claim is the EU's. None of them says what is good for health.
     let legend: Vec<LegendItem> = if cards.is_empty() {
         Vec::new()
     } else {
-        let claims_only = matches!(standard.rating, Rating::Claims {});
         // What "neutral" means: no claim earned under the EU, nothing rated without a weight
         // where a rating is per 100 g, no threshold otherwise.
         let unrated = match (&standard.rating, weight.is_some()) {
@@ -1192,28 +1190,55 @@ pub fn build_nutrition_panel(
             (Rating::Claims {}, true) => "nutrition-legend-no-claim",
             _ => "nutrition-legend-unrated",
         };
-        [
-            ("low", &["low", "good"][..], "nutrition-legend-good"),
-            ("mid", &["mid"][..], "nutrition-legend-medium"),
-            ("high", &["high"][..], "nutrition-legend-bad"),
-            ("neutral", &["neutral"][..], unrated),
-        ]
-        .iter()
-        .filter(|(swatch, _, _)| !claims_only || matches!(*swatch, "low" | "neutral"))
-        .map(|(swatch, levels, key)| LegendItem {
-            level: swatch.to_string(),
-            word: l(key),
-            used: cards
-                .iter()
-                .any(|c: &NutrientCard| levels.contains(&c.level.as_str())),
-        })
-        .collect()
+        let items: Vec<(&str, String)> = match &standard.rating {
+            Rating::Claims {} => vec![
+                ("claim", l("nutrition-legend-claim")),
+                ("neutral", l(unrated)),
+            ],
+            Rating::PercentDv {
+                low_percent,
+                high_percent,
+            } => vec![
+                (
+                    "dv-low",
+                    say(
+                        lang,
+                        "nutrition-legend-dv-low",
+                        &[("percent", fluent::FluentValue::from(*low_percent))],
+                    ),
+                ),
+                (
+                    "dv-high",
+                    say(
+                        lang,
+                        "nutrition-legend-dv-high",
+                        &[("percent", fluent::FluentValue::from(*high_percent))],
+                    ),
+                ),
+                ("neutral", l(unrated)),
+            ],
+            _ => vec![
+                ("low", l("nutrition-legend-low")),
+                ("mid", l("nutrition-legend-medium")),
+                ("high", l("nutrition-legend-high")),
+                ("claim", l("nutrition-legend-claim")),
+                ("neutral", l(unrated)),
+            ],
+        };
+        items
+            .into_iter()
+            .map(|(swatch, word)| LegendItem {
+                level: swatch.to_string(),
+                word,
+                used: cards.iter().any(|c: &NutrientCard| c.level == swatch),
+            })
+            .collect()
     };
     // What the legend title says depends on how the standard rates.
     let legend_label = match standard.rating {
         Rating::Claims {} => l("nutrition-legend-claims"),
         Rating::PercentDv { .. } => l("nutrition-legend-dv"),
-        _ => l("nutrition-legend"),
+        _ => l("nutrition-legend-traffic"),
     };
 
     let energy = energy_per_serving(&prepared.entries, standard);
@@ -1227,7 +1252,6 @@ pub fn build_nutrition_panel(
         legend,
         for_label: l("nutrition-for"),
         full_table_label: l("nutrition-more-info"),
-        less_label: l("nutrition-less-info"),
         collapse_all_label: l("nutrition-collapse-all"),
         expand_all_label: l("nutrition-expand-all"),
         fold_label: l("nutrition-fold"),
@@ -1267,37 +1291,166 @@ pub fn build_nutrition_panel(
     })
 }
 
-/// What a recipe card shows: the donut with the three macros, per serving.
-/// `None` unless the recipe gives carbohydrates, fat and proteins, so the
-/// card keeps the plain kcal badge.
+/// What the recipe page shows of the nutrition when the table has a page of its own: the energy of
+/// a serving and the worst rating of the cards, in the words of the scheme that rates them. Only a
+/// traffic light has a colour (the UK's own); a share of the daily value is told by its word alone,
+/// and under the EU's claims nothing is rated worse than another, so the chip counts the nutrients
+/// that are well present instead.
+pub fn link_of(family: &str, panel: &NutritionPanel, lang: &LanguageIdentifier) -> FamilyLink {
+    let l = |key: &str| say(lang, key, &[]);
+    // A scheme with colours of its own gives `low`, `mid` or `high` to a card.
+    let coloured = panel
+        .cards
+        .iter()
+        .any(|c| matches!(c.level.as_str(), "low" | "mid" | "high"));
+    let is_high = |level: &str| matches!(level, "high" | "dv-high");
+    let mut flagged: Vec<&NutrientCard> = panel
+        .cards
+        .iter()
+        .filter(|c| matches!(c.level.as_str(), "mid" | "high" | "dv-high"))
+        .collect();
+    // The worst first, the others in the order of the cards.
+    flagged.sort_by_key(|c| !is_high(&c.level));
+    let rated_low = panel.cards.iter().filter(|c| c.level == "low").count();
+    let well = panel.well_present.as_ref().map_or(0, |wp| wp.tiles.len());
+
+    // The colour of the chip: the traffic light's, or none.
+    let level = if !coloured {
+        if well > 0 {
+            "neutral"
+        } else {
+            ""
+        }
+    } else if flagged.iter().any(|c| is_high(&c.level)) {
+        "high"
+    } else if !flagged.is_empty() {
+        "mid"
+    } else if rated_low > 0 {
+        "low"
+    } else if well > 0 {
+        "neutral"
+    } else {
+        ""
+    };
+    // As many nutrients as there are at the worst level: one is named, several are counted.
+    let worst = flagged.first().map(|c| c.level.clone());
+    let at_worst: Vec<&&NutrientCard> = flagged
+        .iter()
+        .filter(|c| Some(&c.level) == worst.as_ref())
+        .collect();
+    let status = if !at_worst.is_empty() {
+        let word = at_worst
+            .first()
+            .and_then(|c| c.word.clone())
+            .unwrap_or_default();
+        Some(match at_worst.as_slice() {
+            [only] => say(
+                lang,
+                "nutrition-chip-one",
+                &[
+                    ("nutrient", fluent::FluentValue::from(only.label.clone())),
+                    ("word", fluent::FluentValue::from(word)),
+                ],
+            ),
+            many => say(
+                lang,
+                "nutrition-chip-many",
+                &[
+                    ("count", fluent::FluentValue::from(many.len())),
+                    ("word", fluent::FluentValue::from(word)),
+                ],
+            ),
+        })
+    } else if level == "low" {
+        Some(l("nutrition-chip-all-low"))
+    } else if well > 0 {
+        Some(say(
+            lang,
+            "nutrition-chip-well-present",
+            &[("count", fluent::FluentValue::from(well))],
+        ))
+    } else {
+        None
+    };
+
+    // What the page says under its title, the servings and the energy of one.
+    let servings_label = l("recipe-servings-label");
+    let mut header = if panel.per_serving_only {
+        panel.per_serving_label.clone()
+    } else {
+        format!("{} {} {servings_label}", panel.for_label, panel.servings)
+    };
+    if let (false, Some(kcal)) = (panel.per_serving_only, &panel.kcal_per_serving) {
+        header.push_str(&format!(" \u{b7} {kcal} kcal {}", panel.per_serving_label));
+    }
+
+    FamilyLink {
+        family: family.to_lowercase(),
+        title: panel.title.clone(),
+        kcal: panel.kcal_per_serving.clone().or(panel.kcal_total.clone()),
+        ring: panel.ring.clone(),
+        level: level.to_string(),
+        status,
+        header,
+        macros: panel.macros.clone(),
+        flagged_title: l(if coloured {
+            "nutrition-chip-worth"
+        } else {
+            "nutrition-chip-worth-high"
+        }),
+        rest: (coloured && !flagged.is_empty() && rated_low > 0).then(|| l("nutrition-chip-rest")),
+        flagged: flagged
+            .iter()
+            .map(|c| FlaggedLine {
+                label: c.label.clone(),
+                value: c.value.clone(),
+                word: c.word.clone().unwrap_or_default(),
+                // Only a traffic light has a colour; a share of the daily value has none.
+                level: if coloured {
+                    c.level.clone()
+                } else {
+                    String::new()
+                },
+            })
+            .collect(),
+        open_label: l("nutrition-chip-open"),
+    }
+}
+
+/// What a recipe card shows: the chip of the recipe page, in little: the energy of a serving and the
+/// worst rating of the standard in use, with the donut when the recipe gives all three macros.
+/// `None` unless `nutrition:` is a mapping that gives an energy, so the card keeps the plain kcal
+/// badge of the list form.
 pub fn build_list_nutrition(
     metadata: &cooklang_find::Metadata,
     lang: &LanguageIdentifier,
     standard: &Standard,
 ) -> Option<ListNutrition> {
-    let mapping = metadata.get("nutrition")?.as_mapping()?;
-    let prepared = prepare(mapping, standard);
-    let (arcs, shares) = ring_of(&prepared.entries, standard)?;
-    let energy = energy_per_serving(&prepared.entries, standard)?;
-    let separator = decimal_separator(lang);
-    let macros = slices(standard)
-        .into_iter()
-        .filter_map(|(kind, name)| {
-            let entry = prepared.entries.iter().find(|e| e.canon() == Some(name))?;
-            let label = translated_nutrient_label(entry.field, lang)
-                .unwrap_or_else(|| entry.field.to_string());
-            Some(MacroLine {
-                kind: kind.to_string(),
-                label: capitalize(&label),
-                amount: entry.text(entry.per_serving, &separator),
-                pct: Some(macro_percent(&shares, kind)),
-            })
+    let value = metadata.get("nutrition")?;
+    value.as_mapping()?;
+    // The rating of a card does not depend on the servings chosen, only on the recipe's own.
+    let servings = metadata
+        .get("servings")
+        .and_then(|v| {
+            v.as_u64()
+                .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
         })
-        .collect();
+        .filter(|&n| n > 0)
+        .map(|n| (n as f64, n as f64));
+    let panel = build_nutrition_panel(
+        Some(value),
+        metadata.get("weight"),
+        servings,
+        lang,
+        standard,
+    )?;
+    let link = link_of("nutrition", &panel, lang);
     Some(ListNutrition {
-        kcal: format!("{energy:.0}"),
-        arcs,
-        macros,
+        kcal: link.kcal?,
+        arcs: link.ring.unwrap_or_default(),
+        level: link.level,
+        status: link.status,
+        title: link.title,
         per_serving: crate::web::i18n::LOCALES.lookup(lang, "nutrition-per-serving"),
     })
 }
@@ -1600,9 +1753,12 @@ mod tests {
         assert_eq!(level(&uk, "sugar").as_deref(), Some("low"));
         let eu = panel(recipe, weight, servings, "eu");
         assert_eq!(level(&eu, "saturated").as_deref(), Some("neutral"));
-        assert_eq!(level(&eu, "sugar").as_deref(), Some("good"));
+        // a claim earned is marked, not called good
+        assert_eq!(level(&eu, "sugar").as_deref(), Some("claim"));
         let us = panel(recipe, weight, servings, "us");
-        assert_eq!(level(&us, "saturated").as_deref(), Some("high"));
+        // the FDA's 20 % of the daily value: a share of the daily value has no colour of approval
+        assert_eq!(level(&us, "saturated").as_deref(), Some("dv-high"));
+        assert_eq!(level(&us, "fib").as_deref(), Some("dv-high"));
         // the US card is the sodium, not the salt
         assert!(level(&us, "sodium").is_some() && level(&us, "salt").is_none());
         assert!(level(&eu, "salt").is_some() && level(&eu, "sodium").is_none());
@@ -1681,17 +1837,18 @@ mod tests {
                 ("low".into(), true),
                 ("mid".into(), false),
                 ("high".into(), true),
+                ("claim".into(), false),
                 ("neutral".into(), true)
             ]
         );
         // Without a weight every per-100 g rating is neutral: the legend is still there, only the blue is in use.
         let none = panel(recipe, None, Some((1.0, 1.0)), "uk");
-        assert_eq!(none.legend.len(), 4);
+        assert_eq!(none.legend.len(), 5);
         assert_eq!(none.legend.iter().filter(|i| i.used).count(), 1);
-        // the EU gives a green for a claim earned and nothing else: no amber, no red
+        // the EU marks a claim earned and nothing else: no amber, no red
         let eu = panel(recipe, Some("100g"), Some((1.0, 1.0)), "eu");
         let levels: Vec<&str> = eu.legend.iter().map(|i| i.level.as_str()).collect();
-        assert_eq!(levels, ["low", "neutral"]);
+        assert_eq!(levels, ["claim", "neutral"]);
         // each standard says in its own words how it rates
         let us = panel(recipe, Some("100g"), Some((1.0, 1.0)), "us");
         assert_ne!(eu.legend_label, uk.legend_label);
@@ -1699,16 +1856,49 @@ mod tests {
     }
 
     #[test]
-    fn low_and_rich_share_one_green_entry() {
-        // sugars 0.5 g per 100 g is low, fibre 8 g per 100 g is rich: both green, one entry.
+    fn a_low_rating_and_a_claim_earned_are_two_entries_and_the_claim_is_not_green() {
+        // sugars 0.5 g per 100 g is a green light, fibre 8 g per 100 g earns a claim: two different
+        // things, so two entries, and the claim has no colour of a traffic light
         let p = panel(
             "sugarContent: 0.5\nfiberContent: 8",
             Some("100g"),
             Some((1.0, 1.0)),
             "uk",
         );
-        assert_eq!(p.legend.iter().filter(|i| i.level == "low").count(), 1);
         assert!(p.legend.iter().find(|i| i.level == "low").unwrap().used);
+        assert!(p.legend.iter().find(|i| i.level == "claim").unwrap().used);
+        let fibre = p.cards.iter().find(|c| c.key == "fiberContent").unwrap();
+        assert_eq!(fibre.level, "claim");
+    }
+
+    #[test]
+    fn what_a_card_or_a_chip_says_is_never_a_verdict_on_health() {
+        // The words are the scheme's own (low, medium, high, a claim earned). A word that judges
+        // the food is an editorial position, which belongs to no standard file.
+        let lang = LanguageIdentifier::default();
+        for key in [
+            "nutrition-rating-low",
+            "nutrition-rating-medium",
+            "nutrition-rating-high",
+            "nutrition-rating-claim",
+            "nutrition-legend-low",
+            "nutrition-legend-medium",
+            "nutrition-legend-high",
+            "nutrition-legend-claim",
+            "nutrition-legend-traffic",
+            "nutrition-legend-dv-low",
+            "nutrition-legend-dv-high",
+            "nutrition-chip-all-low",
+            "nutrition-chip-worth",
+            "nutrition-chip-worth-high",
+            "nutrition-chip-rest",
+            "nutrition-help-rating-traffic",
+        ] {
+            let text = crate::web::i18n::LOCALES.lookup(&lang, key).to_lowercase();
+            for word in ["good", "bad", "poor", "health", "fine", "worth a look"] {
+                assert!(!text.contains(word), "{key}: {text}");
+            }
+        }
     }
 
     #[test]
@@ -1859,10 +2049,16 @@ sodiumContent: 560";
             uk_sodium.contains("120") && uk_sodium.contains("600") && uk_sodium.contains("mg"),
             "{uk_sodium}"
         );
-        assert!(tips("us")["tips"]["sodiumContent"]["rating"]
+        // the US text is the FDA's definition, named, and says nothing of what to choose
+        let us_sodium = tips("us")["tips"]["sodiumContent"]["rating"]
             .as_str()
             .unwrap()
-            .contains("limit"));
+            .to_string();
+        assert!(
+            us_sodium.starts_with("FDA") && us_sodium.contains('5') && us_sodium.contains("20"),
+            "{us_sodium}"
+        );
+        assert!(!us_sodium.contains("limit"), "{us_sodium}");
         // the sections of a bubble are labelled
         assert_eq!(eu["labels"]["what"], "What it is");
         // nothing in the data can close the script element it is written in
@@ -1889,5 +2085,97 @@ sodiumContent: 560";
                 );
             }
         }
+    }
+
+    fn link(
+        nutrition: &str,
+        weight: Option<&str>,
+        servings: Option<(f64, f64)>,
+        which: &str,
+    ) -> FamilyLink {
+        link_of(
+            "nutrition",
+            &panel(nutrition, weight, servings, which),
+            &LanguageIdentifier::default(),
+        )
+    }
+
+    #[test]
+    fn the_chip_takes_the_worst_rating_of_the_standard_in_use() {
+        let recipe = "saturatedFatContent: 6.2\nsugarContent: 7.5\nfiberContent: 14.5\nsalt: 1.4";
+        let (weight, servings) = (Some("720g"), Some((2.0, 2.0)));
+        // Under the UK a saturated fat of 31 % of the intake in a portion is red, the sugar green:
+        // one nutrient is named, with its rating in words, and the rest is said to be fine
+        let uk = link(recipe, weight, servings, "uk");
+        assert_eq!(uk.level, "high");
+        let status = uk.status.as_deref().unwrap();
+        assert!(
+            status.contains("Saturated fat") && status.contains("high"),
+            "{status}"
+        );
+        assert_eq!(uk.flagged[0].label, "Saturated fat");
+        assert!(uk.rest.is_some());
+        // the EU rates by claims, which only say good things: no colour, and no warning
+        let eu = link(recipe, weight, servings, "eu");
+        assert_eq!(eu.level, "");
+        assert!(eu.status.is_none() && eu.flagged.is_empty() && eu.rest.is_none());
+        // the energy and the servings are the page's own
+        assert_eq!(uk.kcal, None);
+        assert_eq!(uk.header, "for 2 servings");
+    }
+
+    #[test]
+    fn a_chip_counts_the_nutrients_at_the_worst_level() {
+        // 4 servings of 800 g: 1206 mg of sodium and 6.2 g of saturated fat are both over a fifth of
+        // the daily value in a serving
+        let us = link(
+            "sodiumContent: 1206\nsaturatedFatContent: 6.2\ncalories: 300",
+            Some("800g"),
+            Some((4.0, 4.0)),
+            "us",
+        );
+        // a share of the daily value has no colour of its own, and the words are the FDA's
+        assert_eq!(us.level, "");
+        let status = us.status.as_deref().unwrap();
+        assert!(status.contains('2') && status.contains("high"), "{status}");
+        assert!(
+            !status.contains("poor") && !status.contains("good"),
+            "{status}"
+        );
+        assert_eq!(us.flagged.len(), 2);
+        assert!(us.flagged.iter().all(|f| f.level.is_empty()));
+        assert!(us.rest.is_none());
+        assert_eq!(us.kcal.as_deref(), Some("300"));
+        assert_eq!(us.header, "for 4 servings \u{b7} 300 kcal per serving");
+    }
+
+    #[test]
+    fn a_chip_says_when_every_rated_nutrient_is_fine() {
+        let uk = link(
+            "saturatedFatContent: 0.5\nsugarContent: 1\nfiberContent: 3\nsalt: 0.1",
+            Some("500g"),
+            Some((1.0, 1.0)),
+            "uk",
+        );
+        assert_eq!(uk.level, "low", "{uk:?}");
+        assert_eq!(uk.status.as_deref(), Some("All low"));
+        assert!(uk.flagged.is_empty() && uk.rest.is_none());
+    }
+
+    #[test]
+    fn under_the_eu_a_chip_counts_the_nutrients_well_present() {
+        let eu = link("vitaminD: 12.5", Some("720g"), Some((2.0, 2.0)), "eu");
+        assert_eq!(eu.level, "neutral");
+        assert!(eu.status.as_deref().unwrap().contains("well present"));
+        assert!(eu.flagged.is_empty());
+    }
+
+    #[test]
+    fn a_chip_with_nothing_to_rate_is_only_the_energy() {
+        let chip = link("calories: 300", None, None, "eu");
+        assert_eq!(chip.level, "");
+        assert!(chip.status.is_none());
+        assert_eq!(chip.kcal.as_deref(), Some("300"));
+        assert_eq!(chip.header, "per serving");
     }
 }
