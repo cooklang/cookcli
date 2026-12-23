@@ -24,9 +24,22 @@ pub(crate) fn error_page(
     features: FeatureFlags,
     viewer: Viewer,
 ) -> axum::response::Response {
+    error_page_with_edit(lang, prefix, msg, None, features, viewer)
+}
+
+/// An error page that also offers to open `edit_url` in the editor.
+fn error_page_with_edit(
+    lang: LanguageIdentifier,
+    prefix: &str,
+    msg: impl std::fmt::Display,
+    edit_url: Option<String>,
+    features: FeatureFlags,
+    viewer: Viewer,
+) -> axum::response::Response {
     let template = ErrorTemplate {
         active: String::new(),
         error_message: super::private_paths::hide(&msg.to_string()),
+        edit_url,
         tr: Tr::new(lang),
         prefix: prefix.to_string(),
         static_mode: false,
@@ -46,6 +59,7 @@ pub fn ui() -> Router<Arc<AppState>> {
         .route("/random", get(random_recipe_page))
         .route("/random/{*path}", get(random_recipe_directory))
         .route("/recipe/{*path}", get(recipe_page))
+        .route("/detail/{family}/{*path}", get(family_page))
         .route("/search", get(search_page))
         .route("/edit/{*path}", get(edit_page))
         .route("/new", get(new_page).post(create_recipe))
@@ -431,6 +445,70 @@ async fn recipe_page(
         }
         Err(e) => {
             tracing::error!("Failed to build recipe template: {:?}", e);
+            // A recipe or menu with a mistake in it fails to build, but the
+            // editor opens it as text. Link there, or the only way to fix the
+            // file would be outside CookCLI.
+            let edit_url = (viewer.can_edit_recipes()
+                && matches!(
+                    recipe_file(&state.base_path, &path),
+                    Ok(RecipeFile::Existing(_))
+                ))
+            .then(|| {
+                format!(
+                    "{}/edit/{}",
+                    state.url_prefix,
+                    crate::util::encode_url_path(&path)
+                )
+            });
+            error_page_with_edit(lang, &state.url_prefix, &e, edit_url, features, viewer)
+        }
+    }
+}
+
+/// The page of one metadata family of a recipe, e.g. `/detail/nutrition/Soup`: what the recipe page
+/// only shows a chip of. Answers like the recipe's own page for a path that is not a recipe, and as
+/// a missing page when the recipe has no such family.
+async fn family_page(
+    Path((family, path)): Path<(String, String)>,
+    Query(query): Query<RecipeQuery>,
+    State(state): State<Arc<AppState>>,
+    Extension(lang): Extension<LanguageIdentifier>,
+    Extension(features): Extension<FeatureFlags>,
+    Extension(viewer): Extension<Viewer>,
+) -> axum::response::Response {
+    if !is_recipe_request(&path) {
+        let error = if is_request_path(&path) {
+            format!("Recipe not found: {path}")
+        } else {
+            format!("Invalid path: {path}")
+        };
+        tracing::error!("{error}");
+        return error_page(lang, &state.url_prefix, error, features, viewer);
+    }
+
+    let aisle_file = state.aisle_file();
+    let input = crate::web::builders::RecipeBuildInput {
+        base_path: &state.base_path,
+        url_prefix: &state.url_prefix,
+        recipe_path: &path,
+        aisle_path: aisle_file.as_ref(),
+        scale: query.scale.unwrap_or(1.0),
+        servings: query.servings,
+        lang: lang.clone(),
+        static_mode: false,
+        repo_url: None,
+        features,
+        viewer: viewer.clone(),
+    };
+    match crate::web::builders::build_family_page(input, &family) {
+        Ok(Some(template)) => template.into_response(),
+        Ok(None) => {
+            let error = format!("Recipe not found: {path}");
+            tracing::error!("{error}");
+            error_page(lang, &state.url_prefix, error, features, viewer)
+        }
+        Err(e) => {
+            tracing::error!("Failed to build family page: {:?}", e);
             error_page(lang, &state.url_prefix, &e, features, viewer)
         }
     }

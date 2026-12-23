@@ -131,7 +131,7 @@ fn depth_of(html: &str, key: &str) -> u32 {
 #[tokio::test]
 async fn the_fibre_sits_where_the_standard_in_the_cookie_puts_it() {
     let server = start_server().await;
-    let page = "/recipe/Bowl.cook?servings=2";
+    let page = "/detail/nutrition/Bowl.cook?servings=2";
 
     // The EU is the default: the fibre is next to the carbohydrates.
     let (status, _, eu) = get(&server, page, None).await;
@@ -165,7 +165,7 @@ async fn the_fibre_sits_where_the_standard_in_the_cookie_puts_it() {
 #[tokio::test]
 async fn the_percentages_follow_the_reference_intakes_of_the_standard() {
     let server = start_server().await;
-    let page = "/recipe/Bowl.cook?servings=2";
+    let page = "/detail/nutrition/Bowl.cook?servings=2";
     // 142 mg of calcium: 18 % of the EU's 800 mg, 11 % of the US's 1300 mg
     let (_, _, eu) = get(&server, page, Some("cook_standard=eu")).await;
     let (_, _, us) = get(&server, page, Some("cook_standard=us")).await;
@@ -182,8 +182,12 @@ async fn the_percentages_follow_the_reference_intakes_of_the_standard() {
 #[tokio::test]
 async fn a_cookie_that_names_no_standard_falls_back_to_the_default_one() {
     let server = start_server().await;
-    let (status, cookies, html) =
-        get(&server, "/recipe/Bowl.cook", Some("cook_standard=nowhere")).await;
+    let (status, cookies, html) = get(
+        &server,
+        "/detail/nutrition/Bowl.cook",
+        Some("cook_standard=nowhere"),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains(r#"<option value="eu" selected>"#));
     // the answer keeps the cookie alive with a standard that exists
@@ -220,7 +224,7 @@ async fn the_table_offers_every_standard_and_the_essential_table() {
     let server = start_server().await;
     let (status, _, html) = get(
         &server,
-        "/recipe/Bowl.cook?servings=2",
+        "/detail/nutrition/Bowl.cook?servings=2",
         Some("cook_standard=uk"),
     )
     .await;
@@ -255,7 +259,7 @@ async fn the_essential_table_is_chosen_in_the_same_list_and_keeps_the_default_st
     let server = start_server().await;
     let (status, cookies, html) = get(
         &server,
-        "/recipe/Bowl.cook?servings=2",
+        "/detail/nutrition/Bowl.cook?servings=2",
         Some("cook_standard=essential"),
     )
     .await;
@@ -281,6 +285,6 @@ async fn the_essential_table_is_chosen_in_the_same_list_and_keeps_the_default_st
     );
     assert!(prefs.contains(r#"setStandard('eu')" aria-pressed="false""#));
     // and a visitor who chose nothing gets the usual table
-    let (_, _, plain) = get(&server, "/recipe/Bowl.cook?servings=2", None).await;
+    let (_, _, plain) = get(&server, "/detail/nutrition/Bowl.cook?servings=2", None).await;
     assert!(!plain.contains("nutri-full is-simple"));
 }

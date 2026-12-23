@@ -127,6 +127,18 @@ pub fn parse_supported_language(s: &str) -> Option<LanguageIdentifier> {
         .cloned()
 }
 
+/// Clap value parser for a `--lang` option: a supported language or an error
+/// listing them.
+pub fn parse_lang_arg(s: &str) -> Result<LanguageIdentifier, String> {
+    parse_supported_language(s).ok_or_else(|| {
+        let supported: Vec<String> = SUPPORTED_LANGUAGES.iter().map(|l| l.to_string()).collect();
+        format!(
+            "unsupported language '{s}'. Supported: {}",
+            supported.join(", ")
+        )
+    })
+}
+
 /// Map an OS locale tag to a supported language, falling back to en-US.
 ///
 /// Accepts both BCP-47 tags ("fr-FR") and POSIX-style tags as found in

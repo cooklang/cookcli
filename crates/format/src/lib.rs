@@ -119,6 +119,96 @@ impl PaperSize {
     }
 }
 
+/// The words the text formatters write around a recipe.
+///
+/// [`Default`] is English, which is what the formatters without a `labels`
+/// parameter use. To render in another language, start from the default and
+/// replace the fields you have translations for:
+///
+/// ```
+/// let mut labels = cooklang_format::Labels::default();
+/// labels.ingredients = "Zutaten".into();
+/// ```
+///
+/// The metadata labels (`servings`, `prep_time`, ...) are written the way
+/// they read mid-sentence, as the terminal output prints them (`servings: 2`);
+/// the LaTeX and Typst formatters capitalise their first letter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Labels {
+    /// Heading of the ingredient list.
+    pub ingredients: String,
+    /// Heading of the cookware list.
+    pub cookware: String,
+    /// Heading of the steps in the terminal and Markdown formatters.
+    pub steps: String,
+    /// Heading of the steps in the LaTeX and Typst formatters.
+    pub instructions: String,
+    /// Heading of the description, where a formatter gives it one.
+    pub description: String,
+    /// Heading of an unnamed section; `%n` is replaced by its number.
+    pub section: String,
+    /// Marker for an optional ingredient or cookware item, without brackets.
+    pub optional: String,
+    /// Prefix of a note between steps.
+    pub note: String,
+    /// Prefix of an ingredient that refers to another recipe.
+    pub recipe: String,
+    /// Metadata label for the author.
+    pub author: String,
+    /// Metadata label for the source.
+    pub source: String,
+    /// Metadata label for a recipe's single time.
+    pub time: String,
+    /// Metadata label for the preparation time.
+    pub prep_time: String,
+    /// Metadata label for the cooking time.
+    pub cook_time: String,
+    /// Metadata label for preparation and cooking time together.
+    pub total_time: String,
+    /// Metadata label for the servings.
+    pub servings: String,
+}
+
+impl Default for Labels {
+    fn default() -> Self {
+        Self {
+            ingredients: "Ingredients".into(),
+            cookware: "Cookware".into(),
+            steps: "Steps".into(),
+            instructions: "Instructions".into(),
+            description: "Description".into(),
+            section: "Section %n".into(),
+            optional: "optional".into(),
+            note: "Note".into(),
+            recipe: "recipe".into(),
+            author: "author".into(),
+            source: "source".into(),
+            time: "time".into(),
+            prep_time: "prep time".into(),
+            cook_time: "cook time".into(),
+            total_time: "total time".into(),
+            servings: "servings".into(),
+        }
+    }
+}
+
+impl Labels {
+    /// [`Labels::section`] for section number `n`.
+    pub(crate) fn section(&self, n: usize) -> String {
+        self.section.replace("%n", &n.to_string())
+    }
+}
+
+/// `label` with its first letter upper-cased, for a label that starts a line.
+pub(crate) fn capitalized(label: &str) -> String {
+    let mut chars = label.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
 /// Render a recipe the way `cook recipe` prints it, into a `String`.
 ///
 /// Convenience over [`human::print_human`], which stays the primitive.

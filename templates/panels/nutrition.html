@@ -64,7 +64,7 @@
                 <div class="nutri-legend" role="note">
                     <span>{{ panel.legend_label }}</span>
                     {% for item in panel.legend %}
-                    <button type="button" class="nutri-legend-item{% if !item.used %} nutri-legend-off{% endif %}" data-rating="{% if item.level == "low" %}good{% else %}{{ item.level }}{% endif %}" aria-pressed="false"{% if !item.used %} disabled{% endif %}><i class="nutri-swatch nutri-card-{{ item.level }}"></i>{{ item.word }}</button>
+                    <button type="button" class="nutri-legend-item{% if !item.used %} nutri-legend-off{% endif %}" data-rating="{{ item.level }}" aria-pressed="false"{% if !item.used %} disabled{% endif %}><i class="nutri-swatch nutri-card-{{ item.level }}"></i>{{ item.word }}</button>
                     {% endfor %}
                 </div>
                 {% endif %}
@@ -75,19 +75,18 @@
 
                 <div class="nutri-foot">
                     <span>{% if panel.per_serving_only %}{{ panel.per_serving_label }}{% else %}{{ panel.for_label }} <b>{{ panel.servings }}</b> {{ tr.t("recipe-servings-label") }}{% match panel.kcal_per_serving %}{% when Some with (kcal) %} &middot; {{ kcal }} kcal {{ panel.per_serving_label }}{% when None %}{% endmatch %}{% endif %}</span>
-                    <button type="button" class="nutri-more" aria-expanded="false" aria-controls="nutrition-full" data-label-open="{{ panel.less_label }}" data-label-closed="{{ panel.full_table_label }}">{{ panel.full_table_label }}</button>
                 </div>
             </div>
         </div>
 
-        {#- The vitamins and minerals the standard's rule calls well present: behind the same button as the table. -#}
+        {#- The vitamins and minerals the standard's rule calls well present. -#}
         {% match panel.well_present %}
         {% when Some with (wp) %}
-        <div class="nutri-well" id="nutrition-well" hidden>
+        <div class="nutri-well" id="nutrition-well">
             <p class="nutri-well-title"><b>{{ wp.title }}</b> <span>{{ wp.rule }}</span></p>
             <ul class="nutri-cards nutri-well-tiles">
                 {% for t in wp.tiles %}
-                <li class="nutri-card nutri-card-good" data-key="{{ t.key }}">
+                <li class="nutri-card nutri-card-claim" data-key="{{ t.key }}">
                     <span class="nutri-card-head">{{ t.label }}</span>
                     <span class="nutri-card-value">{{ t.value }}</span>
                     {% match t.claim %}{% when Some with (claim) %}<span class="nutri-claim">{{ claim }}</span>{% when None %}{% endmatch %}
@@ -98,7 +97,7 @@
         {% when None %}
         {% endmatch %}
 
-        <div id="nutrition-full" class="nutri-full{% if panel.essential %} is-simple{% endif %}" data-col="tot" hidden>
+        <div id="nutrition-full" class="nutri-full{% if panel.essential %} is-simple{% endif %}" data-col="tot">
             {#- On a phone one column of values at a time, chosen here; wider screens show them all side by side. -#}
             {% if !panel.per_serving_only %}
             <div class="nutri-seg" role="radiogroup" aria-label="{{ panel.full_table_label }}">
@@ -165,7 +164,7 @@
         // What the reader chose survives the reload that follows a change of servings.
         // Kept per recipe: what was opened on one must not open on the next.
         var KEY = ':' + location.pathname;
-        var OPEN = 'cook-nutrition-open' + KEY, ACTIVE = 'cook-nutrition-active' + KEY, FOLDED = 'cook-nutrition-folded' + KEY;
+        var ACTIVE = 'cook-nutrition-active' + KEY, FOLDED = 'cook-nutrition-folded' + KEY;
         function save(key, value) {
             try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch (e) {}
         }
@@ -173,9 +172,7 @@
             try { return sessionStorage.getItem(key); } catch (e) { return null; }
         }
 
-        var more = root.querySelector('.nutri-more');
         var full = document.getElementById('nutrition-full');
-        var well = document.getElementById('nutrition-well');
         var table = document.getElementById('nutrition-table');
         var tbody = table.tBodies[0];
 
@@ -402,17 +399,8 @@
         window.addEventListener('resize', drawLines);
 
         // ---- the button that opens the table and the tiles behind it
-        function setOpen(open) {
-            more.setAttribute('aria-expanded', String(open));
-            more.textContent = more.getAttribute(open ? 'data-label-open' : 'data-label-closed');
-            full.hidden = !open;
-            if (well) well.hidden = !open;
-            save(OPEN, open ? '1' : '');
-            if (open) { applyFold(); drawLines(); }
-        }
-        more.addEventListener('click', function () { setOpen(more.getAttribute('aria-expanded') !== 'true'); });
         applyFold();
-        if (load(OPEN) === '1') setOpen(true);
+        drawLines();
 
         // Which column of values a phone shows: 100 g, per serving or the whole recipe.
         var seg = full.querySelector('.nutri-seg');
@@ -441,11 +429,8 @@
         var macros = new Set(), ratings = new Set();
         function ratingOf(el) {
             var cls = el.className || '';
-            if (/\bnutri-card-(low|good)\b/.test(cls)) return 'good';
-            if (/\bnutri-card-mid\b/.test(cls)) return 'mid';
-            if (/\bnutri-card-high\b/.test(cls)) return 'high';
-            if (/\bnutri-card-neutral\b/.test(cls)) return 'neutral';
-            return null;
+            var m = /\bnutri-card-(low|mid|high|claim|dv-low|dv-mid|dv-high|neutral)\b/.exec(cls);
+            return m ? m[1] : null;
         }
         function levelOf(el) {
             if (el.classList.contains('nutri-card')) return ratingOf(el);

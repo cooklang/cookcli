@@ -1,8 +1,8 @@
 use crate::build::links::relative_prefix;
 use crate::build::writer::write_html;
 use crate::web::builders::{
-    build_recipe_template, build_recipes_template, RecipeBuildInput, RecipeBuildOutput,
-    RecipesBuildInput,
+    build_family_page, build_recipe_template, build_recipes_template, RecipeBuildInput,
+    RecipeBuildOutput, RecipesBuildInput,
 };
 use crate::web::language::FeatureFlags;
 use crate::web::tags::{build_tag_template, build_tags_template, group_by_tag, TagsBuildInput};
@@ -116,6 +116,33 @@ fn compute_prefix(base_url: Option<&str>, relpath: &Utf8Path) -> String {
     }
 }
 
+/// What the builders take to make the page of a recipe of a static site. `recipe_path` is
+/// extension-less, so template URLs (e.g. the .cook download link) match the server convention
+/// without doubling the extension.
+fn recipe_input<'a>(
+    source: &'a Utf8Path,
+    url_prefix: &'a str,
+    recipe_path: &'a str,
+    aisle_path: Option<&'a Utf8PathBuf>,
+    lang: &LanguageIdentifier,
+    repo_url: Option<&str>,
+    features: FeatureFlags,
+) -> RecipeBuildInput<'a> {
+    RecipeBuildInput {
+        base_path: source,
+        url_prefix,
+        recipe_path,
+        aisle_path,
+        scale: 1.0,
+        servings: None,
+        lang: lang.clone(),
+        static_mode: true,
+        repo_url: repo_url.map(String::from),
+        features,
+        viewer: Default::default(),
+    }
+}
+
 /// Render a single recipe (or menu) page.
 ///
 /// Both `recipe/<path>.html` and `menu/<path>.html` sit at the same depth in
@@ -139,27 +166,35 @@ pub fn render_recipe(
     let provisional = Utf8PathBuf::from(format!("recipe/{trimmed}.html"));
     let prefix = compute_prefix(base_url, &provisional);
 
-    let kind = build_recipe_template(RecipeBuildInput {
-        base_path: source,
-        url_prefix: &prefix,
-        // Pass the extension-less path so template URLs (e.g. the .cook
-        // download link) match the server convention without doubling the
-        // extension.
-        recipe_path: trimmed,
-        aisle_path,
-        scale: 1.0,
-        servings: None,
-        lang: lang.clone(),
-        static_mode: true,
-        repo_url: repo_url.map(String::from),
-        features,
-        viewer: Default::default(),
-    })?;
+    let kind = build_recipe_template(recipe_input(
+        source, &prefix, trimmed, aisle_path, lang, repo_url, features,
+    ))?;
 
     match kind {
         RecipeBuildOutput::Recipe(t) => {
             let html = t.render()?;
-            write_html(output, &provisional, &html)
+            write_html(output, &provisional, &html)?;
+            // The pages of the metadata the recipe page only shows a chip of. They sit deeper in
+            // the tree than the recipe, so each has a prefix of its own.
+            for family in crate::web::family_renderers::PAGE_FAMILIES {
+                let page_path = Utf8PathBuf::from(format!("detail/{family}/{trimmed}.html"));
+                let page_prefix = compute_prefix(base_url, &page_path);
+                if let Some(page) = build_family_page(
+                    recipe_input(
+                        source,
+                        &page_prefix,
+                        trimmed,
+                        aisle_path,
+                        lang,
+                        repo_url,
+                        features,
+                    ),
+                    family,
+                )? {
+                    write_html(output, &page_path, &page.render()?)?;
+                }
+            }
+            Ok(())
         }
         RecipeBuildOutput::Menu(t) => {
             let menu_relpath = Utf8PathBuf::from(format!("menu/{trimmed}.html"));

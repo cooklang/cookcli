@@ -58,6 +58,7 @@ fn test_recipe_markdown_output() {
     Command::cargo_bin("cook")
         .unwrap()
         .current_dir(temp_dir.path())
+        .env("LC_ALL", "en_US.UTF-8")
         .arg("recipe")
         .arg("read")
         .arg("-f")

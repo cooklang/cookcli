@@ -460,14 +460,26 @@ Prefix a key with `.` to hide it from the recipe or menu page (it is hidden, not
 
 Two families are shown in a way of their own:
 
-- **`nutrition`**: a mapping is laid out as the [nutrition dashboard](#nutrition-table-per-serving-per-100-g-whole-recipe). The legacy list form keeps a line of icons, matched on the words of each entry, not on pieces of words: `kcal`, `cal`, `calories` or `energy` (flame), `protein` (meat), `lipid` or `fat` (droplet), `sugar` (candy), `fiber` or `fibre` (wheat). `calcium` is not energy.
+- **`nutrition`**: a mapping is a [chip on the recipe page](#the-nutrition-chip-and-page) and the [nutrition dashboard](#nutrition-table-per-serving-per-100-g-whole-recipe) on its own page. The legacy list form keeps a line of icons, matched on the words of each entry, not on pieces of words: `kcal`, `cal`, `calories` or `energy` (flame), `protein` (meat), `lipid` or `fat` (droplet), `sugar` (candy), `fiber` or `fibre` (wheat). `calcium` is not energy.
 - **`file`** (or `meta`, both work): `created-by`/`created-at`/`modified-by`/`modified-at` — person, calendar, pencil, and history icons respectively, with a translated `"Label: value"` line (e.g. `"Modified at: 2026-08-24"`, `"Modifié le : 2026-08-24"` in French, with the French space before `:`).
 
 Every other family (like `allergens` above) falls back to a generic rendering: list entries as-authored, mapping entries as `"field: value"`, no icon.
 
+### A page of its own for a family
+
+A family can have a page of its own, `/detail/<family>/<recipe>`, so the recipe page keeps to the recipe. Today only `nutrition` has one (`PAGE_FAMILIES` in `family_renderers/mod.rs`, and `has_page` on its renderer). The recipe page then shows a chip among the pills (time, servings...) in its place, which opens the page; the family's other panels stay under the tags. The chip links with the servings the recipe page is at (`?servings=4`, or `?scale=` for a recipe without servings), so the page shows the same, and the page links back the same way.
+
+A recipe without the family, a menu, a family without a page and a path that is not a recipe answer as a missing recipe does. The page can be read wherever the recipe can (a [recipes-only](#showing-guests-only-the-recipes) visitor included), and `cook build web` writes `detail/<family>/<recipe>.html` for each recipe that has one.
+
+### The nutrition chip and page
+
+The chip says the energy of a serving and the worst rating of the cards, which the standard in use gives, in the words of that scheme and never as a verdict on health. Only the UK has colours of its own, its traffic lights: the chip is green when no rated nutrient is worse than low ("All low"), amber or red when some is medium or high (one is named, several are counted: "Salt: medium", "2 × high"), and the colour is never alone: the icon (a check, a triangle, an exclamation mark) and the words change with it. The US gives a share of the daily value, which has no colour: the chip says "Sodium: high" or "2 × high" (20 % of the daily value or more, the FDA's word) in the plain style. The EU rates by claims, which say nothing against a food, so its chip has no colour and counts the vitamins and minerals well present. A recipe with nothing to rate shows the energy alone. Hovering or focusing the chip opens a bubble with the donut, the three macros, the nutrients that are not low and a link to the page (on a touch screen a tap opens the page at once).
+
+The page is the table below, open from the start: the donut, the cards, the vitamins and minerals well present and the full table, with the standard in a list above it (not on a static site, which cannot know the visitor's choice).
+
 ### Nutrition table: per serving, per 100 g, whole recipe
 
-When `nutrition:` is a mapping of numbers, the recipe page shows it as a table instead of a line of icons, with the values you wrote (per serving) next to the same values for the whole recipe at the servings the page is scaled to:
+When `nutrition:` is a mapping of numbers, the nutrition page shows it as a table instead of a line of icons, with the values you wrote (per serving) next to the same values for the whole recipe at the servings the page is scaled to:
 
 ```yaml
 servings: 4
@@ -490,12 +502,12 @@ What the page shows, for the servings chosen: a donut with the energy in the mid
 
 - **The tree of the table** comes from the standard. Energy first, then the families Macronutrients, Other components, Minerals and Vitamins, each holding what the recipe gives, nested as the norm nests them. The fibre sits next to the carbohydrates under the EU and the UK, inside them under the US; the carbohydrates are shown without the fibre where the norm gives them so, since the recipe's own figure [counts it in](#nutrients). What the standard's tree does not know stays visible, in a family called "Other data".
 - **The percentages** next to a per-serving value are the share of the standard's reference intake (the EU's 800 mg of calcium, the US's 1300 mg). A nutrient the standard has no reference for shows none.
-- **The cards are coloured by the standard's rating**: the UK's traffic lights per 100 g (green, amber, red), the EU's claims (a food that earns "low in sugars" or "source of fibre" is green, nothing is ever red), the US's share of the daily value per serving (5 % or less is low, 20 % or more is high; what is to limit is red when high, what is to get more of is green when high). Per-100 g ratings need `weight:`; without it those cards are blue (no rating). The legend under the cards says which colours are in use and how the standard rates.
+- **The cards say what the standard says, in its words**, and never that a food is good or bad for health: the UK's traffic lights per 100 g (low, medium, high, in green, amber and red, which are the scheme's own colours); the EU's claims (a food that earns "low in sugars" or "source of fibre" has its card marked "claim earned", and nothing is ever marked against it); the US's share of the daily value per serving (5 % or less is low, 20 % or more is high, for any nutrient the FDA names, with no colour of approval or of warning). Per-100 g ratings need `weight:`; without it those cards are plain (no rating). The legend under the cards says how the standard rates.
 - **Vitamins and minerals well present** get tiles of their own ("rich in", "source of") by the standard's rule: from 15 % and 30 % of the reference intake per 100 g under the EU and the UK, from 20 % of the daily value per serving under the US. What the norm says to limit (sodium) is never well present.
 - **Salt and sodium** are one quantity: the label of the norm gives one (the EU salt, the US sodium), so the card, the row and the percentage follow it, whichever the recipe wrote, using the standard's factor (salt = sodium × 2.5).
 - **Subtotals**: a family shows the sum of what is directly under it, in grams; minerals and vitamins add up to nothing worth saying, so they show none.
 
-The **More info** button opens the vitamin and mineral tiles and the table above (**Less info** closes them). Rows with rows below them fold, with **Collapse all** and **Expand all** above the table; the folded rows are remembered for the tab. On a phone the table shows one column of values at a time, picked with buttons above it (per 100 g, per serving, whole recipe), so it never scrolls sideways; wider screens show the columns side by side. On the recipe list, a card shows the donut with the three macros per serving, each with its share of the energy, when the recipe gives all three, and the plain kcal badge otherwise.
+Rows with rows below them fold, with **Collapse all** and **Expand all** above the table; the folded rows are remembered for the tab. On a phone the table shows one column of values at a time, picked with buttons above it (per 100 g, per serving, whole recipe), so it never scrolls sideways; wider screens show the columns side by side. On the recipe list, a card shows the donut with the three macros per serving, each with its share of the energy, when the recipe gives all three, and the plain kcal badge otherwise.
 
 **Choosing the standard** is done on the preferences page, next to the language: one button per file of the standards folder. The choice is kept in the `cook_standard` cookie (`eu` by default), like the language in `cook_lang`, so it belongs to the browser. The list also offers **Essentials** (`cook_standard=essential`), which is no standard: the table becomes a flat list of the eight basic rows with their icons, with no families, no tree and no reference intakes, while the cards and the legend keep following the default standard (`eu`). The same list sits above the full table of a recipe, at the right of the buttons that fold it; choosing there sets the same cookie.
 
@@ -554,7 +566,7 @@ The page reads more keys than that: `cholesterolContent` and `sodiumContent` (sc
 
 ### Recipe list page
 
-A recipe card, in the folder view and in the search results, shows the donut of the energy with the share of carbohydrates, fat and proteins when `nutrition:` gives those three and the energy, and otherwise a compact badge with the calories. The other custom families are only shown on the recipe page, to keep the cards compact.
+A recipe card, in the folder view and in the search results, shows the [chip](#the-nutrition-chip-and-page) of the recipe page in little when `nutrition:` is a mapping that gives the energy: the energy of a serving and the worst rating of the standard in use, with the donut when the recipe gives carbohydrates, fat and proteins. It is not a link, since the card is one. A list-form `nutrition:` gets a compact badge with the calories. The other custom families are only shown on the recipe page, to keep the cards compact.
 
 ### Standards: tree, reference intakes and ratings
 

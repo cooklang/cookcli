@@ -71,25 +71,28 @@
             {% endmatch %}
         </div>
         {% endif %}
+        {#- The chip of the recipe page, in little and without a link (the card is one): the energy of a
+            serving and the worst rating. -#}
         {% match item.nutrition_ring %}
         {% when Some with (n) %}
-        <div class="nutri-list mt-3">
-            <div class="nutri-ring nutri-ring-small" role="img" aria-label="{{ n.kcal }} kcal {{ n.per_serving }}">
-                <svg viewBox="0 0 36 36" aria-hidden="true">
-                    {% for arc in n.arcs %}
-                    <circle class="nutri-arc nutri-arc-{{ arc.kind }}" cx="18" cy="18" r="15.9155" fill="none" stroke-width="4.5"
-                            stroke-dasharray="{{ arc.dasharray }}" stroke-dashoffset="{{ arc.dashoffset }}"/>
-                    {% endfor %}
-                </svg>
-                <div class="nutri-ring-mid"><b>{{ n.kcal }}</b><span>kcal</span></div>
-            </div>
-            <ul class="nutri-macros">
-                {% for m in n.macros %}
-                <li><span><i class="nutri-dot nutri-dot-{{ m.kind }}"></i>{{ m.label }}</span><b><span class="nutri-amt">{{ m.amount }}</span>{% match m.pct %}{% when Some with (pct) %}<span class="nutri-sep">&middot;</span><span class="nutri-pct">{{ pct }} %</span>{% when None %}{% endmatch %}</b></li>
-                {% endfor %}
-            </ul>
-        </div>
-        <div class="nutri-list-note">{{ n.per_serving }}</div>
+        <p class="mt-3">
+            <span class="family-chip family-chip-card{% if !n.level.is_empty() %} family-chip-{{ n.level }}{% endif %}" title="{{ n.kcal }} kcal {{ n.per_serving }}">
+                <span class="family-chip-main">
+                    {% if !n.arcs.is_empty() %}
+                    <svg class="family-chip-ring" viewBox="0 0 36 36" aria-hidden="true">{% for arc in n.arcs %}<circle class="nutri-arc nutri-arc-{{ arc.kind }}" cx="18" cy="18" r="15.9155" fill="none" stroke-width="7" stroke-dasharray="{{ arc.dasharray }}" stroke-dashoffset="{{ arc.dashoffset }}"/>{% endfor %}</svg>
+                    {% endif %}
+                    <span><span class="sr-only">{{ n.title }}: </span><b>{{ n.kcal }}</b> kcal<span class="sr-only"> {{ n.per_serving }}</span></span>
+                </span>
+                {% match n.status %}
+                {% when Some with (status) %}
+                <span class="family-chip-status">
+                    {% let chip_level = n.level.as_str() %}{% include "panels/chip_icon.html" %}
+                    {{ status }}
+                </span>
+                {% when None %}
+                {% endmatch %}
+            </span>
+        </p>
         {% when None %}
         {% endmatch %}
     </div>
