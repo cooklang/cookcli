@@ -110,3 +110,22 @@ tags-filter = Filtrovat štítky
 tags-filter-empty = Tomuto filtru neodpovídá žádný štítek.
 tag-refine = Zúžit
 tag-refine-all = Zobrazit každý štítek
+
+## `cook recipe` output (human, Markdown, LaTeX, Typst). Metadata labels are
+## written as they read mid-sentence; LaTeX and Typst capitalise them.
+cli-recipe-ingredients = Ingredience
+cli-recipe-cookware = Nádobí
+cli-recipe-steps = Kroky
+cli-recipe-instructions = Postup
+cli-recipe-description = Popis
+cli-recipe-section = Část { $number }
+cli-recipe-optional = nepovinné
+cli-recipe-note = Poznámka
+cli-recipe-recipe = recept
+cli-recipe-author = autor
+cli-recipe-source = zdroj
+cli-recipe-time = čas
+cli-recipe-prep-time = doba přípravy
+cli-recipe-cook-time = doba vaření
+cli-recipe-total-time = celková doba
+cli-recipe-servings = porce

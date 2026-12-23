@@ -107,3 +107,22 @@ tags-filter = Schlagwörter filtern
 tags-filter-empty = Kein Schlagwort passt zu diesem Filter.
 tag-refine = Eingrenzen
 tag-refine-all = Alle Schlagwörter zeigen
+
+## `cook recipe` output (human, Markdown, LaTeX, Typst). Metadata labels are
+## written as they read mid-sentence; LaTeX and Typst capitalise them.
+cli-recipe-ingredients = Zutaten
+cli-recipe-cookware = Kochgeschirr
+cli-recipe-steps = Schritte
+cli-recipe-instructions = Anleitung
+cli-recipe-description = Beschreibung
+cli-recipe-section = Abschnitt { $number }
+cli-recipe-optional = optional
+cli-recipe-note = Notiz
+cli-recipe-recipe = Rezept
+cli-recipe-author = Autor
+cli-recipe-source = Quelle
+cli-recipe-time = Zeit
+cli-recipe-prep-time = Vorbereitungszeit
+cli-recipe-cook-time = Kochzeit
+cli-recipe-total-time = Gesamtzeit
+cli-recipe-servings = Portionen
