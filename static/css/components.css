@@ -563,7 +563,7 @@
     .metadata-original {
         background: var(--accent-soft);
         border-color: transparent;
-        color: var(--accent-ink);
+        color: var(--accent-text);
     }
     .metadata-original:hover {
         text-decoration: underline;
