@@ -6,7 +6,7 @@ mod sitemap;
 mod writer;
 
 use crate::util::resolve_to_absolute_path;
-use crate::web::language::{parse_supported_language, system_language, FeatureFlags};
+use crate::web::language::{parse_lang_arg, system_language, FeatureFlags};
 use crate::Context;
 use anyhow::{bail, Context as _, Result};
 use camino::Utf8PathBuf;
@@ -116,14 +116,6 @@ pub struct WebBuildArgs {
     /// GitLab Pages) can serve them directly. Images are skipped.
     #[arg(long)]
     pub compress: bool,
-}
-
-fn parse_lang_arg(s: &str) -> Result<LanguageIdentifier, String> {
-    parse_supported_language(s).ok_or_else(|| {
-        format!(
-            "unsupported language '{s}'. Supported: en-US, de-DE, nl-NL, fr-FR, es-ES, eu-ES, sv-SE, it-IT, ja-JP, el-GR, zh-CN, cs-CZ, ar-SA"
-        )
-    })
 }
 
 impl BuildArgs {

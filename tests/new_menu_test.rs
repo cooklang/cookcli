@@ -675,7 +675,7 @@ async fn the_planner_lays_a_plan_out_by_day() {
     let cells: Vec<&str> = plan.split("<li class=").skip(1).collect();
     assert!(cells[..3]
         .iter()
-        .all(|cell| cell.starts_with(r#""hidden md:block""#)));
+        .all(|cell| cell.starts_with(r#""hidden xl:block""#)));
     assert!(cells[3].contains(r#"data-date="2026-10-07""#));
     let thursday = cells[4];
     assert!(

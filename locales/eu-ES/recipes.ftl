@@ -109,3 +109,22 @@ tags-filter = Iragazi etiketak
 tags-filter-empty = Ez dago iragazki honekin bat datorren etiketarik.
 tag-refine = Fintu
 tag-refine-all = Erakutsi etiketa guztiak
+
+## `cook recipe` output (human, Markdown, LaTeX, Typst). Metadata labels are
+## written as they read mid-sentence; LaTeX and Typst capitalise them.
+cli-recipe-ingredients = Osagaiak
+cli-recipe-cookware = Tresnak
+cli-recipe-steps = Urratsak
+cli-recipe-instructions = Urratsak
+cli-recipe-description = Deskribapena
+cli-recipe-section = { $number }. atala
+cli-recipe-optional = aukerakoa
+cli-recipe-note = Oharra
+cli-recipe-recipe = errezeta
+cli-recipe-author = egilea
+cli-recipe-source = iturria
+cli-recipe-time = denbora
+cli-recipe-prep-time = prestaketa denbora
+cli-recipe-cook-time = kozinatze denbora
+cli-recipe-total-time = denbora guztira
+cli-recipe-servings = anoa

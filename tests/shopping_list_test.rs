@@ -655,3 +655,93 @@ fn test_shopping_list_extra_without_a_name_fails() {
         .failure()
         .stderr(predicate::str::contains("{2}"));
 }
+
+// -- `-o` extension picks the writer ----------------------------------------
+
+/// `cook shopping-list` writing `name` in `dir`, keeping the default
+/// (categorised) shape: these tests are about the writer the extension
+/// selects, not about `--plain`.
+fn shopping_list_written_to(dir: &std::path::Path, name: &str) -> Command {
+    let mut cmd = std::process::Command::new(assert_cmd::cargo::cargo_bin("cook"));
+    common::with_isolated_config(&mut cmd, dir);
+    cmd.current_dir(dir)
+        .arg("shopping-list")
+        .arg("--ignore-pantry")
+        .arg("-o")
+        .arg(name);
+    Command::from_std(cmd)
+}
+
+/// `-o list.yaml` wrote the human table, because only `.json` was ever
+/// inferred from the extension; `.yml` gets the same writer.
+/// https://github.com/cooklang/cookcli/issues/909
+#[test]
+fn test_shopping_list_yaml_extension_writes_yaml() {
+    let dir = week_dir();
+
+    for name in ["list.yaml", "list.yml"] {
+        shopping_list_written_to(dir.path(), name)
+            .arg("stew.cook")
+            .assert()
+            .success();
+    }
+    shopping_list_written_to(dir.path(), "list.json")
+        .arg("stew.cook")
+        .assert()
+        .success();
+
+    let yaml: serde_json::Value =
+        serde_yaml::from_str(&fs::read_to_string(dir.path().join("list.yaml")).unwrap())
+            .expect("`.yaml` output must parse as YAML");
+    let alias: serde_json::Value =
+        serde_yaml::from_str(&fs::read_to_string(dir.path().join("list.yml")).unwrap())
+            .expect("`.yml` output must parse as YAML");
+    let json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.path().join("list.json")).unwrap())
+            .expect("`.json` output must parse as JSON");
+
+    // The same document, which is what the two writers promise.
+    assert_eq!(yaml, json, "`.yaml` must describe what `.json` does");
+    assert_eq!(alias, yaml, "`.yml` is the same extension");
+    assert_eq!(yaml[0]["category"], "other", "{yaml}");
+    assert_eq!(yaml[0]["items"][0]["name"], "beans", "{yaml}");
+}
+
+/// The remaining extensions keep their own writers: `.md` markdown, `.txt`
+/// (and anything unrecognised) the human table.
+#[test]
+fn test_shopping_list_markdown_and_text_extensions() {
+    let dir = week_dir();
+
+    for name in ["list.md", "list.txt"] {
+        shopping_list_written_to(dir.path(), name)
+            .arg("stew.cook")
+            .assert()
+            .success();
+    }
+
+    let md = fs::read_to_string(dir.path().join("list.md")).unwrap();
+    assert!(md.contains("# other"), "{md}");
+    assert!(md.contains("- *200 g* beans"), "{md}");
+
+    let txt = fs::read_to_string(dir.path().join("list.txt")).unwrap();
+    assert!(txt.contains("[other]"), "{txt}");
+    assert!(txt.contains("beans"), "{txt}");
+    assert!(!txt.contains("# other"), "not markdown: {txt}");
+    assert!(!txt.contains("- *"), "not markdown: {txt}");
+}
+
+/// `--format` still wins over the extension, so a script that names the format
+/// keeps getting it whatever the file is called.
+#[test]
+fn test_shopping_list_format_flag_beats_extension() {
+    let dir = week_dir();
+
+    shopping_list_written_to(dir.path(), "list.yaml")
+        .args(["-f", "json", "stew.cook"])
+        .assert()
+        .success();
+
+    let written = fs::read_to_string(dir.path().join("list.yaml")).unwrap();
+    serde_json::from_str::<serde_json::Value>(&written).expect("`-f json` must win");
+}

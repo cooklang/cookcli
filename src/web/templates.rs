@@ -380,6 +380,9 @@ mod filters {
 pub struct ErrorTemplate {
     pub active: String,
     pub error_message: String,
+    /// Where to fix the file the error is about: a recipe that fails to parse
+    /// still opens in the editor, and without this link it could not be reached.
+    pub edit_url: Option<String>,
     pub tr: Tr,
     pub prefix: String,
     pub static_mode: bool,
