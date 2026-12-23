@@ -38,7 +38,7 @@
 use crate::{
     number::format_quantity_value,
     quantity::{grouped_quantity_fmt, ordered_components},
-    Style,
+    Labels, Style,
 };
 use std::{collections::HashMap, io, time::Duration};
 
@@ -144,6 +144,9 @@ type Result<T = ()> = std::result::Result<T, io::Error>;
 /// `style` decides whether ANSI escape codes survive. The rendering below
 /// always paints, so `Style::Plain` is `Style::Ansi` with the escapes
 /// removed, character for character.
+///
+/// The headings and labels are English; [`print_human_with_labels`] takes
+/// others.
 pub fn print_human(
     recipe: &Recipe,
     name: &str,
@@ -152,10 +155,31 @@ pub fn print_human(
     style: Style,
     writer: &mut impl io::Write,
 ) -> io::Result<()> {
+    print_human_with_labels(
+        recipe,
+        name,
+        scale,
+        converter,
+        style,
+        &Labels::default(),
+        writer,
+    )
+}
+
+/// [`print_human`] with the headings and labels taken from `labels`.
+pub fn print_human_with_labels(
+    recipe: &Recipe,
+    name: &str,
+    scale: f64,
+    converter: &Converter,
+    style: Style,
+    labels: &Labels,
+    writer: &mut impl io::Write,
+) -> io::Result<()> {
     // Strip at the writer rather than reaching for yansi's global switch: a
     // library must not mutate process-wide state that its callers share.
     if style.is_ansi() {
-        write_recipe(writer, recipe, name, scale, converter)
+        write_recipe(writer, recipe, name, scale, converter, labels)
     } else {
         write_recipe(
             &mut StripWriter::new(writer),
@@ -163,6 +187,7 @@ pub fn print_human(
             name,
             scale,
             converter,
+            labels,
         )
     }
 }
@@ -173,12 +198,13 @@ fn write_recipe(
     name: &str,
     scale: f64,
     converter: &Converter,
+    labels: &Labels,
 ) -> Result {
     header(w, recipe, name, scale)?;
-    metadata(w, recipe, converter)?;
-    ingredients(w, recipe, converter)?;
-    cookware(w, recipe, converter)?;
-    steps(w, recipe)?;
+    metadata(w, recipe, converter, labels)?;
+    ingredients(w, recipe, converter, labels)?;
+    cookware(w, recipe, converter, labels)?;
+    steps(w, recipe, labels)?;
     Ok(())
 }
 
@@ -267,7 +293,12 @@ fn tag_color(tag: &str) -> yansi::Color {
     }
 }
 
-fn metadata(w: &mut impl io::Write, recipe: &Recipe, converter: &Converter) -> Result {
+fn metadata(
+    w: &mut impl io::Write,
+    recipe: &Recipe,
+    converter: &Converter,
+    labels: &Labels,
+) -> Result {
     if let Some(desc) = recipe.metadata.description() {
         print_wrapped_with_options(w, desc, |o| {
             o.initial_indent("\u{2502} ").subsequent_indent("\u{2502}")
@@ -279,11 +310,11 @@ fn metadata(w: &mut impl io::Write, recipe: &Recipe, converter: &Converter) -> R
         |name: &str, value: &str| writeln!(w, "{}: {}", name.paint(styles().meta_key), value);
     if let Some(author) = recipe.metadata.author() {
         let text = author.name().or(author.url()).unwrap_or("-");
-        meta_fmt("author", text)?;
+        meta_fmt(&labels.author, text)?;
     }
     if let Some(source) = recipe.metadata.source() {
         let text = source.name().or(source.url()).unwrap_or("-");
-        meta_fmt("source", text)?;
+        meta_fmt(&labels.source, text)?;
     }
     if let Some(time) = recipe.metadata.time(converter) {
         let time_fmt = |t: u32| {
@@ -293,24 +324,24 @@ fn metadata(w: &mut impl io::Write, recipe: &Recipe, converter: &Converter) -> R
             )
         };
         match time {
-            cooklang::metadata::RecipeTime::Total(t) => meta_fmt("time", &time_fmt(t))?,
+            cooklang::metadata::RecipeTime::Total(t) => meta_fmt(&labels.time, &time_fmt(t))?,
             cooklang::metadata::RecipeTime::Composed {
                 prep_time,
                 cook_time,
             } => {
                 if let Some(p) = prep_time {
-                    meta_fmt("prep time", &time_fmt(p))?
+                    meta_fmt(&labels.prep_time, &time_fmt(p))?
                 }
                 if let Some(c) = cook_time {
-                    meta_fmt("cook time", &time_fmt(c))?;
+                    meta_fmt(&labels.cook_time, &time_fmt(c))?;
                 }
-                meta_fmt("total time", &time_fmt(time.total()))?;
+                meta_fmt(&labels.total_time, &time_fmt(time.total()))?;
             }
         }
     }
 
     if let Some(servings) = recipe.metadata.servings() {
-        meta_fmt("servings", &servings.to_string())?;
+        meta_fmt(&labels.servings, &servings.to_string())?;
     }
 
     for (key, value) in recipe.metadata.map.iter().filter_map(|(key, value)| {
@@ -331,11 +362,16 @@ fn metadata(w: &mut impl io::Write, recipe: &Recipe, converter: &Converter) -> R
     Ok(())
 }
 
-fn ingredients(w: &mut impl io::Write, recipe: &Recipe, converter: &Converter) -> Result {
+fn ingredients(
+    w: &mut impl io::Write,
+    recipe: &Recipe,
+    converter: &Converter,
+    labels: &Labels,
+) -> Result {
     if recipe.ingredients.is_empty() {
         return Ok(());
     }
-    writeln!(w, "Ingredients:")?;
+    writeln!(w, "{}:", labels.ingredients)?;
 
     // Group ingredients by display name and merge quantities
     let mut grouped: HashMap<String, (cooklang::quantity::GroupedQuantity, Vec<&Ingredient>)> =
@@ -379,7 +415,8 @@ fn ingredients(w: &mut impl io::Write, recipe: &Recipe, converter: &Converter) -
             let sep = crate::REFERENCE_SEPARATOR;
             let path = igr.reference.as_ref().unwrap().components.join(sep);
             row.add_ansi_cell(
-                format!("(recipe: {}{}{})", path, sep, igr.name).paint(styles().reference_marker),
+                format!("({}: {}{}{})", labels.recipe, path, sep, igr.name)
+                    .paint(styles().reference_marker),
             );
         } else {
             row.add_cell("");
@@ -388,7 +425,7 @@ fn ingredients(w: &mut impl io::Write, recipe: &Recipe, converter: &Converter) -
         // Mark as optional only if ALL occurrences are optional
         let all_optional = ingredients.iter().all(|igr| igr.modifiers().is_optional());
         if all_optional {
-            row.add_ansi_cell("(optional)".paint(styles().opt_marker));
+            row.add_ansi_cell(format!("({})", labels.optional).paint(styles().opt_marker));
         } else {
             row.add_cell("");
         }
@@ -423,11 +460,16 @@ fn ingredients(w: &mut impl io::Write, recipe: &Recipe, converter: &Converter) -
     writeln!(w)
 }
 
-fn cookware(w: &mut impl io::Write, recipe: &Recipe, converter: &Converter) -> Result {
+fn cookware(
+    w: &mut impl io::Write,
+    recipe: &Recipe,
+    converter: &Converter,
+    labels: &Labels,
+) -> Result {
     if recipe.cookware.is_empty() {
         return Ok(());
     }
-    writeln!(w, "Cookware:")?;
+    writeln!(w, "{}:", labels.cookware)?;
     let mut table = Table::new("  {:<} {:<}    {:<} {:<}");
     for item in recipe
         .cookware
@@ -436,9 +478,9 @@ fn cookware(w: &mut impl io::Write, recipe: &Recipe, converter: &Converter) -> R
     {
         let mut row = Row::new().with_cell(item.display_name()).with_cell(
             if item.modifiers().is_optional() {
-                "(optional)"
+                format!("({})", labels.optional)
             } else {
-                ""
+                String::new()
             },
         );
 
@@ -461,8 +503,8 @@ fn cookware(w: &mut impl io::Write, recipe: &Recipe, converter: &Converter) -> R
     Ok(())
 }
 
-fn steps(w: &mut impl io::Write, recipe: &Recipe) -> Result {
-    writeln!(w, "Steps:")?;
+fn steps(w: &mut impl io::Write, recipe: &Recipe, labels: &Labels) -> Result {
+    writeln!(w, "{}:", labels.steps)?;
     for (section_index, section) in recipe.sections.iter().enumerate() {
         if recipe.sections.len() > 1 {
             writeln!(
@@ -513,7 +555,8 @@ fn steps(w: &mut impl io::Write, recipe: &Recipe) -> Result {
                         writeln!(w)?;
                         // Format as a note with a visual indicator
                         let note_style = yansi::Style::new().italic().fg(yansi::Color::Blue);
-                        let note_prefix = "📝 Note: ".paint(note_style);
+                        let note_prefix = format!("📝 {}: ", labels.note);
+                        let note_prefix = note_prefix.paint(note_style);
                         let note_indent = "           ";
                         let paragraphs: Vec<&str> = t.trim().split('\n').collect();
                         for (i, paragraph) in paragraphs.iter().enumerate() {

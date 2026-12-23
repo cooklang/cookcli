@@ -34,6 +34,7 @@ use crate::number::format_quantity_with_unit;
 use crate::quantity::grouped_quantity_fmt;
 use std::{fmt::Write, io};
 
+use crate::Labels;
 use cooklang::{
     convert::Converter,
     metadata::Metadata,
@@ -93,6 +94,8 @@ pub(crate) struct Options {
     pub(crate) heading: Headings,
     /// Text to write when an ingredient or cookware item is optional
     pub(crate) optional_marker: String,
+    /// Text in front of a note between steps
+    pub(crate) note_label: String,
 }
 
 impl Default for Options {
@@ -105,6 +108,25 @@ impl Default for Options {
             front_matter_name: FrontMatterName::default(),
             heading: Headings::default(),
             optional_marker: "(optional)".to_string(),
+            note_label: "Note".to_string(),
+        }
+    }
+}
+
+impl Options {
+    /// The default options with every generated text taken from `labels`.
+    fn with_labels(labels: &Labels) -> Self {
+        Self {
+            heading: Headings {
+                section: labels.section.clone(),
+                ingredients: labels.ingredients.clone(),
+                cookware: labels.cookware.clone(),
+                steps: labels.steps.clone(),
+                description: labels.description.clone(),
+            },
+            optional_marker: format!("({})", labels.optional),
+            note_label: labels.note.clone(),
+            ..Self::default()
         }
     }
 }
@@ -228,6 +250,19 @@ pub fn print_md(
     writer: impl io::Write,
 ) -> io::Result<()> {
     print_md_with_options(recipe, name, scale, &Options::default(), converter, writer)
+}
+
+/// [`print_md`] with the headings and labels taken from `labels`.
+pub fn print_md_with_labels(
+    recipe: &Recipe,
+    name: &str,
+    scale: f64,
+    converter: &Converter,
+    labels: &Labels,
+    writer: impl io::Write,
+) -> io::Result<()> {
+    let opts = Options::with_labels(labels);
+    print_md_with_options(recipe, name, scale, &opts, converter, writer)
 }
 
 /// Writes a recipe in Markdown format
@@ -454,7 +489,12 @@ fn w_section(
                 } else {
                     // Format as a note with blockquote style — the text
                     // follows `**Note:**`, so it is mid-line.
-                    writeln!(w, "> **Note:** {}", escape_md_at(text.trim(), false))?
+                    writeln!(
+                        w,
+                        "> **{}:** {}",
+                        escape_md_at(&opts.note_label, false),
+                        escape_md_at(text.trim(), false)
+                    )?
                 }
             }
         };
