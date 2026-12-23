@@ -236,9 +236,14 @@ fn forbid(url_prefix: &str, request: &Request, viewer: Viewer) -> Response {
         .copied()
         .unwrap_or_default();
     let message = tr(request).t("role-forbidden");
-    let page =
-        crate::server::ui::error_page(language(request), url_prefix, message, features, viewer);
-    (StatusCode::FORBIDDEN, page).into_response()
+    crate::server::ui::error_page(
+        StatusCode::FORBIDDEN,
+        language(request),
+        url_prefix,
+        message,
+        features,
+        viewer,
+    )
 }
 
 /// The language the visitor asked for, as `language_middleware` found it.
