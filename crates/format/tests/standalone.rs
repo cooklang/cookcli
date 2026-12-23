@@ -70,3 +70,74 @@ fn renders_every_format_the_crate_advertises() {
     cooklang_format::cooklang_source::print_cooklang(&recipe, &mut buf).expect("cooklang");
     assert!(!buf.is_empty(), "cooklang output is empty");
 }
+
+/// Every text formatter takes its headings from `Labels`, and the typeset ones
+/// escape them like any other text.
+#[test]
+fn labels_replace_the_english_headings() {
+    let parser = CooklangParser::new(Extensions::empty(), Converter::default());
+    let recipe = parse(&parser);
+    let conv = parser.converter();
+
+    let mut labels = cooklang_format::Labels::default();
+    labels.ingredients = "Zutaten".into();
+    labels.cookware = "Kochgeschirr".into();
+    labels.steps = "Schritte".into();
+    labels.instructions = "Anleitung & Tipps".into();
+
+    let mut buf = Vec::new();
+    cooklang_format::human::print_human_with_labels(
+        &recipe,
+        "Tea",
+        1.0,
+        conv,
+        Style::Plain,
+        &labels,
+        &mut buf,
+    )
+    .expect("human");
+    let human = String::from_utf8(buf).unwrap();
+    for heading in ["Zutaten:", "Kochgeschirr:", "Schritte:"] {
+        assert!(human.contains(heading), "{heading} missing from:\n{human}");
+    }
+    assert!(!human.contains("Ingredients"), "{human}");
+
+    let mut buf = Vec::new();
+    cooklang_format::markdown::print_md_with_labels(&recipe, "Tea", 1.0, conv, &labels, &mut buf)
+        .expect("markdown");
+    let md = String::from_utf8(buf).unwrap();
+    assert!(md.contains("## Zutaten"), "{md}");
+    assert!(md.contains("## Schritte"), "{md}");
+
+    let mut buf = Vec::new();
+    cooklang_format::latex::print_latex_with_labels(
+        &recipe,
+        "Tea",
+        1.0,
+        conv,
+        &mut buf,
+        PaperSize::A4,
+        MARGIN,
+        &labels,
+    )
+    .expect("latex");
+    let latex = String::from_utf8(buf).unwrap();
+    assert!(latex.contains(r"\section*{Zutaten}"), "{latex}");
+    assert!(latex.contains(r"\section*{Anleitung \& Tipps}"), "{latex}");
+
+    let mut buf = Vec::new();
+    cooklang_format::typst::print_typst_with_labels(
+        &recipe,
+        "Tea",
+        1.0,
+        conv,
+        &mut buf,
+        PaperSize::A4,
+        MARGIN,
+        &labels,
+    )
+    .expect("typst");
+    let typst = String::from_utf8(buf).unwrap();
+    assert!(typst.contains("== Zutaten"), "{typst}");
+    assert!(typst.contains(r"== Anleitung \& Tipps"), "{typst}");
+}

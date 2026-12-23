@@ -104,3 +104,22 @@ tags-filter = 筛选标签
 tags-filter-empty = 没有符合此筛选条件的标签。
 tag-refine = 缩小范围
 tag-refine-all = 显示全部标签
+
+## `cook recipe` output (human, Markdown, LaTeX, Typst). Metadata labels are
+## written as they read mid-sentence; LaTeX and Typst capitalise them.
+cli-recipe-ingredients = 食材
+cli-recipe-cookware = 厨具
+cli-recipe-steps = 步骤
+cli-recipe-instructions = 做法
+cli-recipe-description = 描述
+cli-recipe-section = 第 { $number } 部分
+cli-recipe-optional = 可选
+cli-recipe-note = 备注
+cli-recipe-recipe = 食谱
+cli-recipe-author = 作者
+cli-recipe-source = 来源
+cli-recipe-time = 时间
+cli-recipe-prep-time = 准备时间
+cli-recipe-cook-time = 烹饪时间
+cli-recipe-total-time = 总时间
+cli-recipe-servings = 份数

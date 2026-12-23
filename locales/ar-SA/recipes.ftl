@@ -119,3 +119,22 @@ tags-filter = تصفية الوسوم
 tags-filter-empty = لا يوجد وسم يطابق هذا الفلتر.
 tag-refine = تضييق النتائج
 tag-refine-all = عرض كل الوسوم
+
+## `cook recipe` output (human, Markdown, LaTeX, Typst). Metadata labels are
+## written as they read mid-sentence; LaTeX and Typst capitalise them.
+cli-recipe-ingredients = المكوّنات
+cli-recipe-cookware = أدوات الطبخ
+cli-recipe-steps = الخطوات
+cli-recipe-instructions = طريقة التحضير
+cli-recipe-description = الوصف
+cli-recipe-section = القسم { $number }
+cli-recipe-optional = اختياري
+cli-recipe-note = ملاحظة
+cli-recipe-recipe = وصفة
+cli-recipe-author = المؤلف
+cli-recipe-source = المصدر
+cli-recipe-time = الوقت
+cli-recipe-prep-time = وقت التحضير
+cli-recipe-cook-time = وقت الطهي
+cli-recipe-total-time = الوقت الإجمالي
+cli-recipe-servings = الحصص

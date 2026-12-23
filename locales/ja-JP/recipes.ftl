@@ -95,3 +95,22 @@ tags-filter = タグを絞り込む
 tags-filter-empty = この条件に一致するタグはありません。
 tag-refine = 絞り込み
 tag-refine-all = すべてのタグを表示
+
+## `cook recipe` output (human, Markdown, LaTeX, Typst). Metadata labels are
+## written as they read mid-sentence; LaTeX and Typst capitalise them.
+cli-recipe-ingredients = 材料
+cli-recipe-cookware = 調理器具
+cli-recipe-steps = 手順
+cli-recipe-instructions = 作り方
+cli-recipe-description = 説明
+cli-recipe-section = セクション { $number }
+cli-recipe-optional = 任意
+cli-recipe-note = メモ
+cli-recipe-recipe = レシピ
+cli-recipe-author = 作者
+cli-recipe-source = 出典
+cli-recipe-time = 時間
+cli-recipe-prep-time = 準備時間
+cli-recipe-cook-time = 調理時間
+cli-recipe-total-time = 合計時間
+cli-recipe-servings = 人数
