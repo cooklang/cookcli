@@ -1125,16 +1125,10 @@
     }
 
     /* ---------- Metadata panels (file, allergens, ...) ---------- */
-    /* A frame like the Ingredients card, as wide as the page, with the title
-       on its top border so no column is spent on a label. */
-    .panel-frame {
-        margin: 0; min-width: 0; width: 100%; max-width: 100%;
-        padding: .375rem .875rem .75rem;
-        border: 1px solid var(--border); border-radius: var(--radius-card);
-        background: var(--surface); box-shadow: var(--shadow-card);
-    }
-    .panel-frame > legend {
-        padding: 0 .375rem; margin-left: -.25rem;
+    /* A family is one line: its title in small capitals, then its chips, with no frame
+       around it, and several families share a line when they fit. */
+    .panel-line { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .625rem; min-width: 0; max-width: 100%; }
+    .panel-line-label {
         font-size: var(--text-meta); line-height: 1.2; letter-spacing: .06em;
         text-transform: uppercase; color: var(--text-muted);
     }
