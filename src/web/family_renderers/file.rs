@@ -73,6 +73,15 @@ fn event(
 pub(super) struct FileRender;
 
 impl FamilyRenderer for FileRender {
+    fn chip_icon(&self) -> Option<&'static str> {
+        Some(ICON_HISTORY)
+    }
+
+    /// The text says whose it is (`Modified on 2026-08-24`), no family name.
+    fn chip_names_family(&self) -> bool {
+        false
+    }
+
     fn mapping_icon(&self, field: &str) -> Option<&'static str> {
         match field.to_lowercase().replace('_', "-").as_str() {
             "created-by" => Some(ICON_USER),
@@ -132,26 +141,25 @@ impl FamilyRenderer for FileRender {
                 });
             }
         };
-        push(
-            ICON_CALENDAR,
-            event(
-                lang,
-                "meta-created-at",
-                "meta-created-by",
-                get("created-at"),
-                get("created-by"),
-            ),
+        let created = event(
+            lang,
+            "meta-created-at",
+            "meta-created-by",
+            get("created-at"),
+            get("created-by"),
         );
-        push(
-            ICON_HISTORY,
-            event(
-                lang,
-                "meta-modified-at",
-                "meta-modified-by",
-                get("modified-at"),
-                get("modified-by"),
-            ),
+        let modified = event(
+            lang,
+            "meta-modified-at",
+            "meta-modified-by",
+            get("modified-at"),
+            get("modified-by"),
         );
+        // The chip shows the last thing that happened to the file: its last
+        // change, or else its creation.
+        let latest = modified.clone().or_else(|| created.clone());
+        push(ICON_CALENDAR, created);
+        push(ICON_HISTORY, modified);
         push(
             ICON_GLOBE,
             get("source-locale").map(|code| {
@@ -178,9 +186,13 @@ impl FamilyRenderer for FileRender {
         }
 
         (!items.is_empty()).then(|| {
+            let chip_text = latest.unwrap_or_else(|| self.chip_text(&items));
             FamilyPanel::File(MetaListFamily {
                 label: crate::web::i18n::LOCALES.lookup(lang, "meta-file-title"),
                 note: None,
+                chip_icon: self.chip_icon().map(str::to_string),
+                chip_label: None,
+                chip_text,
                 items,
             })
         })
@@ -242,6 +254,15 @@ mod tests {
         assert_eq!(family.items.len(), 2);
         assert!(family.items[0].text.ends_with(" en"));
         assert!(family.items[1].text.contains("reviewed"));
+    }
+
+    #[test]
+    fn the_chip_shows_the_last_change_or_else_the_creation() {
+        let family = panel_of("created-at: 2026-08-20\nmodified-at: 2026-08-24").unwrap();
+        assert!(family.chip_text.contains("2026-08-24"));
+        assert!(family.chip_label.is_none());
+        let family = panel_of("created-at: 2026-08-20\ncreated-by: Yannick").unwrap();
+        assert!(family.chip_text.contains("2026-08-20"));
     }
 
     #[test]

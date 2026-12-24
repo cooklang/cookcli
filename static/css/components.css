@@ -1113,7 +1113,7 @@
     /* ---------- Metadata panels (file, allergens, nutrition, ...) ---------- */
     /* A frame like the Ingredients card, as wide as the page, with the title
        on its top border so no column is spent on a label. The nutrition panel of its
-       page is the one that still uses it. */
+       page is the one that still uses it; the other families are chips. */
     .panel-frame {
         margin: 0; min-width: 0; width: 100%; max-width: 100%;
         padding: .375rem .875rem .75rem;
@@ -1125,13 +1125,33 @@
         font-size: var(--text-meta); line-height: 1.2; letter-spacing: .06em;
         text-transform: uppercase; color: var(--text-muted);
     }
-    /* A family of the recipe page is one line: its title in small capitals, then its chips,
-       with no frame around it, and several families share a line when they fit. */
-    .panel-line { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .625rem; min-width: 0; max-width: 100%; }
-    .panel-line-label {
+    /* A family of the recipe page is one chip in the row of pills; hovering or focusing it, or
+       tapping it, opens a bubble that lists every entry. */
+    .list-chip-wrap { position: relative; display: inline-flex; max-width: 100%; }
+    .list-chip { gap: .5rem; cursor: pointer; font-family: inherit; color: inherit; }
+    .list-chip:hover, .list-chip-wrap.is-open .list-chip { border-color: var(--accent); }
+    .list-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .list-chip-icon { display: inline-flex; flex: none; width: 1rem; height: 1rem; color: var(--accent); }
+    .list-chip-icon svg { width: 100%; height: 100%; margin: 0; }
+    .list-chip-label { color: var(--text-muted); }
+    .list-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .list-chip-tip {
+        position: absolute; z-index: 40; top: calc(100% + .375rem); left: 0; width: min(22rem, calc(100vw - 2rem));
+        display: none; flex-direction: column; gap: .5rem; padding: .875rem 1rem;
+        background: var(--surface); color: var(--text); border: 1px solid var(--border);
+        border-radius: var(--radius-card); box-shadow: var(--shadow-overlay);
+        font-size: var(--text-meta); line-height: 1.45; text-align: left;
+    }
+    /* A strip above the bubble bridges the gap to the chip, so the pointer can reach it. */
+    .list-chip-tip::before { content: ""; position: absolute; left: 0; right: 0; top: -.5rem; height: .5rem; }
+    .list-chip-wrap.is-open .list-chip-tip, .list-chip-wrap:has(:focus-visible) .list-chip-tip { display: flex; }
+    @media (hover: hover) { .list-chip-wrap:hover .list-chip-tip { display: flex; } }
+    .list-chip-tip-title {
         font-size: var(--text-meta); line-height: 1.2; letter-spacing: .06em;
         text-transform: uppercase; color: var(--text-muted);
     }
+    .list-chip-entry { display: flex; align-items: center; gap: .625rem; min-width: 0; }
+    @media print { .list-chip-wrap { display: none; } }
 
     /* ---------- Nutrition panel and card ---------- */
     /* The block is as wide as its content, and the open table fills exactly that width:
