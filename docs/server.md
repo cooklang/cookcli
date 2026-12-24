@@ -423,7 +423,7 @@ a note.
 
 ## Custom Metadata Families
 
-Beyond the [standard Cooklang metadata keys](https://cooklang.org/docs/spec/#canonical-metadata) (`servings`, `time`, `course`, `author`, ...), any YAML frontmatter key whose value is a **list** or a **mapping** is shown on the recipe page as its own line below the tags, grouped by key — one line per family. This works for any such key — e.g. `allergens:` below renders as its own "Allergens" line automatically, with no code changes required.
+Beyond the [standard Cooklang metadata keys](https://cooklang.org/docs/spec/#canonical-metadata) (`servings`, `time`, `course`, `author`, ...), any YAML frontmatter key whose value is a **list** or a **mapping** is shown on the recipe page as one chip in the row of pills (servings, time, source), grouped by key — one chip per family. The chip says the first entry and how many others there are (`vegan +2`); hovering or focusing it, or tapping it, opens a bubble that lists every entry. This works for any such key — e.g. `allergens:` below gets its own "Allergens" chip automatically, with no code changes required.
 
 ```yaml
 ---
@@ -450,11 +450,15 @@ allergens:
 
 Prefix a key with `.` to hide it from the recipe or menu page (it is hidden, not private: the key still goes out in the API and in the exports): `.internal-notes:` hides the whole family; inside a mapping, `.entry:` hides just that one entry while the rest of the family still shows. `tags` is never treated as a custom family — it keeps its own dedicated row above, and can't be hidden this way.
 
-### Specific renderers: `file`/`meta`
+### The chip and its bubble
 
-The **`file`** family (or `meta`, both work) gets dedicated icons, matched on its fields: `created-by`/`created-at`/`modified-by`/`modified-at` — person, calendar, pencil, and history icons respectively, with a translated `"Label: value"` line (e.g. `"Modified at: 2026-08-24"`, `"Modifié le : 2026-08-24"` in French, with the French space before `:`).
+The chip of a family is in the row of pills, so a recipe spends no more room on it than on its servings. A pointer that can hover opens the bubble when it is over the chip, and the pointer can move down into the bubble; the keyboard opens it on focus and Escape closes it; a tap or a click keeps it open until another tap, the same chip again, or Escape, and only one bubble is open at a time. Nothing is only in the bubble that the chip does not hint at: the chip always shows the first entry, and its icon says what the family is.
 
-Every other family (like `allergens` above) falls back to a generic rendering: list entries as-authored, mapping entries as `"field: value"`, no icon. Adding a specific renderer means adding a case in `src/web/family_renderers/mod.rs`'s `renderer_for` plus a small renderer file next to `file.rs` — there's no filename-based auto-discovery (Rust has no runtime filesystem scanning for this), so that match statement is always the definitive list of which families get special treatment.
+### Specific renderers: `file`/`meta`, `allergens`
+
+A renderer decides what its chip shows: its icon, whether it names the family, and its short text. The **`allergens`** family is safety information, so its chip writes the first two allergens itself (`eggs, soy +2`) and counts the rest, readable without hovering or tapping. The **`file`** family (or `meta`, both work) shows its last change on the chip (`Modified on 2026-08-24 · Yannick`), or its creation when it was never modified, and gets dedicated icons, matched on its fields: `created-by`/`created-at`/`modified-by`/`modified-at` — person, calendar, pencil, and history icons respectively, with a translated `"Label: value"` line (e.g. `"Modified at: 2026-08-24"`, `"Modifié le : 2026-08-24"` in French, with the French space before `:`).
+
+Every other family falls back to a generic rendering: list entries as-authored, mapping entries as `"field: value"`, a list icon, and a chip that names the family before its first entry. Adding a specific renderer means adding a case in `src/web/family_renderers/mod.rs`'s `renderer_for` plus a small renderer file next to `file.rs` — there's no filename-based auto-discovery (Rust has no runtime filesystem scanning for this), so that match statement is always the definitive list of which families get special treatment.
 
 ### A page of its own for a family
 
@@ -464,7 +468,7 @@ No family has one yet: a renderer joins by saying `has_page`, by giving the chip
 
 ### File information
 
-The `file:` family (or `meta:`) shows one chip per event instead of one per key, in a frame titled "File":
+The `file:` family (or `meta:`) shows one entry per event instead of one per key, in the bubble of its chip, titled "File":
 
 ```yaml
 file:
@@ -479,4 +483,4 @@ file:
 - **Modified on 2026-08-24 · Yannick** from `modified-at` and `modified-by`.
 - **Translated from en** from `source-locale`, the language the recipe was in before it was translated.
 
-A key that is absent leaves its chip out (a recipe with only `modified-at` and `modified-by` shows one chip). Dates are shown as written. Any other key of the family keeps a chip of its own, and a key starting with `.` is hidden. The labels follow the language of the page.
+A key that is absent leaves its entry out (a recipe with only `modified-at` and `modified-by` shows one entry). Dates are shown as written. Any other key of the family keeps an entry of its own, and a key starting with `.` is hidden. The labels follow the language of the page.
