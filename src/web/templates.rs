@@ -1270,8 +1270,9 @@ pub struct FamilyLink {
     pub level: String,
     /// The rating in words, which goes with the colour: "All good", "Salt: medium".
     pub status: Option<String>,
-    /// The servings and the energy per serving, in one line, as the page itself says it.
+    /// What the bubble's figures are for: "per serving", the energy of the chip included.
     pub header: String,
+    /// Fat, carbohydrates and proteins of one serving.
     pub macros: Vec<MacroLine>,
     /// "Worth a look", in front of the nutrients that are not rated low.
     pub flagged_title: String,
@@ -1369,6 +1370,8 @@ pub struct NutritionPanel {
     pub ring: Option<Vec<RingArc>>,
     /// Fat, carbohydrates and proteins for the servings chosen.
     pub macros: Vec<MacroLine>,
+    /// The same, for one serving: what the bubble of the chip says next to the energy of one.
+    pub macros_per_serving: Vec<MacroLine>,
     /// Saturated fat, sugars, fibre and salt as small cards.
     pub cards: Vec<NutrientCard>,
     /// "Health rating, per 100 g:", in front of the legend.
