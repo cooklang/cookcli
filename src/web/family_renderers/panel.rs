@@ -1160,18 +1160,24 @@ pub fn build_nutrition_panel(
 
     // The donut and its slices, for the servings chosen.
     let ring = ring_of(&prepared.entries, standard);
-    let macros = slices(standard)
-        .into_iter()
-        .filter_map(|(kind, name)| {
-            let entry = prepared.entries.iter().find(|e| e.canon() == Some(name))?;
-            Some(MacroLine {
-                kind: kind.to_string(),
-                label: capitalize(&layout.label_of(entry)),
-                amount: layout.text(entry, entry.per_serving * chosen),
-                pct: ring.as_ref().map(|(_, p)| macro_percent(p, kind)),
+    // The same slices for the servings chosen (the page's donut) and for one serving (the
+    // bubble of the chip, which gives the energy of one serving too).
+    let macro_lines = |servings: f64| -> Vec<MacroLine> {
+        slices(standard)
+            .into_iter()
+            .filter_map(|(kind, name)| {
+                let entry = prepared.entries.iter().find(|e| e.canon() == Some(name))?;
+                Some(MacroLine {
+                    kind: kind.to_string(),
+                    label: capitalize(&layout.label_of(entry)),
+                    amount: layout.text(entry, entry.per_serving * servings),
+                    pct: ring.as_ref().map(|(_, p)| macro_percent(p, kind)),
+                })
             })
-        })
-        .collect();
+            .collect()
+    };
+    let macros = macro_lines(chosen);
+    let macros_per_serving = macro_lines(1.0);
 
     let cards = cards_of(&layout, &renderer);
 
@@ -1286,6 +1292,7 @@ pub fn build_nutrition_panel(
         kcal_per_serving: energy.map(|e| format!("{e:.0}")),
         ring: ring.map(|(arcs, _)| arcs),
         macros,
+        macros_per_serving,
         cards,
         rows,
     })
@@ -1373,16 +1380,9 @@ pub fn link_of(family: &str, panel: &NutritionPanel, lang: &LanguageIdentifier) 
         None
     };
 
-    // What the page says under its title, the servings and the energy of one.
-    let servings_label = l("recipe-servings-label");
-    let mut header = if panel.per_serving_only {
-        panel.per_serving_label.clone()
-    } else {
-        format!("{} {} {servings_label}", panel.for_label, panel.servings)
-    };
-    if let (false, Some(kcal)) = (panel.per_serving_only, &panel.kcal_per_serving) {
-        header.push_str(&format!(" \u{b7} {kcal} kcal {}", panel.per_serving_label));
-    }
+    // The bubble gives everything for one serving, the energy of the chip included: the
+    // grams of the slices and the kcal are then to be read together.
+    let header = panel.per_serving_label.clone();
 
     FamilyLink {
         family: family.to_lowercase(),
@@ -1392,7 +1392,7 @@ pub fn link_of(family: &str, panel: &NutritionPanel, lang: &LanguageIdentifier) 
         level: level.to_string(),
         status,
         header,
-        macros: panel.macros.clone(),
+        macros: panel.macros_per_serving.clone(),
         flagged_title: l(if coloured {
             "nutrition-chip-worth"
         } else {
@@ -2121,7 +2121,7 @@ sodiumContent: 560";
         assert!(eu.status.is_none() && eu.flagged.is_empty() && eu.rest.is_none());
         // the energy and the servings are the page's own
         assert_eq!(uk.kcal, None);
-        assert_eq!(uk.header, "for 2 servings");
+        assert_eq!(uk.header, "per serving");
     }
 
     #[test]
@@ -2146,7 +2146,7 @@ sodiumContent: 560";
         assert!(us.flagged.iter().all(|f| f.level.is_empty()));
         assert!(us.rest.is_none());
         assert_eq!(us.kcal.as_deref(), Some("300"));
-        assert_eq!(us.header, "for 4 servings \u{b7} 300 kcal per serving");
+        assert_eq!(us.header, "per serving");
     }
 
     #[test]
