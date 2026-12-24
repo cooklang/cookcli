@@ -186,7 +186,10 @@ test.describe('Nutrition dashboard', () => {
     await expect(tip).toBeHidden();
     await page.locator('.family-chip').hover();
     await expect(tip).toBeVisible();
-    await expect(tip).toContainText('for 2 servings');
+    // everything in the bubble is for one serving, like the energy on the chip
+    await expect(tip).toContainText('per serving');
+    await expect(tip.locator('.family-chip-tip-macros')).toContainText('20 g');
+    await expect(tip.locator('.family-chip-tip-macros')).not.toContainText('40 g');
     await expect(tip).toContainText('Open the nutrition details');
 
     await page.mouse.move(0, 0);
