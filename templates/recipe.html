@@ -232,10 +232,10 @@
                 <span class="metadata-pill metadata-custom">{{ key }}: {{ value }}</span>
                 {% endif %}
                 {% endfor %}
-            </div>
 
-            <!-- Metadata families (nutrition, file, ...): one panel each -->
-            {% include "panels/families.html" %}
+                <!-- Metadata families (file, allergens, ...): one chip each -->
+                {% include "panels/families.html" %}
+            </div>
 
             {% when None %}
             {% if scale != 1.0 %}

@@ -1,16 +1,12 @@
-{#- One panel per metadata family, each drawn by its own template. Needs
-    `metadata` and `tr` in scope. -#}
-{% if metadata.has_blocks() %}
-<div class="flex flex-wrap items-center gap-x-6 gap-y-2 max-w-full">
-    {% for family_panel in metadata.panels %}
-    {% match family_panel %}
-    {% when FamilyPanel::File with (panel) %}
-    {% include "panels/file.html" %}
-    {% when FamilyPanel::Generic with (panel) %}
-    {% include "panels/generic.html" %}
-    {#- A family with a page of its own is a chip among the pills (`panels/chip.html`). -#}
-    {% when FamilyPanel::Link with (_link) %}
-    {% endmatch %}
-    {% endfor %}
-</div>
-{% endif %}
+{#- One chip per metadata family, each drawn by its own template, in the row of pills. Needs
+    `metadata` and `tr` in scope. A family with a page of its own is a chip of its own too
+    (`panels/chip.html`), drawn by the page. -#}
+{% for family_panel in metadata.panels %}
+{% match family_panel %}
+{% when FamilyPanel::File with (panel) %}
+{% include "panels/file.html" %}
+{% when FamilyPanel::Generic with (panel) %}
+{% include "panels/generic.html" %}
+{% when FamilyPanel::Link with (_link) %}
+{% endmatch %}
+{% endfor %}
