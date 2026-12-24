@@ -33,6 +33,7 @@
 //! `renderer_for` stays the single explicit, greppable registry — adding a
 //! renderer still means adding one match arm here.
 
+pub mod allergens;
 pub mod file;
 pub mod generic;
 
@@ -50,6 +51,18 @@ fn scalar_to_string(value: &serde_yaml::Value) -> Option<String> {
         value
             .as_f64()
             .map(crate::util::format::number::format_number)
+    }
+}
+
+/// The first `shown` entries joined by commas, then `+N` for the others:
+/// `gluten-free, vegan +2`. Numbers need no translation.
+pub(super) fn summarize(items: &[MetaListItem], shown: usize) -> String {
+    let head: Vec<&str> = items.iter().take(shown).map(|i| i.text.as_str()).collect();
+    let more = items.len().saturating_sub(shown);
+    if more == 0 {
+        head.join(", ")
+    } else {
+        format!("{} +{more}", head.join(", "))
     }
 }
 
@@ -107,6 +120,24 @@ trait FamilyRenderer {
         format_mapping_entry_default(field, raw)
     }
 
+    /// Icon of the chip that stands for the whole family in the row of pills.
+    /// `None` draws the generic list icon.
+    fn chip_icon(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Whether the chip says the family's name before its text. A family whose
+    /// text already says what it is (`Modified on 2026-08-24`) turns it off.
+    fn chip_names_family(&self) -> bool {
+        true
+    }
+
+    /// The short text of the chip, from the family's entries: the first one and
+    /// how many others there are. The bubble has all of them.
+    fn chip_text(&self, items: &[MetaListItem]) -> String {
+        summarize(items, 1)
+    }
+
     /// Small translated qualifier shown under the family's label (e.g.
     /// `nutrition`'s "per serving"). `None` shows no second line.
     fn note(&self, _lang: &LanguageIdentifier) -> Option<String> {
@@ -134,6 +165,7 @@ trait FamilyRenderer {
 fn renderer_for(family: &str) -> Box<dyn FamilyRenderer> {
     match family.to_lowercase().as_str() {
         "file" | "meta" => Box::new(file::FileRender),
+        "allergens" | "allergen" => Box::new(allergens::AllergensRenderer),
         _ => Box::new(generic::GenericRenderer),
     }
 }
@@ -211,6 +243,9 @@ fn list_family<R: FamilyRenderer + ?Sized>(
     (!items.is_empty()).then(|| MetaListFamily {
         label: capitalize(family),
         note: renderer.note(lang),
+        chip_icon: renderer.chip_icon().map(str::to_string),
+        chip_label: renderer.chip_names_family().then(|| capitalize(family)),
+        chip_text: renderer.chip_text(&items),
         items,
     })
 }
@@ -243,4 +278,52 @@ pub fn build_family_panels<'a>(
     }
     // The panels come in the order the recipe's front matter lists its families.
     panels
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn items(names: &[&str]) -> Vec<MetaListItem> {
+        names
+            .iter()
+            .map(|n| MetaListItem {
+                url: None,
+                icon: None,
+                text: (*n).to_string(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_summary_is_the_first_entries_and_a_count_of_the_others() {
+        assert_eq!(summarize(&items(&["vegan"]), 1), "vegan");
+        assert_eq!(
+            summarize(&items(&["vegan", "gluten-free", "nut-free"]), 1),
+            "vegan +2"
+        );
+        assert_eq!(summarize(&items(&["a", "b", "c"]), 2), "a, b +1");
+        assert_eq!(summarize(&items(&["a", "b"]), 2), "a, b");
+    }
+
+    #[test]
+    fn the_generic_chip_names_its_family_and_the_allergens_chip_has_its_icon() {
+        let lang = LanguageIdentifier::default();
+        let ctx = PanelContext { lang: &lang };
+        let value: serde_yaml::Value = serde_yaml::from_str("[eggs, soy, sesame]").unwrap();
+        let Some(FamilyPanel::Generic(diet)) = renderer_for("diet").panel("diet", &value, &ctx)
+        else {
+            panic!("a generic family");
+        };
+        assert_eq!(diet.chip_label.as_deref(), Some("Diet"));
+        assert_eq!(diet.chip_text, "eggs +2");
+        assert!(diet.chip_icon.is_none());
+        let Some(FamilyPanel::Generic(allergens)) =
+            renderer_for("allergens").panel("allergens", &value, &ctx)
+        else {
+            panic!("a generic panel");
+        };
+        assert_eq!(allergens.chip_text, "eggs, soy +1");
+        assert!(allergens.chip_icon.is_some());
+    }
 }
