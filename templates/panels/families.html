@@ -1,6 +1,6 @@
 {#- One panel per metadata family, each drawn by its own template. Needs
     `metadata` and `tr` in scope. -#}
-{% if !metadata.panels.is_empty() %}
+{% if metadata.has_blocks() %}
 <div class="flex flex-col gap-2 max-w-full">
     {% for family_panel in metadata.panels %}
     {% match family_panel %}
@@ -8,6 +8,8 @@
     {% include "panels/file.html" %}
     {% when FamilyPanel::Generic with (panel) %}
     {% include "panels/generic.html" %}
+    {#- A family with a page of its own is a chip among the pills (`panels/chip.html`). -#}
+    {% when FamilyPanel::Link with (_link) %}
     {% endmatch %}
     {% endfor %}
 </div>

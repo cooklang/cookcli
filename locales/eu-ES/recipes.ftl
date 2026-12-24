@@ -128,3 +128,6 @@ cli-recipe-prep-time = prestaketa denbora
 cli-recipe-cook-time = kozinatze denbora
 cli-recipe-total-time = denbora guztira
 cli-recipe-servings = anoa
+
+# The link back from the page of a family of a recipe (`/detail/<family>/<recipe>`).
+family-page-back = Itzuli errezetara

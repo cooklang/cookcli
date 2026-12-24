@@ -18,17 +18,19 @@ use std::sync::{Arc, LazyLock};
 use unic_langid::LanguageIdentifier;
 
 pub(crate) fn error_page(
+    status: StatusCode,
     lang: LanguageIdentifier,
     prefix: &str,
     msg: impl std::fmt::Display,
     features: FeatureFlags,
     viewer: Viewer,
 ) -> axum::response::Response {
-    error_page_with_edit(lang, prefix, msg, None, features, viewer)
+    error_page_with_edit(status, lang, prefix, msg, None, features, viewer)
 }
 
 /// An error page that also offers to open `edit_url` in the editor.
 fn error_page_with_edit(
+    status: StatusCode,
     lang: LanguageIdentifier,
     prefix: &str,
     msg: impl std::fmt::Display,
@@ -47,7 +49,16 @@ fn error_page_with_edit(
         features,
         viewer,
     };
-    template.into_response()
+    (status, template).into_response()
+}
+
+/// The status of a page a builder could not make.
+fn build_error_status(e: &anyhow::Error) -> StatusCode {
+    match e.downcast_ref::<crate::web::builders::PathError>() {
+        Some(crate::web::builders::PathError::Invalid(_)) => StatusCode::BAD_REQUEST,
+        Some(crate::web::builders::PathError::NotFound(_)) => StatusCode::NOT_FOUND,
+        None => StatusCode::INTERNAL_SERVER_ERROR,
+    }
 }
 
 pub fn ui() -> Router<Arc<AppState>> {
@@ -59,6 +70,7 @@ pub fn ui() -> Router<Arc<AppState>> {
         .route("/random", get(random_recipe_page))
         .route("/random/{*path}", get(random_recipe_directory))
         .route("/recipe/{*path}", get(recipe_page))
+        .route("/detail/{family}/{*path}", get(family_page))
         .route("/search", get(search_page))
         .route("/edit/{*path}", get(edit_page))
         .route("/new", get(new_page).post(create_recipe))
@@ -93,6 +105,18 @@ async fn recipes_directory(
     Extension(features): Extension<FeatureFlags>,
     Extension(viewer): Extension<Viewer>,
 ) -> axum::response::Response {
+    if !is_request_path(&path) {
+        tracing::error!("Invalid path: {path}");
+        let error = format!("Invalid path: {path}");
+        return error_page(
+            StatusCode::BAD_REQUEST,
+            lang,
+            &state.url_prefix,
+            error,
+            features,
+            viewer,
+        );
+    }
     recipes_handler(state, Some(path), lang, features, viewer).await
 }
 
@@ -118,7 +142,14 @@ async fn recipes_handler(
         Ok(template) => template.into_response(),
         Err(e) => {
             tracing::error!("Failed to build recipes template: {:?}", e);
-            error_page(lang, &state.url_prefix, &e, features, viewer)
+            error_page(
+                build_error_status(&e),
+                lang,
+                &state.url_prefix,
+                &e,
+                features,
+                viewer,
+            )
         }
     }
 }
@@ -154,7 +185,14 @@ async fn tags_page(
         .into_response(),
         Err(e) => {
             tracing::error!("Failed to collect tags: {:?}", e);
-            error_page(lang, &state.url_prefix, &e, features, viewer)
+            error_page(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                lang,
+                &state.url_prefix,
+                &e,
+                features,
+                viewer,
+            )
         }
     }
 }
@@ -174,7 +212,14 @@ async fn tag_page(
             Ok(groups) => groups,
             Err(e) => {
                 tracing::error!("Failed to collect tags: {:?}", e);
-                return error_page(lang, &state.url_prefix, &e, features, viewer);
+                return error_page(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    lang,
+                    &state.url_prefix,
+                    &e,
+                    features,
+                    viewer,
+                );
             }
         };
     let page = crate::web::tags::build_tag_template(
@@ -221,41 +266,57 @@ fn random_recipe_handler(
 ) -> axum::response::Response {
     let prefix = &state.url_prefix;
     let dir = match path {
-        Some(p) if !crate::util::is_safe_relative_path(p) => {
-            let page = error_page(lang, prefix, format!("Invalid path: {p}"), features, viewer);
-            return (StatusCode::BAD_REQUEST, page).into_response();
+        Some(p) if !is_request_path(p) => {
+            return error_page(
+                StatusCode::BAD_REQUEST,
+                lang,
+                prefix,
+                format!("Invalid path: {p}"),
+                features,
+                viewer,
+            );
         }
         Some(p) => state.base_path.join(p),
         None => state.base_path.clone(),
     };
-    let mut tree = match cooklang_find::build_tree(&dir) {
+    // A random pick must not reach files outside the collection (#698).
+    let tree = match crate::web::builders::build_tree_inside(&state.base_path, &dir) {
         Ok(tree) => tree,
         Err(e) => {
-            let page = error_page(
+            return error_page(
+                StatusCode::NOT_FOUND,
                 lang,
                 prefix,
                 format!("Failed to list recipes: {e}"),
                 features,
                 viewer,
             );
-            return (StatusCode::NOT_FOUND, page).into_response();
         }
     };
-    // The glob walk follows linked folders; a random pick or a directory
-    // page must not reach files outside the collection (#698).
-    crate::web::builders::prune_outside(&mut tree, &state.base_path);
     let recipes = crate::web::builders::cook_recipe_paths(&tree);
     if recipes.is_empty() {
-        let page = error_page(lang, prefix, "No recipes in this folder", features, viewer);
-        return (StatusCode::NOT_FOUND, page).into_response();
+        return error_page(
+            StatusCode::NOT_FOUND,
+            lang,
+            prefix,
+            "No recipes in this folder",
+            features,
+            viewer,
+        );
     }
 
     let picked = recipes[fastrand::usize(..recipes.len())];
     // `build_tree` joins what it finds onto `dir`, which starts with the base.
     let Ok(relative) = picked.strip_prefix(&state.base_path) else {
         tracing::error!("Random recipe {picked} is outside {}", state.base_path);
-        let page = error_page(lang, prefix, "Failed to pick a recipe", features, viewer);
-        return (StatusCode::INTERNAL_SERVER_ERROR, page).into_response();
+        return error_page(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            lang,
+            prefix,
+            "Failed to pick a recipe",
+            features,
+            viewer,
+        );
     };
     let url_path = relative
         .with_extension("")
@@ -303,8 +364,14 @@ async fn search_page(
         Ok(hits) => hits.into_value(),
         Err(e) => {
             tracing::error!("Failed to search recipes: {:?}", e);
-            let page = error_page(lang, prefix, &e, features, viewer);
-            return (StatusCode::INTERNAL_SERVER_ERROR, page).into_response();
+            return error_page(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                lang,
+                prefix,
+                &e,
+                features,
+                viewer,
+            );
         }
     };
 
@@ -390,13 +457,13 @@ async fn recipe_page(
     // recipe or a menu. Checked here rather than in the builder, since a static
     // build hands it paths from the recipe tree, not from a visitor.
     if !is_recipe_request(&path) {
-        let error = if is_request_path(&path) {
-            format!("Recipe not found: {path}")
+        let (status, error) = if is_request_path(&path) {
+            (StatusCode::NOT_FOUND, format!("Recipe not found: {path}"))
         } else {
-            format!("Invalid path: {path}")
+            (StatusCode::BAD_REQUEST, format!("Invalid path: {path}"))
         };
         tracing::error!("{error}");
-        return error_page(lang, &state.url_prefix, error, features, viewer);
+        return error_page(status, lang, &state.url_prefix, error, features, viewer);
     }
 
     let scale = query.scale.unwrap_or(1.0);
@@ -448,7 +515,78 @@ async fn recipe_page(
                     crate::util::encode_url_path(&path)
                 )
             });
-            error_page_with_edit(lang, &state.url_prefix, &e, edit_url, features, viewer)
+            error_page_with_edit(
+                build_error_status(&e),
+                lang,
+                &state.url_prefix,
+                &e,
+                edit_url,
+                features,
+                viewer,
+            )
+        }
+    }
+}
+
+/// The page of one metadata family of a recipe, e.g. `/detail/nutrition/Soup`: what the recipe page
+/// only shows a chip of. Answers like the recipe's own page for a path that is not a recipe, and as
+/// a missing page when the recipe has no such family.
+async fn family_page(
+    Path((family, path)): Path<(String, String)>,
+    Query(query): Query<RecipeQuery>,
+    State(state): State<Arc<AppState>>,
+    Extension(lang): Extension<LanguageIdentifier>,
+    Extension(features): Extension<FeatureFlags>,
+    Extension(viewer): Extension<Viewer>,
+) -> axum::response::Response {
+    if !is_recipe_request(&path) {
+        let (status, error) = if is_request_path(&path) {
+            (StatusCode::NOT_FOUND, format!("Recipe not found: {path}"))
+        } else {
+            (StatusCode::BAD_REQUEST, format!("Invalid path: {path}"))
+        };
+        tracing::error!("{error}");
+        return error_page(status, lang, &state.url_prefix, error, features, viewer);
+    }
+
+    let aisle_file = state.aisle_file();
+    let input = crate::web::builders::RecipeBuildInput {
+        base_path: &state.base_path,
+        url_prefix: &state.url_prefix,
+        recipe_path: &path,
+        aisle_path: aisle_file.as_ref(),
+        scale: query.scale.unwrap_or(1.0),
+        servings: query.servings,
+        lang: lang.clone(),
+        static_mode: false,
+        repo_url: None,
+        features,
+        viewer: viewer.clone(),
+    };
+    match crate::web::builders::build_family_page(input, &family) {
+        Ok(Some(template)) => template.into_response(),
+        Ok(None) => {
+            let error = format!("Recipe not found: {path}");
+            tracing::error!("{error}");
+            error_page(
+                StatusCode::NOT_FOUND,
+                lang,
+                &state.url_prefix,
+                error,
+                features,
+                viewer,
+            )
+        }
+        Err(e) => {
+            tracing::error!("Failed to build family page: {:?}", e);
+            error_page(
+                build_error_status(&e),
+                lang,
+                &state.url_prefix,
+                &e,
+                features,
+                viewer,
+            )
         }
     }
 }
@@ -468,6 +606,7 @@ async fn edit_page(
     if !is_request_path(&path) {
         tracing::error!("Invalid path: {path}");
         return error_page(
+            StatusCode::BAD_REQUEST,
             lang,
             &state.url_prefix,
             format!("Invalid path: {path}"),
@@ -481,6 +620,7 @@ async fn edit_page(
         _ => {
             tracing::error!("Recipe not found: {path}");
             return error_page(
+                StatusCode::NOT_FOUND,
                 lang,
                 &state.url_prefix,
                 format!("Recipe not found: {path}"),
@@ -513,6 +653,7 @@ async fn edit_page(
         Err(e) => {
             tracing::error!("Failed to read recipe file: {e}");
             return error_page(
+                StatusCode::INTERNAL_SERVER_ERROR,
                 lang,
                 &state.url_prefix,
                 format!("Failed to read recipe file: {e}"),
@@ -1225,15 +1366,14 @@ async fn aisles_page(
     let aisles = match crate::server::handlers::aisles::load(&state).await {
         Ok(aisles) => aisles,
         Err((status, _)) => {
-            let mut response = error_page(
+            return error_page(
+                status,
                 lang,
                 &state.url_prefix,
                 "Failed to read the aisle file",
                 features,
                 viewer,
             );
-            *response.status_mut() = status;
-            return response;
         }
     };
 

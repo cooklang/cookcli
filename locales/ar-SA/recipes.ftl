@@ -146,3 +146,6 @@ cli-recipe-prep-time = وقت التحضير
 cli-recipe-cook-time = وقت الطهي
 cli-recipe-total-time = الوقت الإجمالي
 cli-recipe-servings = الحصص
+
+# The link back from the page of a family of a recipe (`/detail/<family>/<recipe>`).
+family-page-back = Back to the recipe

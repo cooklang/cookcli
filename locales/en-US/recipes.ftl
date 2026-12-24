@@ -132,3 +132,6 @@ cli-recipe-prep-time = prep time
 cli-recipe-cook-time = cook time
 cli-recipe-total-time = total time
 cli-recipe-servings = servings
+
+# The link back from the page of a family of a recipe (`/detail/<family>/<recipe>`).
+family-page-back = Back to the recipe

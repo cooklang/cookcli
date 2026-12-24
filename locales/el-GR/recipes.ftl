@@ -134,3 +134,6 @@ cli-recipe-prep-time = χρόνος προετοιμασίας
 cli-recipe-cook-time = χρόνος μαγειρέματος
 cli-recipe-total-time = συνολικός χρόνος
 cli-recipe-servings = μερίδες
+
+# The link back from the page of a family of a recipe (`/detail/<family>/<recipe>`).
+family-page-back = Πίσω στη συνταγή

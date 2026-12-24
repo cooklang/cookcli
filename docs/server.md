@@ -456,6 +456,12 @@ The **`file`** family (or `meta`, both work) gets dedicated icons, matched on it
 
 Every other family (like `allergens` above) falls back to a generic rendering: list entries as-authored, mapping entries as `"field: value"`, no icon. Adding a specific renderer means adding a case in `src/web/family_renderers/mod.rs`'s `renderer_for` plus a small renderer file next to `file.rs` — there's no filename-based auto-discovery (Rust has no runtime filesystem scanning for this), so that match statement is always the definitive list of which families get special treatment.
 
+### A page of its own for a family
+
+A family can have a page of its own, `/detail/<family>/<recipe>`, so the recipe page keeps to the recipe. The recipe page then shows a chip among the pills (time, servings...) in its place, which opens the page; the family's other panels stay under the tags. The chip links with the servings the recipe page is at (`?servings=4`, or `?scale=` for a recipe without servings), so the page shows the same, and the page links back the same way.
+
+No family has one yet: a renderer joins by saying `has_page`, by giving the chip (`link`) and the panel the page shows (`panel`), and by being listed in `PAGE_FAMILIES` in `family_renderers/mod.rs`. Until then every `/detail/...` address answers as a missing page does, and a static build writes none. A recipe without the family, a menu, a hidden family (`.family`), a folder and a path that is not a recipe answer as a missing recipe does. The page can be read wherever the recipe can (a [recipes-only](#showing-guests-only-the-recipes) visitor included), and `cook build web` writes `detail/<family>/<recipe>.html` for each recipe that has one.
+
 ### File information
 
 The `file:` family (or `meta:`) shows one chip per event instead of one per key, in a frame titled "File":

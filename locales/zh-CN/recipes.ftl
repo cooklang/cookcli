@@ -131,3 +131,6 @@ cli-recipe-prep-time = 准备时间
 cli-recipe-cook-time = 烹饪时间
 cli-recipe-total-time = 总时间
 cli-recipe-servings = 份数
+
+# The link back from the page of a family of a recipe (`/detail/<family>/<recipe>`).
+family-page-back = Back to the recipe

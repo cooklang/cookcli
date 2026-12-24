@@ -13,6 +13,7 @@ mod common;
 
 use serde_json::Value;
 use std::net::TcpListener;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -47,8 +48,6 @@ impl ServerGuard {
         reqwest::get(self.url(path)).await.expect("GET").status()
     }
 
-    /// The body of `GET path`: the recipe page answers its errors with a
-    /// page, not a status, so what matters is what it shows.
     async fn body(&self, path: &str) -> String {
         reqwest::get(self.url(path))
             .await
@@ -56,6 +55,16 @@ impl ServerGuard {
             .text()
             .await
             .expect("body")
+    }
+
+    /// The status and page of `GET route/name`, with `name` blanked out so the
+    /// answers for two names can be compared.
+    async fn answer(&self, route: &str, name: &str) -> (reqwest::StatusCode, String) {
+        let resp = reqwest::get(self.url(&format!("{route}/{name}")))
+            .await
+            .expect("GET");
+        let status = resp.status();
+        (status, resp.text().await.expect("body").replace(name, "…"))
     }
 
     async fn send(&self, method: reqwest::Method, path: &str) -> (reqwest::StatusCode, Value) {
@@ -163,11 +172,17 @@ async fn reads_through_a_linked_folder_are_refused() {
         assert_eq!(status, 404, "GET {path}");
     }
 
-    // The recipe page answers with an error page, not a status — the same
-    // page a missing recipe gets.
-    let page = server.body("/recipe/Linked/Secret.cook").await;
-    assert!(page.contains("Recipe not found"), "{page}");
-    assert!(!page.contains("The secret recipe"), "{page}");
+    // The same page a missing recipe gets, also when the file cannot be read.
+    let locked = server.outside().join("Locked.cook");
+    std::fs::write(&locked, "The secret recipe.\n").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let missing = server.body("/recipe/Linked/Missing.cook").await;
+    assert!(missing.contains("Recipe not found"), "{missing}");
+    for name in ["Secret", "Locked"] {
+        let path = format!("/recipe/Linked/{name}.cook");
+        assert_eq!(server.get(&path).await, 404, "GET {path}");
+        assert_eq!(server.body(&path).await, missing.replace("Missing", name));
+    }
 }
 
 #[tokio::test]
@@ -427,7 +442,7 @@ async fn listings_search_and_stats_do_not_publish_linked_files() {
     assert_eq!(stats["recipe_count"], 1, "{stats}");
     assert_eq!(stats["menu_count"], 0, "{stats}");
 
-    // The directory page of a linked folder is empty, not an outside listing.
+    // The directory page of a linked folder is no listing of the outside one.
     let page = server.body("/directory/Linked").await;
     assert!(!page.contains("Secret"), "{page}");
 }
@@ -518,4 +533,45 @@ async fn a_reference_scaled_by_an_outside_recipes_servings_leaks_nothing() {
         .as_f64()
         .unwrap_or(f64::NAN);
     assert_eq!(scale, 14.0, "{body}");
+}
+
+/// `/directory` and `/random` answer a folder or file at a link's far end as
+/// they do one that is not there: any difference would let a visitor map the
+/// disk outside the collection by trying names.
+#[tokio::test]
+async fn folders_through_a_link_answer_as_missing_ones() {
+    let server = start_server().await;
+    std::fs::create_dir(server.outside().join("Sub")).unwrap();
+    server.link(&server.outside(), "Linked");
+
+    for route in ["/directory", "/random"] {
+        let missing = server.answer(route, "Missing").await;
+        assert_eq!(missing.0, 404, "{route}");
+        assert!(
+            missing.1.contains("Directory does not exist"),
+            "{missing:?}"
+        );
+        for name in [
+            "Linked",
+            "Linked/Sub",
+            "Linked/Secret.cook",
+            "Linked/Missing",
+        ] {
+            assert_eq!(server.answer(route, name).await, missing, "{route}/{name}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_folder_linked_within_the_collection_is_still_listed() {
+    let server = start_server().await;
+    std::fs::create_dir(server.recipes().join("Mains")).unwrap();
+    std::fs::write(server.recipes().join("Mains/Stew.cook"), "Boil @beef{}.\n").unwrap();
+    server.link(&server.recipes().join("Mains"), "Favourites");
+
+    let page = server.body("/directory/Favourites").await;
+    assert!(page.contains("Stew"), "{page}");
+    // The redirect is followed to the recipe's own page.
+    let page = server.body("/random/Favourites").await;
+    assert!(page.contains("beef"), "{page}");
 }
