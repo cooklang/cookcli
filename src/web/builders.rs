@@ -18,6 +18,25 @@ use cooklang_find::MenuItem;
 use fluent_templates::Loader;
 use unic_langid::LanguageIdentifier;
 
+/// A request a builder refuses, which the server answers with `400` or `404`
+/// rather than the `500` of any other failure.
+#[derive(Debug)]
+pub enum PathError {
+    Invalid(String),
+    NotFound(String),
+}
+
+impl std::fmt::Display for PathError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Invalid(path) => write!(f, "Invalid path: {path}"),
+            Self::NotFound(message) => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for PathError {}
+
 /// Read the canonical source value and its flat dotted-key form consistently
 /// for recipes and menus. Keep the name separate so templates can link it.
 fn source_metadata<'a>(
@@ -87,6 +106,26 @@ pub fn prune_outside(tree: &mut cooklang_find::RecipeTree, base: &Utf8Path) {
     for child in tree.children.values_mut() {
         prune_outside(child, base);
     }
+}
+
+/// The recipe tree of `dir`, a folder a visitor asked for, without anything
+/// that resolves outside `base`.
+///
+/// A folder that is itself outside, through a `Link -> /outside` symlink, is
+/// reported as missing rather than listed empty: telling the two apart would
+/// let a visitor find out which folders and files exist beyond the link.
+pub(crate) fn build_tree_inside(
+    base: &Utf8Path,
+    dir: &Utf8Path,
+) -> Result<cooklang_find::RecipeTree, cooklang_find::tree::TreeError> {
+    if !crate::util::inside_collection(base, dir) {
+        return Err(cooklang_find::tree::TreeError::DirectoryNotFound(
+            dir.to_string(),
+        ));
+    }
+    let mut tree = cooklang_find::build_tree(dir)?;
+    prune_outside(&mut tree, base);
+    Ok(tree)
 }
 
 /// The card of one recipe or menu in a listing: its tags, title image, kind
@@ -188,22 +227,29 @@ pub fn build_recipes_template(input: RecipesBuildInput<'_>) -> Result<RecipesTem
     let search_path = if let Some(p) = sub_path {
         // On the server `p` comes straight from the `/directory/{*path}` URL.
         if !crate::util::is_safe_relative_path(p) {
-            anyhow::bail!("Invalid path: {p}");
+            return Err(PathError::Invalid(p.to_string()).into());
         }
         base_path.join(p)
     } else {
         base_path.to_path_buf()
     };
 
-    let mut tree = cooklang_find::build_tree(&search_path)
-        .map_err(|e| anyhow::anyhow!("Failed to build recipe tree: {e}"))?;
-    if let Some(dir) = exclude {
-        prune_subtree(&mut tree, dir);
-    }
     // A static site is built by its owner from their own collection and
     // links; the server publishes, so it lists nothing that resolves out.
-    if !static_mode {
-        prune_outside(&mut tree, base_path);
+    let mut tree = if static_mode {
+        cooklang_find::build_tree(&search_path)
+    } else {
+        build_tree_inside(base_path, &search_path)
+    }
+    .map_err(|e| match e {
+        cooklang_find::tree::TreeError::DirectoryNotFound(_)
+        | cooklang_find::tree::TreeError::NotADirectory(_) => {
+            PathError::NotFound(format!("Failed to build recipe tree: {e}")).into()
+        }
+        _ => anyhow::anyhow!("Failed to build recipe tree: {e}"),
+    })?;
+    if let Some(dir) = exclude {
+        prune_subtree(&mut tree, dir);
     }
 
     let mut items = Vec::new();
@@ -495,6 +541,21 @@ fn resolve_servings(
     (scale, Some(ServingsScale { base, chosen }))
 }
 
+/// Whether the file `get_recipe` picks for `name` is a regular file inside the
+/// collection.
+fn names_own_file(base: &Utf8Path, name: &Utf8Path) -> bool {
+    let named = base.join(name);
+    let file = if name.extension().is_some() {
+        Some(named)
+    } else {
+        ["cook", "menu"]
+            .map(|ext| Utf8PathBuf::from(format!("{named}.{ext}")))
+            .into_iter()
+            .find(|file| file.exists())
+    };
+    file.is_some_and(|file| file.is_file() && crate::util::inside_collection(base, &file))
+}
+
 /// Build a [`RecipeTemplate`] or [`MenuTemplate`] for the given recipe path.
 pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildOutput> {
     let RecipeBuildInput {
@@ -513,7 +574,7 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
 
     // On the server `recipe_path` comes straight from the `/recipe/{*path}` URL.
     if !crate::util::is_safe_relative_path(recipe_path) {
-        anyhow::bail!("Invalid path: {recipe_path}");
+        return Err(PathError::Invalid(recipe_path.to_string()).into());
     }
 
     let recipe_path_buf = Utf8PathBuf::from(recipe_path);
@@ -529,8 +590,23 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
         recipe_path_buf.extension()
     );
 
-    let entry = cooklang_find::get_recipe(vec![base_path], recipe_path_buf.as_path())
-        .map_err(|e| anyhow::anyhow!("Recipe not found: {recipe_path}: {e}"))?;
+    let not_found = || {
+        PathError::NotFound(format!(
+            "Recipe not found: {recipe_path}: {}",
+            cooklang_find::fetcher::FetchError::InvalidPath(recipe_path_buf.clone())
+        ))
+    };
+
+    let entry = match cooklang_find::get_recipe(vec![base_path], recipe_path_buf.as_path()) {
+        Ok(entry) => entry,
+        Err(cooklang_find::fetcher::FetchError::InvalidPath(_)) => return Err(not_found().into()),
+        // A folder, or a file outside the collection that cannot be read, fails
+        // before the check below and has to answer like a missing recipe too.
+        Err(_) if !static_mode && !names_own_file(base_path, &recipe_path_buf) => {
+            return Err(not_found().into());
+        }
+        Err(e) => return Err(anyhow::anyhow!("Recipe not found: {recipe_path}: {e}")),
+    };
 
     // `get_recipe` follows links, so `Link/Secret.cook` through a
     // `Link -> /outside` symlink is a hit and the page would serve the file
@@ -542,10 +618,7 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
             .path()
             .is_some_and(|file| !crate::util::inside_collection(base_path, file))
     {
-        anyhow::bail!(
-            "Recipe not found: {recipe_path}: {}",
-            cooklang_find::fetcher::FetchError::InvalidPath(recipe_path_buf.clone())
-        );
+        return Err(not_found().into());
     }
 
     let actual_path = entry.path();
