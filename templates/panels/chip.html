@@ -43,6 +43,6 @@
         {% endfor %}
         {% match link.rest %}{% when Some with (rest) %}<div class="family-chip-tip-head">{{ rest }}</div>{% when None %}{% endmatch %}
         {% endif %}
-        <span class="family-chip-open">{{ link.open_label }} &rarr;</span>
+        <a href="{{ href }}" class="family-chip-open">{{ link.open_label }} &rarr;</a>
     </div>
 </span>

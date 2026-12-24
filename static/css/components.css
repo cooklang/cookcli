@@ -1342,7 +1342,13 @@
     .family-chip-flag { display: flex; justify-content: space-between; gap: .75rem; padding: .375rem .625rem; border-radius: .375rem; background: var(--surface-sunk); color: var(--text); }
     .family-chip-flag-mid { background: var(--warn-soft); color: var(--warn-text); }
     .family-chip-flag-high { background: var(--danger-soft); color: var(--danger); }
-    .family-chip-open { font-weight: 600; color: var(--accent-text); }
+    /* The bubble is a link as a whole: the open link stretches over it. A strip above the bubble
+       bridges the gap to the chip, so the pointer can reach it without the bubble closing. */
+    .family-chip-tip::before { content: ""; position: absolute; left: 0; right: 0; top: -.5rem; height: .5rem; }
+    .family-chip-open { font-weight: 600; color: var(--accent-text); text-decoration: none; }
+    .family-chip-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-card); }
+    .family-chip-open:hover { text-decoration: underline; }
+    .family-chip-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     /* The "?" pointer is on the text that shows the bubble, not on the whole card or row. */
     .nutri-card[tabindex] .nutri-card-head, #nutrition-table tbody tr[tabindex] .nutri-label { cursor: help; }
 

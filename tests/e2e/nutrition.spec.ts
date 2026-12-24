@@ -183,6 +183,20 @@ test.describe('Nutrition dashboard', () => {
     await expect(tip).toBeVisible();
   });
 
+  test('opens the page from the bubble, which the pointer can reach', async ({ page }) => {
+    await page.goto(`/recipe/${encodeURIComponent(name)}.cook`);
+    const tip = page.locator('.family-chip-tip');
+    const chipBox = await page.locator('.family-chip').boundingBox();
+    await page.mouse.move(chipBox!.x + 20, chipBox!.y + chipBox!.height / 2);
+    await expect(tip).toBeVisible();
+    // down to the bubble in small steps, across the gap, as a hand does
+    const tipBox = await tip.boundingBox();
+    await page.mouse.move(tipBox!.x + 40, tipBox!.y + tipBox!.height - 12, { steps: 12 });
+    await expect(tip).toBeVisible();
+    await page.mouse.click(tipBox!.x + 40, tipBox!.y + tipBox!.height - 12);
+    await expect(page).toHaveURL(/\/detail\/nutrition\//);
+  });
+
   test('puts the chip, in little, on the card of the recipe list', async ({ page }) => {
     await page.goto('/');
     const card = page.locator('.recipe-card').filter({ hasText: name });
