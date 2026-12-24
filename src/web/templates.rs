@@ -1531,6 +1531,13 @@ pub struct MetaListFamily {
     /// "per serving"), or `None` for families without one.
     pub note: Option<String>,
     pub items: Vec<MetaListItem>,
+    /// What the chip of the family shows in the row of pills: an icon (inline
+    /// SVG, or `None` for the generic list icon), the name of the family when
+    /// the text does not say whose it is, and a short text. The bubble lists
+    /// `items` in full. Each renderer decides all three.
+    pub chip_icon: Option<String>,
+    pub chip_label: Option<String>,
+    pub chip_text: String,
 }
 
 /// One entry within a [`MetaListFamily`] (e.g. `"258 kcal"`).
