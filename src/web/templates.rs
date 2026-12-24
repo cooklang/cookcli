@@ -543,6 +543,19 @@ impl ServingsScale {
     }
 }
 
+/// The servings (or the scale, for a recipe without servings) a page shows, as a query that makes
+/// another page of the same recipe show the same. Empty at the size the recipe was written for.
+pub fn page_query(servings: Option<&ServingsScale>, scale: f64) -> String {
+    match servings {
+        Some(servings) if (servings.chosen - f64::from(servings.base)).abs() > f64::EPSILON => {
+            format!("?servings={}", servings.chosen)
+        }
+        Some(_) => String::new(),
+        None if (scale - 1.0).abs() > f64::EPSILON => format!("?scale={scale}"),
+        None => String::new(),
+    }
+}
+
 #[derive(Template)]
 #[template(path = "recipe.html")]
 pub struct RecipeTemplate {
@@ -570,6 +583,47 @@ pub struct RecipeTemplate {
 }
 
 impl RecipeTemplate {
+    /// Where the page of a family of this recipe is, at the size this page shows.
+    pub fn family_href(&self, link: &FamilyLink) -> String {
+        if self.static_mode {
+            format!(
+                "{}/detail/{}/{}.html",
+                self.prefix, link.family, self.recipe_path
+            )
+        } else {
+            format!(
+                "{}/detail/{}/{}{}",
+                self.prefix,
+                link.family,
+                self.recipe_path,
+                self.page_query()
+            )
+        }
+    }
+
+    /// The servings (or the scale, for a recipe without servings) the page shows, as the query of
+    /// the link to a page of the recipe, so that page shows the same. Empty at the original size.
+    pub fn page_query(&self) -> String {
+        page_query(self.servings.as_ref(), self.scale)
+    }
+
+    /// The chips of the families that have a page of their own, for the row of pills.
+    pub fn family_links(&self) -> Vec<&FamilyLink> {
+        self.recipe
+            .metadata
+            .as_ref()
+            .map_or_else(Vec::new, |metadata| {
+                metadata
+                    .panels
+                    .iter()
+                    .filter_map(|panel| match panel {
+                        FamilyPanel::Link(link) => Some(link.as_ref()),
+                        _ => None,
+                    })
+                    .collect()
+            })
+    }
+
     /// Build JSON data for the cooking mode feature.
     /// This is called from the template to embed structured recipe data.
     pub fn cooking_mode_json(&self) -> String {
@@ -1155,6 +1209,16 @@ pub struct RecipeMetadata {
     pub panels: Vec<FamilyPanel>,
 }
 
+impl RecipeMetadata {
+    /// Whether some panel is drawn with the families under the pills: a chip is drawn among the
+    /// pills, so a recipe that only has one has no block of panels.
+    pub fn has_blocks(&self) -> bool {
+        self.panels
+            .iter()
+            .any(|panel| !matches!(panel, FamilyPanel::Link(_)))
+    }
+}
+
 /// The panel of one metadata family. Each variant is drawn by its own
 /// template (`templates/panels/<variant>.html`); `panels/families.html`
 /// picks the template.
@@ -1164,6 +1228,63 @@ pub enum FamilyPanel {
     File(MetaListFamily),
     /// Any other list or mapping: one line of chips.
     Generic(MetaListFamily),
+    /// A family that has a page of its own (`/detail/<family>/...`): on the recipe page it is a
+    /// chip in the row of pills, which opens that page. It is drawn there, not with the panels.
+    Link(Box<FamilyLink>),
+}
+
+/// What the recipe page shows of a family that has a page of its own: a chip that opens it.
+#[derive(Debug, Clone, Serialize)]
+pub struct FamilyLink {
+    /// The family in the address of its page (`/detail/<family>/<recipe>`).
+    pub family: String,
+    /// The name of the family, translated.
+    pub title: String,
+    /// A few words that say what the page holds, after the name (`3 entries`), if any.
+    pub summary: Option<String>,
+}
+
+impl FamilyPanel {
+    /// What the panel is called: the title of its page.
+    pub fn title(&self) -> &str {
+        match self {
+            FamilyPanel::File(family) | FamilyPanel::Generic(family) => &family.label,
+            FamilyPanel::Link(link) => &link.title,
+        }
+    }
+}
+
+/// The page of one metadata family of a recipe (`/detail/<family>/<recipe>`): the panel the
+/// recipe page only shows a chip of, with room to breathe.
+#[derive(Template)]
+#[template(path = "family_page.html")]
+pub struct FamilyPageTemplate {
+    pub active: String,
+    pub recipe_name: String,
+    /// The recipe's path, without extension, as in `/recipe/<path>`.
+    pub recipe_path: String,
+    pub breadcrumbs: Vec<String>,
+    /// The recipe's servings and scale as a query (`?servings=4`), to link back with.
+    pub query: String,
+    pub panel: FamilyPanel,
+    pub tr: Tr,
+    pub prefix: String,
+    pub static_mode: bool,
+    pub repo_url: Option<String>,
+    pub features: FeatureFlags,
+    /// Who the page is for; decides whether editing controls are shown.
+    pub viewer: Viewer,
+}
+
+impl FamilyPageTemplate {
+    /// Where the recipe is, at the size this page shows (a static site has no sizes).
+    pub fn recipe_href(&self) -> String {
+        if self.static_mode {
+            format!("{}/recipe/{}.html", self.prefix, self.recipe_path)
+        } else {
+            format!("{}/recipe/{}{}", self.prefix, self.recipe_path, self.query)
+        }
+    }
 }
 
 /// One family line of list-valued custom metadata (e.g. `allergens`).
@@ -1495,6 +1616,7 @@ impl_into_response!(
     TagsTemplate,
     TagTemplate,
     RecipeTemplate,
+    FamilyPageTemplate,
     MenuTemplate,
     ShoppingListTemplate,
     PreferencesTemplate,

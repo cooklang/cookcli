@@ -36,7 +36,7 @@
 pub mod file;
 pub mod generic;
 
-use crate::web::templates::{FamilyPanel, MetaListFamily, MetaListItem};
+use crate::web::templates::{FamilyLink, FamilyPanel, MetaListFamily, MetaListItem};
 use unic_langid::LanguageIdentifier;
 
 /// Converts a YAML scalar to its display string, matching the number
@@ -125,6 +125,25 @@ trait FamilyRenderer {
     ) -> Option<FamilyPanel> {
         list_family(self, family, value, ctx.lang).map(FamilyPanel::Generic)
     }
+
+    /// Whether the family has a page of its own, `/detail/<family>/<recipe>`. The recipe page then
+    /// shows [`FamilyRenderer::link`] where it would show the panel, and the page shows the panel.
+    /// A renderer that says so is also listed in [`PAGE_FAMILIES`].
+    fn has_page(&self) -> bool {
+        false
+    }
+
+    /// What the recipe page shows of a family that has a page of its own: a chip that opens it.
+    /// `None` when there is nothing to open (the recipe's value is not one the page can lay out),
+    /// and the recipe page shows [`FamilyRenderer::panel`] as it does for any other family.
+    fn link(
+        &self,
+        _family: &str,
+        _value: &serde_yaml::Value,
+        _ctx: &PanelContext<'_>,
+    ) -> Option<FamilyLink> {
+        None
+    }
 }
 
 /// The renderer "registry": maps a family's YAML key to its
@@ -134,8 +153,27 @@ trait FamilyRenderer {
 fn renderer_for(family: &str) -> Box<dyn FamilyRenderer> {
     match family.to_lowercase().as_str() {
         "file" | "meta" => Box::new(file::FileRender),
+        #[cfg(test)]
+        "page-demo" => Box::new(tests::PageDemo),
         _ => Box::new(generic::GenericRenderer),
     }
+}
+
+/// The families that have a page of their own, as they are written in its address. Each one is
+/// one whose renderer says [`FamilyRenderer::has_page`]. A family joins by adding itself here and
+/// overriding `has_page`, `link` and `panel`; none does yet, so every `/detail/...` address
+/// answers as a missing page until one does.
+#[cfg(not(test))]
+pub const PAGE_FAMILIES: &[&str] = &[];
+/// In the tests, a made-up family stands in for one.
+#[cfg(test)]
+pub const PAGE_FAMILIES: &[&str] = &["page-demo"];
+
+/// Whether `family` has a page of its own.
+pub fn has_page(family: &str) -> bool {
+    PAGE_FAMILIES
+        .iter()
+        .any(|known| known.eq_ignore_ascii_case(family))
 }
 
 /// What a renderer may need beyond its own family's value: the page language.
@@ -237,10 +275,129 @@ pub fn build_family_panels<'a>(
         if key_str.starts_with('.') {
             continue;
         }
-        if let Some(panel) = renderer_for(key_str).panel(key_str, value, ctx) {
+        let renderer = renderer_for(key_str);
+        // A family with a page of its own is a chip on the recipe page.
+        if renderer.has_page() {
+            if let Some(link) = renderer.link(key_str, value, ctx) {
+                panels.push(FamilyPanel::Link(Box::new(link)));
+                continue;
+            }
+        }
+        if let Some(panel) = renderer.panel(key_str, value, ctx) {
             panels.push(panel);
         }
     }
     // The panels come in the order the recipe's front matter lists its families.
     panels
+}
+
+/// The panel of one family, laid out for the page of its own. `None` when the recipe has no such
+/// family, when it is hidden (`.family`), or when the family has no page.
+pub fn build_family_page<'a>(
+    mut map_filtered: impl Iterator<Item = (&'a serde_yaml::Value, &'a serde_yaml::Value)>,
+    family: &str,
+    ctx: &PanelContext<'_>,
+) -> Option<FamilyPanel> {
+    if !has_page(family) {
+        return None;
+    }
+    let (key, value) = map_filtered.find(|(key, _)| {
+        key.as_str()
+            .is_some_and(|key| !key.starts_with('.') && key.eq_ignore_ascii_case(family))
+    })?;
+    renderer_for(key.as_str()?).panel(family, value, ctx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A family with a page of its own, to exercise the mechanism.
+    pub struct PageDemo;
+
+    impl FamilyRenderer for PageDemo {
+        fn has_page(&self) -> bool {
+            true
+        }
+
+        fn link(
+            &self,
+            family: &str,
+            value: &serde_yaml::Value,
+            _ctx: &PanelContext<'_>,
+        ) -> Option<FamilyLink> {
+            let entries = value.as_mapping()?.len();
+            Some(FamilyLink {
+                family: family.to_string(),
+                title: capitalize(family),
+                summary: Some(format!("{entries} entries")),
+            })
+        }
+    }
+
+    const RECIPE: &str = "page-demo:
+  one: 1
+  two: 2
+file:
+  modified-at: 2026-08-24
+";
+
+    fn context(lang: &LanguageIdentifier) -> PanelContext<'_> {
+        PanelContext { lang }
+    }
+
+    /// The panels the recipe page builds for this front matter.
+    fn panels(yaml: &str) -> Vec<FamilyPanel> {
+        let map: serde_yaml::Mapping = serde_yaml::from_str(yaml).unwrap();
+        let lang = LanguageIdentifier::default();
+        build_family_panels(map.iter(), &context(&lang))
+    }
+
+    /// The panel the page of `family` shows for this front matter.
+    fn page(yaml: &str, family: &str) -> Option<FamilyPanel> {
+        let map: serde_yaml::Mapping = serde_yaml::from_str(yaml).unwrap();
+        let lang = LanguageIdentifier::default();
+        build_family_page(map.iter(), family, &context(&lang))
+    }
+
+    #[test]
+    fn every_family_with_a_page_has_a_renderer_that_says_so() {
+        for family in PAGE_FAMILIES {
+            assert!(renderer_for(family).has_page(), "{family}");
+            assert!(has_page(&family.to_uppercase()), "{family}");
+        }
+        assert!(!has_page("file") && !has_page("meta") && !has_page("anything"));
+    }
+
+    #[test]
+    fn a_family_with_a_page_is_a_chip_on_the_recipe_page_and_a_panel_on_its_own() {
+        let on_the_recipe = panels(RECIPE);
+        assert_eq!(on_the_recipe.len(), 2);
+        assert!(matches!(&on_the_recipe[0], FamilyPanel::Link(link)
+                if link.family == "page-demo" && link.summary.as_deref() == Some("2 entries")));
+        assert!(matches!(on_the_recipe[1], FamilyPanel::File(_)));
+        assert!(matches!(
+            page(RECIPE, "Page-Demo"),
+            Some(FamilyPanel::Generic(_))
+        ));
+    }
+
+    #[test]
+    fn a_page_is_only_made_for_a_family_the_recipe_has_and_shows() {
+        // a family without a page, or the recipe without the family
+        assert!(page(RECIPE, "file").is_none());
+        assert!(page(RECIPE, "bogus").is_none());
+        assert!(page("file:\n  modified-at: 2026-08-24\n", "page-demo").is_none());
+        // a hidden family has neither the chip nor the page
+        let hidden = RECIPE.replace("page-demo:", ".page-demo:");
+        assert_eq!(panels(&hidden).len(), 1);
+        assert!(page(&hidden, "page-demo").is_none());
+    }
+
+    #[test]
+    fn a_value_with_nothing_to_open_stays_a_panel_on_the_recipe_page() {
+        // `link` has nothing to say about a scalar: the recipe page keeps the generic panel
+        let on_the_recipe = panels("page-demo: [a, b]\n");
+        assert!(matches!(on_the_recipe[0], FamilyPanel::Generic(_)));
+    }
 }

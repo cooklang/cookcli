@@ -137,3 +137,6 @@ cli-recipe-prep-time = doba přípravy
 cli-recipe-cook-time = doba vaření
 cli-recipe-total-time = celková doba
 cli-recipe-servings = porce
+
+# The link back from the page of a family of a recipe (`/detail/<family>/<recipe>`).
+family-page-back = Back to the recipe
