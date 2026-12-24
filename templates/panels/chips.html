@@ -1,8 +1,9 @@
-{#- A family as a framed line of chips, its title sitting on the frame. Needs
-    `panel` (a MetaListFamily). A chip never grows wider than the screen: its
-    text is cut with an ellipsis and the full text is in the title. -#}
-<fieldset class="panel-frame">
-    <legend>{{ panel.label }}{% match panel.note %}{% when Some with (note) %} &middot; {{ note }}{% when None %}{% endmatch %}</legend>
+{#- A family as one line: its title in small capitals, then its chips, no frame, so a
+    recipe spends one line on it and not a card. Needs `panel` (a MetaListFamily). A chip
+    never grows wider than the screen: its text is cut with an ellipsis and the full text
+    is in the title. -#}
+<div class="panel-line" role="group" aria-label="{{ panel.label }}">
+    <span class="panel-line-label" aria-hidden="true">{{ panel.label }}{% match panel.note %}{% when Some with (note) %} &middot; {{ note }}{% when None %}{% endmatch %}</span>
     <div class="flex flex-wrap gap-2">
         {% for item in panel.items %}
         <span class="inline-flex min-w-0 max-w-full items-center gap-1 bg-sunk border border-line rounded-md px-2 py-1 text-muted">
@@ -20,4 +21,4 @@
         </span>
         {% endfor %}
     </div>
-</fieldset>
+</div>

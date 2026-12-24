@@ -1,7 +1,7 @@
 {#- One panel per metadata family, each drawn by its own template. Needs
     `metadata` and `tr` in scope. -#}
 {% if metadata.has_blocks() %}
-<div class="flex flex-col gap-2 max-w-full">
+<div class="flex flex-wrap items-center gap-x-6 gap-y-2 max-w-full">
     {% for family_panel in metadata.panels %}
     {% match family_panel %}
     {% when FamilyPanel::Nutrition with (panel) %}
