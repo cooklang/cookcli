@@ -430,18 +430,13 @@ fn write_step(w: &mut impl io::Write, step: &Step, recipe: &Recipe) -> io::Resul
             }
             &Item::Timer { index } => {
                 let t = &recipe.timers[index];
-                let timer_text = if let Some(name) = &t.name {
-                    format!(
-                        "{}: {}",
-                        name,
-                        t.quantity
-                            .as_ref()
-                            .map_or("".to_string(), format_quantity_with_unit)
-                    )
-                } else {
-                    t.quantity
-                        .as_ref()
-                        .map_or("".to_string(), format_quantity_with_unit)
+                let timer_text = match (&t.name, &t.quantity) {
+                    (Some(name), Some(quantity)) => {
+                        format!("{name}: {}", format_quantity_with_unit(quantity))
+                    }
+                    (Some(name), None) => name.clone(),
+                    (None, Some(quantity)) => format_quantity_with_unit(quantity),
+                    (None, None) => String::new(),
                 };
                 write!(w, r#"#timer("{}");"#, escape_typst_string(&timer_text))?;
             }
@@ -652,6 +647,14 @@ mod tests {
         let out = rendered("Use the #mom's \"big\" pan{} and wait ~rest\\\\ now{10%min}.");
         assert!(out.contains(r#"#cookware("mom's \"big\" pan");"#), "{out}");
         assert!(out.contains(r#"#timer("rest\\ now: 10 min");"#), "{out}");
+    }
+
+    /// A timer can have only a name, and then nothing follows it.
+    #[test]
+    fn timer_without_quantity_is_just_its_name() {
+        let out = rendered("Then ~rest until cool, about ~resting{5%min}.");
+        assert!(out.contains(r#"#timer("rest");"#), "{out}");
+        assert!(out.contains(r#"#timer("resting: 5 min");"#), "{out}");
     }
 
     /// `[` right after a call is its content argument to Typst, so a step
