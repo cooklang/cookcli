@@ -903,9 +903,9 @@ dependencies = [
 
 [[package]]
 name = "cooklang-language-server"
-version = "0.7.0"
+version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72ca2dc1a31ca52ec10bb5477189dc1d2e0d2d56e378d8cee63da3770d68dce9"
+checksum = "87807af53928f9fe5a5eb0005c76e380070215a427433b89d8013d3d55782db0"
 dependencies = [
  "anyhow",
  "cooklang",
