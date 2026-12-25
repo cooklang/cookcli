@@ -8,8 +8,10 @@ const RECIPE_DIR = path.join(SEED_DIR, 'E2E Diagnostics');
 const RECIPE_FILE = path.join(RECIPE_DIR, 'Diagnostics Test.cook');
 const EDIT_URL = '/edit/E2E Diagnostics/Diagnostics Test.cook';
 
-// A recipe the language server already flags when it is opened.
-const WITH_PROBLEM = '---\nservings: 2\n---\n\nBoil @water{1%l} in a #pot for ~{25%minutes}.\n';
+// A recipe the language server already flags when it is opened: the second
+// timer has no time. The first one is fine.
+const WITH_PROBLEM = '---\nservings: 2\n---\n\nBoil @water{1%l} in a #pot for ~{25%minutes}, then rest for ~{}.\n';
+const PROBLEM = '{}';
 
 test.describe('Recipe editor diagnostics', () => {
   test.describe.configure({ mode: 'serial' });
@@ -28,19 +30,20 @@ test.describe('Recipe editor diagnostics', () => {
     await page.goto(EDIT_URL);
     await expect(page.locator('#editor-container .cm-editor')).toBeVisible();
 
-    await expect(page.locator('#editor-container .cm-lintRange').first()).toBeVisible();
+    const range = page.locator('#editor-container .cm-lintRange').first();
+    await expect(range).toBeVisible();
+    await expect(range).toHaveText(PROBLEM);
   });
 
   test('keeps the underline on the same text after typing before it', async ({ page }) => {
     await page.goto(EDIT_URL);
     const range = page.locator('#editor-container .cm-lintRange').first();
-    await expect(range).toBeVisible();
-    const before = await range.textContent();
+    await expect(range).toHaveText(PROBLEM);
 
     await page.locator('#editor-container .cm-content').click();
     await page.keyboard.press('Control+Home');
     await page.keyboard.type('X');
 
-    await expect(range).toHaveText(before ?? '');
+    await expect(range).toHaveText(PROBLEM);
   });
 });

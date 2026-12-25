@@ -333,12 +333,12 @@ pub async fn shopping_list(
 /// asking for everything already at home is otherwise all a shopper sees. It is
 /// worded as the pantry page words it, where the file can be fixed.
 fn read_pantry(state: &AppState) -> (Option<PantryConf>, Option<String>) {
-    let Some(path) = &state.pantry_path else {
+    let Some(path) = state.pantry_file() else {
         tracing::debug!("No pantry file configured");
         return (None, None);
     };
 
-    match std::fs::read_to_string(path) {
+    match std::fs::read_to_string(&path) {
         Ok(content) => {
             tracing::debug!("Loaded pantry file from: {:?}", path);
             let result = cooklang::pantry::parse_lenient(&content);
