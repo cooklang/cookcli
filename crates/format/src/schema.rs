@@ -351,7 +351,10 @@ fn build_step(recipe: &Recipe, step: &cooklang::model::Step, step_number: usize)
             &Item::Timer { index } => {
                 let t = &recipe.timers[index];
                 if let Some(name) = &t.name {
-                    step_text.push_str(&format!("{name} for "));
+                    step_text.push_str(name);
+                    if t.quantity.is_some() {
+                        step_text.push_str(" for ");
+                    }
                 }
                 if let Some(quantity) = &t.quantity {
                     step_text.push_str(&format_quantity_with_unit(quantity));
@@ -511,5 +514,23 @@ mod tests {
         add_time_fields(&mut schema, &recipe, &Converter::default());
         assert_eq!(schema["prepTime"], Value::Null, "{schema}");
         assert_eq!(schema["totalTime"], Value::Null, "{schema}");
+    }
+
+    /// A timer can have only a name, and then nothing follows it.
+    #[test]
+    fn timer_without_quantity_is_just_its_name() {
+        let recipe = crate::test_support::parse_recipe(
+            "Then ~rest until cool, about ~resting{5%min}.\n",
+            "r",
+            1.0,
+        )
+        .expect("parses")
+        .value;
+        let steps = create_instructions_list(&recipe);
+        assert_eq!(
+            steps[0]["text"],
+            json!("Then rest until cool, about resting for 5 min.")
+        );
+        assert_eq!(steps[0]["timeRequired"], json!("PT5M"));
     }
 }
