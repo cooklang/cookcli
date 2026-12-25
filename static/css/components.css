@@ -1362,13 +1362,16 @@
     .family-chip-high { border-color: var(--danger); }
     .family-chip-high .family-chip-status { background: var(--danger-soft); color: var(--danger); border-left-color: var(--danger); }
     .family-chip-tip {
-        position: absolute; z-index: 40; top: calc(100% + .375rem); left: 0; width: min(22rem, calc(100vw - 2rem));
+        position: absolute; z-index: 40; top: calc(100% + .375rem); inset-inline-start: 0;
+        width: min(22rem, calc(100vw - 1rem)); transform: translateX(var(--tip-shift, 0px));
         display: none; flex-direction: column; gap: .625rem; padding: .875rem 1rem;
         background: var(--surface); color: var(--text); border: 1px solid var(--border);
         border-radius: var(--radius-card); box-shadow: var(--shadow-overlay);
-        font-size: var(--text-meta); line-height: 1.45; text-align: left;
+        font-size: var(--text-meta); line-height: 1.45; text-align: start;
     }
-    .family-chip-wrap:hover .family-chip-tip, .family-chip-wrap:focus-within .family-chip-tip { display: flex; }
+    /* `static/js/list-chip.js` decides when the bubble is open, and moves it sideways when it would
+       leave the screen. */
+    .family-chip-wrap.is-open .family-chip-tip { display: flex; }
     @media (pointer: coarse) { .family-chip-tip { display: none !important; } }
     .family-chip-tip-head { color: var(--text-muted); }
     .family-chip-tip-body { display: flex; align-items: center; gap: .875rem; }

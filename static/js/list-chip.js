@@ -1,11 +1,14 @@
-// The chip of a metadata family (`templates/panels/list_chip.html`) opens a bubble with every entry.
+// The chip of a metadata family (`templates/panels/list_chip.html`) opens a bubble with every entry,
+// and the nutrition chip (`templates/panels/chip.html`), a link to its own page, opens one with a few
+// figures. Both are handled here.
 //
 // This script alone decides when the bubble is open (CSS only draws `.is-open`), so the pointer, the
 // keyboard and a tap cannot disagree. A bubble is open for as long as at least one of these holds:
 //   hover:  a mouse is over the chip or its bubble;
 //   focus:  the keyboard is on the chip or on a link inside the bubble;
 //   pinned: a click or a tap opened it, until the next click, a click elsewhere, or Escape.
-// Only one bubble is open at a time, `aria-expanded` follows the state, and the bubble is moved
+// Only one bubble is open at a time, `aria-expanded` follows the state (a list chip is a button; the
+// nutrition chip is a link, which a click follows, so it has no pinned state), and the bubble is moved
 // sideways when it would leave the screen.
 (function () {
     'use strict';
@@ -13,14 +16,16 @@
     var CLOSE_DELAY = 150;
     var MARGIN = 8;
 
+    var WRAPS = '.list-chip-wrap, .family-chip-wrap';
+
     function wraps() {
-        return Array.prototype.slice.call(document.querySelectorAll('.list-chip-wrap'));
+        return Array.prototype.slice.call(document.querySelectorAll(WRAPS));
     }
     function buttonOf(wrap) {
-        return wrap.querySelector('[data-list-chip]');
+        return wrap.querySelector('[data-list-chip], .family-chip');
     }
     function tipOf(wrap) {
-        return wrap.querySelector('.list-chip-tip');
+        return wrap.querySelector('.list-chip-tip, .family-chip-tip');
     }
 
     // Keeps the bubble on the screen: the CSS puts it at the start edge of the chip, and this moves it
@@ -39,7 +44,9 @@
     function sync(wrap) {
         var open = !!(wrap._hover || wrap._focus || wrap._pinned);
         wrap.classList.toggle('is-open', open);
-        buttonOf(wrap).setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (buttonOf(wrap).hasAttribute('data-list-chip')) {
+            buttonOf(wrap).setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
         if (open) place(wrap);
     }
 
@@ -91,6 +98,7 @@
             sync(wrap);
         });
 
+        if (!button.hasAttribute('data-list-chip')) return;
         button.addEventListener('click', function () {
             wrap._muted = false;
             if (wrap._pinned) {
@@ -107,7 +115,7 @@
     wraps().forEach(setup);
 
     document.addEventListener('click', function (event) {
-        if (event.target.closest && event.target.closest('.list-chip-wrap')) return;
+        if (event.target.closest && event.target.closest(WRAPS)) return;
         wraps().forEach(clear);
     });
 
