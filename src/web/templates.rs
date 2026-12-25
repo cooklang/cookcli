@@ -1149,6 +1149,50 @@ pub struct RecipeMetadata {
     pub source: Option<String>,
     pub source_url: Option<String>,
     pub custom: Vec<(String, String)>,
+    /// One panel per non-standard metadata family (`file:`, `allergens:`, ...),
+    /// each built by that family's renderer and drawn by its own template
+    /// under `templates/panels/`.
+    pub panels: Vec<FamilyPanel>,
+}
+
+/// The panel of one metadata family. `panels/families.html` picks the template
+/// of each variant; the two below are both drawn as a chip with a bubble
+/// (`panels/list_chip.html`), and a variant with a layout of its own adds its
+/// template next to it.
+#[derive(Debug, Clone, Serialize)]
+pub enum FamilyPanel {
+    /// `file:` / `meta:`: dated and attributed entries with icons.
+    File(MetaListFamily),
+    /// Any other list or mapping: one chip with a bubble.
+    Generic(MetaListFamily),
+}
+
+/// One family line of list-valued custom metadata (e.g. `allergens`).
+#[derive(Debug, Clone, Serialize)]
+pub struct MetaListFamily {
+    pub label: String,
+    pub items: Vec<MetaListItem>,
+    /// What the chip of the family shows in the row of pills: an icon (inline
+    /// SVG, or `None` for the generic list icon), the name of the family when
+    /// the text does not say whose it is, and a short text. The bubble lists
+    /// `items` in full. Each renderer decides all three.
+    pub chip_icon: Option<String>,
+    pub chip_label: Option<String>,
+    pub chip_text: String,
+    /// What a printed recipe says for the family: the name and every entry, or
+    /// `None` for a family that is not printed.
+    pub chip_print: Option<String>,
+}
+
+/// One entry within a [`MetaListFamily`] (e.g. `"gluten"`).
+#[derive(Debug, Clone, Serialize)]
+pub struct MetaListItem {
+    /// The address, when the value is a web link: `text` then shows only its
+    /// host, so a long URL cannot push the page wider than the screen.
+    pub url: Option<String>,
+    /// Inline SVG markup (Tabler Icons, MIT), or `None` for a plain bullet.
+    pub icon: Option<String>,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

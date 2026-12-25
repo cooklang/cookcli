@@ -226,6 +226,9 @@
                 <span class="metadata-pill metadata-custom">{{ key }}: {{ value }}</span>
                 {% endif %}
                 {% endfor %}
+
+                <!-- Metadata families (file, allergens, ...): one chip each -->
+                {% include "panels/families.html" %}
             </div>
 
             {% when None %}

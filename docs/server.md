@@ -420,3 +420,65 @@ through them. Long notes scroll within their card. HTTP and HTTPS links in a not
 open in a separate tab, in cooking mode and on the recipe page alike; the rest of
 the note stays plain text. A timer started on a step keeps running while you read
 a note.
+
+## Custom Metadata Families
+
+Beyond the [standard Cooklang metadata keys](https://cooklang.org/docs/spec/#canonical-metadata) (`servings`, `time`, `course`, `author`, ...), any YAML frontmatter key whose value is a **list** or a **mapping** is shown on the recipe page as one chip in the row of pills (servings, time, source), grouped by key — one chip per family. The chip says the first entry and how many others there are (`vegan +2`); hovering or focusing it, or tapping it, opens a bubble that lists every entry. This works for any such key — e.g. `allergens:` below gets its own "Allergens" chip automatically, with no code changes required.
+
+```yaml
+---
+tags:
+  - vegan
+  - gluten-free
+file:
+  created-by: Yannick
+  created-at: 2026-08-20
+  modified-by: Yannick
+  modified-at: 2026-08-24
+allergens:
+  - gluten
+  - tree nuts
+---
+```
+
+### Two forms
+
+- **Mapping** (recommended, shown above): `field: value`.
+- **List** (legacy, still supported): `- "gluten"`. Entries are shown as written. A `%` is replaced with a space (`"258%kcal"` is shown as `258 kcal`). Because list entries are free text, they aren't translated — write them in whichever language you want displayed.
+
+### Hiding a family or a single entry
+
+Prefix a key with `.` to hide it from the recipe or menu page (it is hidden, not private: the key still goes out in the API and in the exports): `.internal-notes:` hides the whole family; inside a mapping, `.entry:` hides just that one entry while the rest of the family still shows. `tags` is never treated as a custom family — it keeps its own dedicated row above, and can't be hidden this way.
+
+### The chip and its bubble
+
+The chip of a family is in the row of pills, so a recipe spends no more room on it than on its servings. A mouse over the chip opens the bubble, and the pointer can move down into it; the keyboard opens it when it reaches the chip, goes on into the links of the bubble with Tab, and Escape closes it and leaves the focus on the chip; a click or a tap keeps it open until the next click, a click elsewhere, or Escape. Only one bubble is open at a time, `aria-expanded` says whether it is, and the bubble moves sideways when it would leave the screen, whichever way the page is written. One script (`static/js/list-chip.js`) decides all of this, so the pointer, the keyboard and a tap cannot disagree. Nothing is only in the bubble that the chip does not hint at: the chip always shows the first entry, and its icon says what the family is.
+
+What the recipe writes reaches the page as it is written. A list entry or a mapping value may be text, a number, a boolean, a list or a mapping, and none is left out: `allergens: [eggs, {milk: traces}, soy]` has three entries (`milk: traces` is the second), `{eggs: true, gluten: traces}` is `eggs: true` and `gluten: traces`, and `{contains: [eggs, soy], may-contain: [nuts]}` is `contains: eggs, soy` and `may-contain: nuts`. A key with no value is written alone. Numbers are written as they are (`4.5`), and the `%` is a separator only in the form of an amount, a number and a unit with no space after it (`258%kcal` is `258 kcal`); `100% whole wheat` and `hydration: 75%` stay as they are.
+
+On paper the chips and their bubbles are left out, except for the allergens, which are written out in full (`Allergens eggs, soy, sesame, fish`).
+
+### Specific renderers: `file`/`meta`, `allergens`
+
+A renderer decides what its chip shows: its icon, whether it names the family, and its short text. The **`allergens`** family is safety information, so its chip writes the first two allergens itself (`eggs, soy +2`) and counts the rest, readable without hovering or tapping. The **`file`** family (or `meta`, both work) shows its last change on the chip (`Modified on 2026-08-24 · Yannick`), or its creation when it was never modified, and its bubble lists one translated line for each event, with a calendar or a history icon (`Created on 2026-08-20 · Yannick`, `Modified on 2026-08-24 · Yannick`; in French `Modifié le 2026-08-24 · Yannick`). See [File information](#file-information).
+
+Every other family falls back to a generic rendering: list entries as-authored, mapping entries as `"field: value"`, a list icon, and a chip that names the family before its first entry. Adding a specific renderer means adding a case in `src/web/family_renderers/mod.rs`'s `renderer_for` plus a small renderer file next to `file.rs` — there's no filename-based auto-discovery (Rust has no runtime filesystem scanning for this), so that match statement is always the definitive list of which families get special treatment.
+
+### File information
+
+The `file:` family (or `meta:`) shows one entry per event instead of one per key, in the bubble of its chip, titled "File":
+
+```yaml
+file:
+  created-at: 2026-08-20
+  created-by: Yannick
+  modified-at: 2026-08-24
+  modified-by: Yannick
+  source-locale: en
+```
+
+- **Created on 2026-08-20 · Yannick** from `created-at` and `created-by`.
+- **Modified on 2026-08-24 · Yannick** from `modified-at` and `modified-by`.
+- **Translated from en** from `source-locale`, the language the recipe was in before it was translated.
+
+A key that is absent leaves its entry out (a recipe with only `modified-at` and `modified-by` shows one entry). Dates are shown as written. Any other key of the family keeps an entry of its own, and a key starting with `.` is hidden. The labels follow the language of the page.

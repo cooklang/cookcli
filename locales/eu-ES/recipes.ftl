@@ -42,6 +42,12 @@ meta-total-time = Denbora guztira
 meta-servings = Anoa
 meta-difficulty = Zailtasuna
 meta-description = Deskribapena
+meta-created-by = Sortzailea
+meta-created-at = Sortze data
+meta-modified-by = Aldatzailea
+meta-modified-at = Aldatze data
+meta-file-title = Fitxategia
+meta-translated-from = Itzulia hemendik:
 
 # Recipe Types
 recipe-type-menu = Menua

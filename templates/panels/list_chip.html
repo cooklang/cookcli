@@ -1,0 +1,37 @@
+{#- A family as one chip in the row of pills: an icon, perhaps the family's name, and a short
+    text. Hovering or focusing it, or tapping it, opens a bubble that lists every entry
+    (`static/js/list-chip.js`). Needs `panel` (a MetaListFamily). An entry never grows wider than
+    the screen: its text is cut with an ellipsis and the full text is in the title. On paper the chip
+    and its bubble are left out, except for a family that says it must be printed (the allergens):
+    that one is written out in full. -#}
+<span class="list-chip-wrap{% if panel.chip_print.is_some() %} is-printed{% endif %}">
+    <button type="button" class="metadata-pill list-chip" aria-expanded="false" data-list-chip>
+        {% match panel.chip_icon %}
+        {% when Some with (icon) %}
+        <span class="list-chip-icon" aria-hidden="true">{{ icon|safe }}</span>
+        {% when None %}
+        <span class="list-chip-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+        {% endmatch %}
+        {% match panel.chip_label %}{% when Some with (label) %}<span class="list-chip-label">{{ label }}</span>{% when None %}{% endmatch %}
+        <span class="list-chip-text">{{ panel.chip_text }}</span>
+    </button>
+    {% match panel.chip_print %}{% when Some with (text) %}<span class="metadata-pill list-chip-printed">{{ text }}</span>{% when None %}{% endmatch %}
+    <div class="list-chip-tip" role="group" aria-label="{{ panel.label }}">
+        <span class="list-chip-tip-title">{{ panel.label }}</span>
+        {% for item in panel.items %}
+        <div class="list-chip-entry">
+            {% match item.icon %}
+            {% when Some with (icon) %}
+            <span class="list-chip-icon" aria-hidden="true">{{ icon|safe }}</span>
+            {% when None %}
+            {% endmatch %}
+            {% match item.url %}
+            {% when Some with (url) %}
+            <a href="{{ url }}" class="min-w-0 truncate text-info underline" target="_blank" rel="noopener noreferrer" title="{{ url }}">{{ item.text }}</a>
+            {% when None %}
+            <span class="min-w-0 break-words">{{ item.text }}</span>
+            {% endmatch %}
+        </div>
+        {% endfor %}
+    </div>
+</span>

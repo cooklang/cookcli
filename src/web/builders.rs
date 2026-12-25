@@ -60,7 +60,7 @@ fn source_metadata<'a>(
 /// menu page. Numbers are shown plainly (`4.5`), not as the `4 1/2` fraction
 /// `format_number` gives for servings: custom pills such as `rating: 4.5`
 /// read oddly as fractions, and both pages' standard fields agree with them.
-fn value_to_text(value: &serde_yaml::Value) -> Option<String> {
+pub(crate) fn value_to_text(value: &serde_yaml::Value) -> Option<String> {
     if let Some(s) = value.as_str() {
         Some(s.to_string())
     } else if let Some(n) = value.as_i64() {
@@ -1149,6 +1149,10 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
                 {
                     continue;
                 }
+                // A key prefixed with "." is hidden from the recipe page.
+                if key_str.starts_with('.') {
+                    continue;
+                }
 
                 // #838: numbers and booleans get the same pill as text
                 if let Some(val_str) = value_to_text(value) {
@@ -1158,6 +1162,11 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
         }
 
         let (source, source_url) = source_metadata(|key| recipe.metadata.get(key));
+        let panels = crate::web::family_renderers::build_family_panels(
+            recipe.metadata.map_filtered(),
+            &crate::web::family_renderers::PanelContext { lang: &lang },
+        );
+
         Some(RecipeMetadata {
             // The stepper's value rather than the metadata: `scale` rounds
             // `servings` to a whole number, so half of a 4-serving recipe
@@ -1184,6 +1193,7 @@ pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildO
             source,
             source_url,
             custom: custom_metadata,
+            panels,
         })
     };
 
@@ -1415,7 +1425,11 @@ fn build_menu_template_inner(
             .flatten()
             .filter_map(|(key, value)| {
                 let key = key.as_str()?;
-                if key.parse::<cooklang::metadata::StdKey>().is_ok() || key.starts_with("source.") {
+                // A key prefixed with "." is hidden from the page, a menu's as a recipe's.
+                if key.parse::<cooklang::metadata::StdKey>().is_ok()
+                    || key.starts_with("source.")
+                    || key.starts_with('.')
+                {
                     return None;
                 }
                 // #838: numbers and booleans get the same pill as text,
@@ -1426,6 +1440,10 @@ fn build_menu_template_inner(
         custom_metadata.sort();
 
         let (source, source_url) = source_metadata(|key| menu.metadata.get(key));
+        // Menus expose their metadata as a plain map without YAML values, so
+        // the family panels are recipe-only for now.
+        let panels = Vec::new();
+
         Some(RecipeMetadata {
             // As on the recipe page: `scale` rounds `servings` to a whole number.
             servings: servings
@@ -1448,6 +1466,7 @@ fn build_menu_template_inner(
             source,
             source_url,
             custom: custom_metadata,
+            panels,
         })
     };
 
