@@ -60,7 +60,7 @@ fn source_metadata<'a>(
 /// menu page. Numbers are shown plainly (`4.5`), not as the `4 1/2` fraction
 /// `format_number` gives for servings: custom pills such as `rating: 4.5`
 /// read oddly as fractions, and both pages' standard fields agree with them.
-fn value_to_text(value: &serde_yaml::Value) -> Option<String> {
+pub(crate) fn value_to_text(value: &serde_yaml::Value) -> Option<String> {
     if let Some(s) = value.as_str() {
         Some(s.to_string())
     } else if let Some(n) = value.as_i64() {

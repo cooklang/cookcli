@@ -41,9 +41,9 @@
     {% when FamilyPanel::Nutrition with (panel) %}
     {% include "panels/nutrition.html" %}
     {% when FamilyPanel::File with (panel) %}
-    {% include "panels/file.html" %}
+    {% include "panels/list_chip.html" %}
     {% when FamilyPanel::Generic with (panel) %}
-    {% include "panels/generic.html" %}
+    {% include "panels/list_chip.html" %}
     {% when FamilyPanel::Link with (_link) %}
     {% endmatch %}
 </div>
