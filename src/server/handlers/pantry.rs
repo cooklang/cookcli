@@ -43,10 +43,8 @@ async fn load_pantry(
     })
 }
 
-fn get_pantry_path(
-    state: &AppState,
-) -> Result<&Utf8PathBuf, (StatusCode, Json<serde_json::Value>)> {
-    state.pantry_path.as_ref().ok_or_else(|| {
+fn get_pantry_path(state: &AppState) -> Result<Utf8PathBuf, (StatusCode, Json<serde_json::Value>)> {
+    state.pantry_file().ok_or_else(|| {
         (
             StatusCode::NOT_FOUND,
             json_error("Pantry configuration not found"),
@@ -154,7 +152,7 @@ where
         + Send
         + 'static,
 {
-    let path = get_pantry_path(state)?.clone();
+    let path = get_pantry_path(state)?;
     let _guard = state.pantry_lock.lock().await;
     let ctx =
         cookcli_core::Context::new(state.base_path.clone()).with_pantry(ConfigSource::Path(path));
@@ -413,7 +411,7 @@ pub async fn put_raw_pantry(
     Extension(viewer): Extension<Viewer>,
     Json(update): Json<RawPantryUpdate>,
 ) -> Result<Json<RawPantry>, ApiError> {
-    let path = get_pantry_path(&state)?.clone();
+    let path = get_pantry_path(&state)?;
     let _guard = state.pantry_lock.lock().await;
 
     let current = revision(&read_raw(&state).await?);

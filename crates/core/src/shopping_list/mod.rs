@@ -1688,7 +1688,7 @@ fn target_factor(recipe: &Recipe, target: f64, unit: Option<&str>) -> Option<f64
         }
     };
 
-    (base.is_finite() && base > 0.0).then(|| target / base)
+    (base.is_finite() && base > 0.0).then_some(target / base)
 }
 
 /// The warning to raise if expanding `entry` would lead back up its own chain,
