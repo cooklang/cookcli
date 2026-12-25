@@ -23,9 +23,7 @@
 //! Specific renderer for the `file:`/`meta:` family (`created-by`,
 //! `created-at`, `modified-by`, `modified-at`).
 
-use super::{
-    format_mapping_entry_default, list_family, scalar_to_string, FamilyRenderer, PanelContext,
-};
+use super::{format_mapping_entry_default, list_family, value_text, FamilyRenderer, PanelContext};
 use crate::web::templates::{FamilyPanel, MetaListFamily, MetaListItem};
 use fluent_templates::Loader;
 use unic_langid::LanguageIdentifier;
@@ -126,7 +124,7 @@ impl FamilyRenderer for FileRender {
             mapping
                 .iter()
                 .find(|(k, _)| k.as_str().is_some_and(|k| norm(k) == key))
-                .and_then(|(_, v)| scalar_to_string(v))
+                .and_then(|(_, v)| value_text(v))
                 .map(|v| v.trim().to_string())
                 .filter(|v| !v.is_empty())
         };
@@ -176,7 +174,7 @@ impl FamilyRenderer for FileRender {
             if KNOWN.contains(&norm(field).as_str()) {
                 continue;
             }
-            if let Some(raw) = scalar_to_string(v) {
+            if let Some(raw) = value_text(v) {
                 items.push(MetaListItem {
                     icon: None,
                     text: format_mapping_entry_default(field, &raw),
@@ -193,6 +191,7 @@ impl FamilyRenderer for FileRender {
                 chip_icon: self.chip_icon().map(str::to_string),
                 chip_label: None,
                 chip_text,
+                chip_print: None,
                 items,
             })
         })
@@ -268,5 +267,10 @@ mod tests {
     #[test]
     fn nothing_to_show_means_no_panel() {
         assert!(panel_of("created-at: ''").is_none());
+    }
+    #[test]
+    fn an_unknown_key_keeps_its_decimal() {
+        let family = panel_of("modified-at: 2026-08-24\nreviewed: 4.5").unwrap();
+        assert!(family.items.iter().any(|i| i.text == "reviewed: 4.5"));
     }
 }

@@ -44,18 +44,35 @@ use crate::web::templates::{FamilyLink, FamilyPanel, MetaListFamily, MetaListIte
 pub use panel::build_list_nutrition;
 use unic_langid::LanguageIdentifier;
 
-/// Converts a YAML scalar to its display string, matching the number
-/// formatting used for the recipe's other metadata fields.
-fn scalar_to_string(value: &serde_yaml::Value) -> Option<String> {
-    if let Some(s) = value.as_str() {
-        Some(s.to_string())
-    } else if let Some(n) = value.as_i64() {
-        Some(n.to_string())
-    } else {
-        value
-            .as_f64()
-            .map(crate::util::format::number::format_number)
+/// A YAML value as the text of a chip, losing nothing: a string as written,
+/// a number or a boolean the way the recipe's other pills write them (`4.5`,
+/// `true`), a list as its entries joined by commas and a mapping as its
+/// `key: value` pairs. `None` for `null` and for an empty list or mapping.
+fn value_text(value: &serde_yaml::Value) -> Option<String> {
+    match value {
+        serde_yaml::Value::Sequence(seq) => {
+            let parts: Vec<String> = seq.iter().filter_map(value_text).collect();
+            (!parts.is_empty()).then(|| parts.join(", "))
+        }
+        serde_yaml::Value::Mapping(map) => {
+            let parts: Vec<String> = map.iter().filter_map(|(k, v)| pair_text(k, v)).collect();
+            (!parts.is_empty()).then(|| parts.join(", "))
+        }
+        other => crate::web::builders::value_to_text(other),
     }
+}
+
+/// One `key: value` pair as text; a key with no value stands for itself, and a
+/// key starting with `.` is hidden.
+fn pair_text(key: &serde_yaml::Value, value: &serde_yaml::Value) -> Option<String> {
+    let key = value_text(key)?;
+    if key.starts_with('.') {
+        return None;
+    }
+    Some(match value_text(value) {
+        Some(value) => format!("{key}: {value}"),
+        None => key,
+    })
 }
 
 /// The first `shown` entries joined by commas, then `+N` for the others:
@@ -79,12 +96,29 @@ fn capitalize(label: &str) -> String {
     }
 }
 
+/// Splits an amount written the Cooklang way, a number and a unit around a
+/// `%` with no space after it: `258%kcal` is `("258", "kcal")`. Any other
+/// `%` is text and stays: `100% whole wheat`, `hydration: 75%`.
+fn split_amount(raw: &str) -> Option<(&str, &str)> {
+    let (value, unit) = raw.split_once('%')?;
+    let value = value.trim();
+    let is_number = value.chars().any(|c| c.is_ascii_digit())
+        && value
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '/' | ' '));
+    let starts_a_unit = unit
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_alphabetic() || matches!(c, '\u{b5}' | '\u{b0}'));
+    (is_number && starts_a_unit).then_some((value, unit.trim()))
+}
+
 /// Turns a raw list-form entry like `"258%kcal"` into display text `"258
-/// kcal"`. Entries without the `%` separator are left untouched. Shared by
+/// kcal"`. Entries that are not in that form are left untouched. Shared by
 /// every family's default list rendering.
 fn format_list_entry_default(raw: &str) -> String {
-    match raw.split_once('%') {
-        Some((value, unit)) => format!("{} {}", value.trim(), unit.trim()),
+    match split_amount(raw) {
+        Some((value, unit)) => format!("{value} {unit}"),
         None => raw.trim().to_string(),
     }
 }
@@ -92,8 +126,8 @@ fn format_list_entry_default(raw: &str) -> String {
 /// Formats a mapping-form `field: value` pair the generic way, e.g.
 /// `file: {modified-at: 2026-08-24}` -> `"modified-at: 2026-08-24"`.
 fn format_mapping_entry_default(field: &str, raw: &str) -> String {
-    match raw.split_once('%') {
-        Some((amount, unit)) => format!("{field}: {} {}", amount.trim(), unit.trim()),
+    match split_amount(raw) {
+        Some((amount, unit)) => format!("{field}: {amount} {unit}"),
         None => format!("{field}: {}", raw.trim()),
     }
 }
@@ -141,6 +175,13 @@ trait FamilyRenderer {
     /// how many others there are. The bubble has all of them.
     fn chip_text(&self, items: &[MetaListItem]) -> String {
         summarize(items, 1)
+    }
+
+    /// What a printed recipe says for the family, when it must say it: every
+    /// entry, as the bubble does. The chip and its bubble are for the screen, so
+    /// `None` (the default) prints nothing for the family.
+    fn print_text(&self, _items: &[MetaListItem]) -> Option<String> {
+        None
     }
 
     /// Small translated qualifier shown under the family's label (e.g.
@@ -239,9 +280,81 @@ fn web_host(raw: &str) -> Option<String> {
     })?
 }
 
+/// The entries of a YAML **mapping** (`file: {...}`, `allergens: {eggs: true}`),
+/// one per pair: `field: value`. A value that is a list or a mapping is written
+/// out (`contains: eggs, soy`), and a key with no value stands for itself.
+fn mapping_entries<R: FamilyRenderer + ?Sized>(
+    renderer: &R,
+    mapping: &serde_yaml::Mapping,
+    lang: &LanguageIdentifier,
+) -> Vec<MetaListItem> {
+    mapping
+        .iter()
+        .filter_map(|(key, value)| {
+            let field = value_text(key)?;
+            if field.starts_with('.') {
+                return None;
+            }
+            let Some(raw) = value_text(value) else {
+                return Some(MetaListItem {
+                    icon: renderer.mapping_icon(&field).map(str::to_string),
+                    text: field,
+                    url: None,
+                });
+            };
+            let host = web_host(&raw);
+            let text = renderer.format_mapping_entry(&field, host.as_deref().unwrap_or(&raw), lang);
+            Some(MetaListItem {
+                icon: renderer.mapping_icon(&field).map(str::to_string),
+                text,
+                url: host.map(|_| raw.trim().to_string()),
+            })
+        })
+        .collect()
+}
+
+/// The entries one element of a YAML **list** stands for: a string is one
+/// entry (a web address keeps its link), a number or a boolean is one, a
+/// mapping gives one per pair (`{milk: traces}` is `milk: traces`) and a list
+/// within the list is one entry of its own, written out.
+fn list_entries<R: FamilyRenderer + ?Sized>(
+    renderer: &R,
+    element: &serde_yaml::Value,
+    lang: &LanguageIdentifier,
+) -> Vec<MetaListItem> {
+    if let Some(mapping) = element.as_mapping() {
+        return mapping_entries(renderer, mapping, lang);
+    }
+    let Some(raw) = value_text(element) else {
+        return Vec::new();
+    };
+    let entry = match web_host(&raw) {
+        Some(host) if element.is_string() => MetaListItem {
+            icon: None,
+            text: host,
+            url: Some(raw.trim().to_string()),
+        },
+        _ => {
+            let text = if element.is_string() {
+                renderer.format_list_entry(&raw)
+            } else {
+                raw
+            };
+            let icon = renderer.list_icon(&text).map(str::to_string);
+            MetaListItem {
+                icon,
+                text,
+                url: None,
+            }
+        }
+    };
+    vec![entry]
+}
+
 /// One family as a line of entries: every item of a YAML **list**
 /// (`nutrition: [...]`, the original form) or **mapping** (`file: {...}`),
-/// formatted by `renderer`. `None` when the value is neither or is empty.
+/// formatted by `renderer`. Nothing the recipe wrote is left out. `None` when
+/// the value is neither or is empty.
 fn list_family<R: FamilyRenderer + ?Sized>(
     renderer: &R,
     family: &str,
@@ -250,41 +363,10 @@ fn list_family<R: FamilyRenderer + ?Sized>(
 ) -> Option<MetaListFamily> {
     let items: Vec<MetaListItem> = if let Some(seq) = value.as_sequence() {
         seq.iter()
-            .filter_map(|v| v.as_str())
-            .map(|raw| match web_host(raw) {
-                Some(host) => MetaListItem {
-                    icon: None,
-                    text: host,
-                    url: Some(raw.trim().to_string()),
-                },
-                None => {
-                    let text = renderer.format_list_entry(raw);
-                    let icon = renderer.list_icon(&text).map(str::to_string);
-                    MetaListItem {
-                        icon,
-                        text,
-                        url: None,
-                    }
-                }
-            })
+            .flat_map(|element| list_entries(renderer, element, lang))
             .collect()
     } else if let Some(mapping) = value.as_mapping() {
-        mapping
-            .iter()
-            .filter_map(|(k, v)| Some((k.as_str()?, scalar_to_string(v)?)))
-            .filter(|(field, _)| !field.starts_with('.'))
-            .map(|(field, raw)| {
-                let host = web_host(&raw);
-                let text =
-                    renderer.format_mapping_entry(field, host.as_deref().unwrap_or(&raw), lang);
-                let icon = renderer.mapping_icon(field).map(str::to_string);
-                MetaListItem {
-                    icon,
-                    text,
-                    url: host.map(|_| raw.trim().to_string()),
-                }
-            })
-            .collect()
+        mapping_entries(renderer, mapping, lang)
     } else {
         Vec::new()
     };
@@ -295,6 +377,9 @@ fn list_family<R: FamilyRenderer + ?Sized>(
         chip_icon: renderer.chip_icon().map(str::to_string),
         chip_label: renderer.chip_names_family().then(|| capitalize(family)),
         chip_text: renderer.chip_text(&items),
+        chip_print: renderer
+            .print_text(&items)
+            .map(|text| format!("{} {text}", capitalize(family))),
         items,
     })
 }
@@ -388,7 +473,7 @@ pub fn extract_nutrition_kcal(metadata: &cooklang_find::Metadata) -> Option<Stri
                 if let Some(kcal) = energy.amount(v).filter(|_| written) {
                     return Some(format!("{} kcal", energy.format_amount(kcal)));
                 }
-                if let Some(raw) = scalar_to_string(v) {
+                if let Some(raw) = value_text(v) {
                     // "kcal" needs no translation, so any locale works here.
                     return Some(nutrition::NutritionRenderer.format_mapping_entry(
                         "kcal",
@@ -509,5 +594,81 @@ file:
             list_family(&*renderer_for("allergens"), "allergens", &value, &lang).unwrap();
         assert_eq!(allergens.chip_text, "eggs, soy +1");
         assert!(allergens.chip_icon.is_some());
+    }
+    fn family(name: &str, yaml: &str) -> MetaListFamily {
+        let lang = LanguageIdentifier::default();
+        let value: serde_yaml::Value = serde_yaml::from_str(yaml).unwrap();
+        list_family(&*renderer_for(name), name, &value, &lang)
+            .unwrap_or_else(|| panic!("a family for {yaml}"))
+    }
+
+    fn texts(family: &MetaListFamily) -> Vec<&str> {
+        family.items.iter().map(|i| i.text.as_str()).collect()
+    }
+
+    #[test]
+    fn a_mapping_in_a_list_is_an_entry_and_is_counted() {
+        let f = family("allergens", "[eggs, {milk: traces}, soy]");
+        assert_eq!(texts(&f), ["eggs", "milk: traces", "soy"]);
+        assert_eq!(f.chip_text, "eggs, milk: traces +1");
+    }
+
+    #[test]
+    fn booleans_in_a_mapping_are_written() {
+        let f = family("allergens", "{eggs: true, nuts: true, gluten: traces}");
+        assert_eq!(texts(&f), ["eggs: true", "nuts: true", "gluten: traces"]);
+        assert_eq!(f.chip_text, "eggs: true, nuts: true +1");
+    }
+
+    #[test]
+    fn a_list_in_a_mapping_is_written_out_and_the_family_has_its_chip() {
+        let f = family("allergens", "{contains: [eggs, soy], may-contain: [nuts]}");
+        assert_eq!(texts(&f), ["contains: eggs, soy", "may-contain: nuts"]);
+        assert!(!f.chip_text.is_empty());
+    }
+
+    #[test]
+    fn numbers_in_a_list_and_keys_with_no_value_are_kept() {
+        assert_eq!(texts(&family("years", "[2024, 2025]")), ["2024", "2025"]);
+        assert_eq!(
+            texts(&family("allergens", "{eggs: , nuts: }")),
+            ["eggs", "nuts"]
+        );
+        // a hidden key stays hidden
+        assert_eq!(
+            texts(&family("diet", "{.secret: x, vegan: always}")),
+            ["vegan: always"]
+        );
+    }
+
+    #[test]
+    fn only_an_amount_is_split_at_the_percent_sign() {
+        assert_eq!(split_amount("258%kcal"), Some(("258", "kcal")));
+        assert_eq!(split_amount("1/2%cup"), Some(("1/2", "cup")));
+        assert_eq!(split_amount("100% whole wheat"), None);
+        assert_eq!(split_amount("75%"), None);
+        assert_eq!(split_amount("75%, 20%"), None);
+        assert_eq!(split_amount("100%whole"), Some(("100", "whole")));
+        let f = family("grains", r#"["100% whole wheat", "258%kcal"]"#);
+        assert_eq!(texts(&f), ["100% whole wheat", "258 kcal"]);
+        let f = family("bake", "{hydration: 75%, energy: 258%kcal}");
+        assert_eq!(texts(&f), ["hydration: 75%", "energy: 258 kcal"]);
+    }
+
+    #[test]
+    fn a_decimal_is_not_turned_into_a_fraction() {
+        let f = family("bake", "{rating: 4.5, loaves: 2}");
+        assert_eq!(texts(&f), ["rating: 4.5", "loaves: 2"]);
+    }
+
+    #[test]
+    fn only_the_allergens_are_printed_and_all_of_them() {
+        let f = family("allergens", "[eggs, soy, sesame, fish]");
+        assert_eq!(f.chip_text, "eggs, soy +2");
+        assert_eq!(
+            f.chip_print.as_deref(),
+            Some("Allergens eggs, soy, sesame, fish")
+        );
+        assert!(family("diet", "[vegan, gluten-free]").chip_print.is_none());
     }
 }

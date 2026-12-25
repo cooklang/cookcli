@@ -212,6 +212,51 @@ test.describe('Nutrition dashboard', () => {
     await expect(page).toHaveURL(/\/detail\/nutrition\//);
   });
 
+  test('keeps the bubble on the screen of a phone, whichever way the page is written, and Escape closes it', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`/recipe/${encodeURIComponent(name)}.cook`);
+    const tip = page.locator('.family-chip-tip');
+    for (const dir of ['ltr', 'rtl']) {
+      await page.evaluate(d => {
+        document.documentElement.dir = d;
+      }, dir);
+      await page.mouse.move(0, 0);
+      const chipBox = (await page.locator('.family-chip').boundingBox())!;
+      await page.mouse.move(chipBox.x + 20, chipBox.y + chipBox.height / 2);
+      await expect(tip).toBeVisible();
+      const box = (await tip.boundingBox())!;
+      expect(box.x, `${dir}: left edge`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${dir}: right edge`).toBeLessThanOrEqual(390);
+      const wide = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(wide, `${dir}: the page scrolls sideways`).toBe(false);
+      // Escape closes it with the pointer still over the chip
+      await page.keyboard.press('Escape');
+      await expect(tip).toBeHidden();
+    }
+  });
+
+  test('the keyboard reaches the link of the bubble, and Escape gives the focus back', async ({ page }) => {
+    await page.goto(`/recipe/${encodeURIComponent(name)}.cook`);
+    const chip = page.locator('.family-chip');
+    const tip = page.locator('.family-chip-tip');
+    const on = (selector: string) => page.evaluate(s => !!document.activeElement?.matches(s), selector);
+    for (let i = 0; i < 20 && !(await on('.family-chip')); i++) await page.keyboard.press('Tab');
+    expect(await on('.family-chip')).toBe(true);
+    await expect(tip).toBeVisible();
+    // Tab goes on into the bubble, which stays open
+    await page.keyboard.press('Tab');
+    await expect(tip.locator('.family-chip-open')).toBeFocused();
+    await expect(tip).toBeVisible();
+    // Escape closes it and the focus is not lost with it
+    await page.keyboard.press('Escape');
+    await expect(tip).toBeHidden();
+    await expect(chip).toBeFocused();
+  });
+
   test('puts the chip, in little, on the card of the recipe list', async ({ page }) => {
     await page.goto('/');
     const card = page.locator('.recipe-card').filter({ hasText: name });
