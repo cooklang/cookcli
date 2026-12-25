@@ -1077,7 +1077,7 @@ fn tips_json(layout: &Layout<'_>) -> String {
             ),
         };
         let pct = if canon == "calories" {
-            (entry.unit == "kcal").then(|| entry.per_serving / standard.energy_kcal * 100.0)
+            (entry.unit == "kcal").then_some(entry.per_serving / standard.energy_kcal * 100.0)
         } else {
             standard
                 .share_of(canon, entry.per_serving, &entry.unit)
