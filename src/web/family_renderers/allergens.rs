@@ -22,7 +22,8 @@
 
 //! Specific renderer for the `allergens:` family. Allergens are safety
 //! information, so the chip writes the first two on the chip itself, readable
-//! without hovering or tapping; the bubble has the whole list.
+//! without hovering or tapping; the bubble has the whole list, and so has the
+//! printed page.
 
 use super::{summarize, FamilyRenderer};
 use crate::web::templates::MetaListItem;
@@ -42,6 +43,11 @@ impl FamilyRenderer for AllergensRenderer {
 
     fn chip_text(&self, items: &[MetaListItem]) -> String {
         summarize(items, SHOWN)
+    }
+
+    /// A printed recipe keeps every allergen, not the first two.
+    fn print_text(&self, items: &[MetaListItem]) -> Option<String> {
+        Some(summarize(items, items.len()))
     }
 }
 
