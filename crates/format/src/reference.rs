@@ -270,7 +270,7 @@ impl Standard {
     /// or `None` when the standard has no amount for it or the units differ.
     pub fn percent(&self, nutrient: &str, value: f64, unit: &str) -> Option<f64> {
         let reference = self.intake(nutrient)?;
-        (reference.unit == unit).then(|| value / reference.amount * 100.0)
+        (reference.unit == unit).then_some(value / reference.amount * 100.0)
     }
 
     /// The same amount of a nutrient, and of its twin when the norm counts it the other way:
