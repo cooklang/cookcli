@@ -1188,7 +1188,8 @@ async fn pantry_page(
     let mut counts = PantryCounts::default();
     let mut load_error = None;
 
-    if let Some(path) = state.pantry_path.clone() {
+    let pantry_file = state.pantry_file();
+    if let Some(path) = pantry_file.clone() {
         let ctx = cookcli_core::Context::new(state.base_path.clone())
             .with_pantry(cookcli_core::ConfigSource::Path(path));
         match tokio::task::spawn_blocking(move || cookcli_core::pantry::load(&ctx)).await {
@@ -1207,7 +1208,7 @@ async fn pantry_page(
 
     Ok(PantryTemplate {
         active: "pantry".to_string(),
-        configured: state.pantry_path.is_some(),
+        configured: pantry_file.is_some(),
         sections,
         counts,
         load_error,
@@ -1363,7 +1364,7 @@ async fn preferences_page(
         },
     };
     let aisle_path = path(state.aisle_file().as_ref());
-    let pantry_path = path(state.pantry_path.as_ref());
+    let pantry_path = path(state.pantry_file().as_ref());
     let base_path = if viewer.can_admin() {
         state.base_path.to_string()
     } else {

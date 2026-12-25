@@ -702,6 +702,24 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// The pantry file this server reads.
+    ///
+    /// A pantry file can be created while the server runs, by `cook pantry
+    /// add` or by hand, and `cook pantry add` writes it into the recipe
+    /// directory. Discovery only stats, so it runs again on every read: a
+    /// pantry made after startup is used whether or not one existed then, and
+    /// the local file wins over the global one exactly as it does at startup.
+    /// The path found at startup is only a fallback, since it is discovery
+    /// output itself. Unlike this, `aisle_file` below only ever looks at the
+    /// local `config/aisle.conf`, because aisles have no global default.
+    pub fn pantry_file(&self) -> Option<Utf8PathBuf> {
+        cookcli_core::Context::discover(self.base_path.clone())
+            .pantry()
+            .path()
+            .map(camino::Utf8Path::to_owned)
+            .or_else(|| self.pantry_path.clone())
+    }
+
     /// The aisle file the shopping list uses: the one found at startup, or
     /// else `config/aisle.conf` in the recipe directory once it exists, so a
     /// file created from the aisles page, or by hand, counts without a
