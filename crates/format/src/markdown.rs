@@ -536,17 +536,19 @@ fn w_step(w: &mut impl io::Write, step: &Step, recipe: &Recipe, opts: &Options) 
             }
             &Item::Timer { index } => {
                 let t = &recipe.timers[index];
-                if let Some(name) = &t.name {
-                    write!(&mut step_str, "({})", escape_md_at(name, line_start))
-                        .expect("writing to a String is infallible");
-                }
+                // As in the terminal output: `3 minutes (eggs)`, or just the name
+                // of a timer without a quantity.
                 if let Some(quantity) = &t.quantity {
-                    write!(
-                        &mut step_str,
-                        "{}",
-                        escape_md_at(&format_quantity_with_unit(quantity), line_start)
-                    )
-                    .expect("writing to a String is infallible");
+                    step_str.push_str(&escape_md_at(
+                        &format_quantity_with_unit(quantity),
+                        line_start,
+                    ));
+                    if let Some(name) = &t.name {
+                        write!(&mut step_str, " ({})", escape_md_at(name, false))
+                            .expect("writing to a String is infallible");
+                    }
+                } else if let Some(name) = &t.name {
+                    step_str.push_str(&escape_md_at(name, line_start));
                 }
             }
             &Item::InlineQuantity { index } => {
@@ -886,5 +888,14 @@ wrapping shows up as an extra line."
     fn url_encoding_covers_fragment_and_query() {
         assert_eq!(escape_md_url("we]ird (sauce)"), "we]ird%20%28sauce%29");
         assert_eq!(escape_md_url("#1 Burger?x"), "%231%20Burger%3Fx");
+    }
+
+    #[test]
+    fn named_timers_read_as_text() {
+        let md = render("Boil @eggs{2} for ~eggs{3%minutes}. Then ~rest until cool.\n");
+        assert!(
+            md.contains("1. Boil eggs for 3 minutes (eggs). Then rest until cool."),
+            "{md}"
+        );
     }
 }
