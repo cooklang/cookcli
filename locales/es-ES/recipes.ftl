@@ -46,6 +46,12 @@ meta-total-time = Tiempo Total
 meta-servings = Porciones
 meta-difficulty = Dificultad
 meta-description = Descripción
+meta-created-by = Creado por
+meta-created-at = Creado el
+meta-modified-by = Modificado por
+meta-modified-at = Modificado el
+meta-file-title = Archivo
+meta-translated-from = Traducido de
 
 # Recipe Types
 recipe-type-menu = Menú

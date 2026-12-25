@@ -86,6 +86,14 @@ sort-created = Δημιουργία
 sort-direction-toggle = Εναλλαγή σειράς ταξινόμησης
 random-recipe = Τυχαία συνταγή
 
+# Nutrition panel and file information
+meta-created-by = Δημιουργήθηκε από
+meta-created-at = Δημιουργήθηκε στις
+meta-modified-by = Τροποποιήθηκε από
+meta-modified-at = Τροποποιήθηκε στις
+meta-file-title = Αρχείο
+meta-translated-from = Μετάφραση από
+
 # Cooking mode note card
 recipe-cooking-note = Σημείωση
 

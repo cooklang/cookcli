@@ -78,6 +78,14 @@ sort-created = 作成日
 sort-direction-toggle = 昇順・降順を切り替え
 random-recipe = ランダムなレシピ
 
+# Nutrition panel and file information
+meta-created-by = 作成者
+meta-created-at = 作成日
+meta-modified-by = 更新者
+meta-modified-at = 更新日
+meta-file-title = ファイル
+meta-translated-from = 翻訳元
+
 # Cooking mode note card
 recipe-cooking-note = メモ
 

@@ -1,0 +1,10 @@
+{#- One chip per metadata family, each drawn by its own template, in the row of pills. Needs
+    `metadata` and `tr` in scope. -#}
+{% for family_panel in metadata.panels %}
+{% match family_panel %}
+{% when FamilyPanel::File with (panel) %}
+{% include "panels/list_chip.html" %}
+{% when FamilyPanel::Generic with (panel) %}
+{% include "panels/list_chip.html" %}
+{% endmatch %}
+{% endfor %}

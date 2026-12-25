@@ -105,6 +105,14 @@ tags-filter-empty = 没有符合此筛选条件的标签。
 tag-refine = 缩小范围
 tag-refine-all = 显示全部标签
 
+# Not translated yet: these messages are in English until a speaker of the language writes them.
+meta-created-by = Created by
+meta-created-at = Created on
+meta-modified-by = Modified by
+meta-modified-at = Modified on
+meta-file-title = File
+meta-translated-from = Translated from
+
 ## `cook recipe` output (human, Markdown, LaTeX, Typst). Metadata labels are
 ## written as they read mid-sentence; LaTeX and Typst capitalise them.
 cli-recipe-ingredients = 食材

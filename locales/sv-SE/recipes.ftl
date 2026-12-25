@@ -46,6 +46,12 @@ meta-total-time = Total tid
 meta-servings = Portioner
 meta-difficulty = Svårighet
 meta-description = Beskrivning
+meta-created-by = Skapad av
+meta-created-at = Skapad
+meta-modified-by = Ändrad av
+meta-modified-at = Ändrad
+meta-file-title = Fil
+meta-translated-from = Översatt från
 
 # Recipe Types
 recipe-type-menu = Meny
