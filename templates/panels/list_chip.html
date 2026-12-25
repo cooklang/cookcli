@@ -1,8 +1,10 @@
 {#- A family as one chip in the row of pills: an icon, perhaps the family's name, and a short
     text. Hovering or focusing it, or tapping it, opens a bubble that lists every entry
     (`static/js/list-chip.js`). Needs `panel` (a MetaListFamily). An entry never grows wider than
-    the screen: its text is cut with an ellipsis and the full text is in the title. -#}
-<span class="list-chip-wrap print:hidden">
+    the screen: its text is cut with an ellipsis and the full text is in the title. On paper the chip
+    and its bubble are left out, except for a family that says it must be printed (the allergens):
+    that one is written out in full. -#}
+<span class="list-chip-wrap{% if panel.chip_print.is_some() %} is-printed{% endif %}">
     <button type="button" class="metadata-pill list-chip" aria-expanded="false" data-list-chip>
         {% match panel.chip_icon %}
         {% when Some with (icon) %}
@@ -13,8 +15,9 @@
         {% match panel.chip_label %}{% when Some with (label) %}<span class="list-chip-label">{{ label }}</span>{% when None %}{% endmatch %}
         <span class="list-chip-text">{{ panel.chip_text }}</span>
     </button>
+    {% match panel.chip_print %}{% when Some with (text) %}<span class="metadata-pill list-chip-printed">{{ text }}</span>{% when None %}{% endmatch %}
     <div class="list-chip-tip" role="group" aria-label="{{ panel.label }}">
-        <span class="list-chip-tip-title">{{ panel.label }}{% match panel.note %}{% when Some with (note) %} &middot; {{ note }}{% when None %}{% endmatch %}</span>
+        <span class="list-chip-tip-title">{{ panel.label }}</span>
         {% for item in panel.items %}
         <div class="list-chip-entry">
             {% match item.icon %}

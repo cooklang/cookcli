@@ -1155,14 +1155,15 @@ pub struct RecipeMetadata {
     pub panels: Vec<FamilyPanel>,
 }
 
-/// The panel of one metadata family. Each variant is drawn by its own
-/// template (`templates/panels/<variant>.html`); `panels/families.html`
-/// picks the template.
+/// The panel of one metadata family. `panels/families.html` picks the template
+/// of each variant; the two below are both drawn as a chip with a bubble
+/// (`panels/list_chip.html`), and a variant with a layout of its own adds its
+/// template next to it.
 #[derive(Debug, Clone, Serialize)]
 pub enum FamilyPanel {
     /// `file:` / `meta:`: dated and attributed entries with icons.
     File(MetaListFamily),
-    /// Any other list or mapping: one line of chips.
+    /// Any other list or mapping: one chip with a bubble.
     Generic(MetaListFamily),
 }
 
@@ -1170,9 +1171,6 @@ pub enum FamilyPanel {
 #[derive(Debug, Clone, Serialize)]
 pub struct MetaListFamily {
     pub label: String,
-    /// Small translated qualifier shown under the label, or `None` for
-    /// families without one.
-    pub note: Option<String>,
     pub items: Vec<MetaListItem>,
     /// What the chip of the family shows in the row of pills: an icon (inline
     /// SVG, or `None` for the generic list icon), the name of the family when
@@ -1181,6 +1179,9 @@ pub struct MetaListFamily {
     pub chip_icon: Option<String>,
     pub chip_label: Option<String>,
     pub chip_text: String,
+    /// What a printed recipe says for the family: the name and every entry, or
+    /// `None` for a family that is not printed.
+    pub chip_print: Option<String>,
 }
 
 /// One entry within a [`MetaListFamily`] (e.g. `"gluten"`).
