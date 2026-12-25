@@ -1125,33 +1125,42 @@
         font-size: var(--text-meta); line-height: 1.2; letter-spacing: .06em;
         text-transform: uppercase; color: var(--text-muted);
     }
-    /* A family of the recipe page is one chip in the row of pills; hovering or focusing it, or
-       tapping it, opens a bubble that lists every entry. */
+    /* A family of the recipe page is one chip in the row of pills. A pointer over it, the keyboard on
+       it or a tap opens a bubble that lists every entry; `static/js/list-chip.js` decides when and
+       sets `.is-open`, and moves the bubble sideways when it would leave the screen. */
     .list-chip-wrap { position: relative; display: inline-flex; max-width: 100%; }
     .list-chip { gap: .5rem; cursor: pointer; font-family: inherit; color: inherit; }
     .list-chip:hover, .list-chip-wrap.is-open .list-chip { border-color: var(--accent); }
     .list-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .list-chip-icon { display: inline-flex; flex: none; width: 1rem; height: 1rem; color: var(--accent); }
     .list-chip-icon svg { width: 100%; height: 100%; margin: 0; }
-    .list-chip-label { color: var(--text-muted); }
+    .list-chip-label { flex: none; white-space: nowrap; color: var(--text-muted); }
     .list-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .list-chip-tip {
-        position: absolute; z-index: 40; top: calc(100% + .375rem); left: 0; width: min(22rem, calc(100vw - 2rem));
+        position: absolute; z-index: 40; top: calc(100% + .375rem); inset-inline-start: 0;
+        width: min(22rem, calc(100vw - 1rem)); transform: translateX(var(--tip-shift, 0px));
         display: none; flex-direction: column; gap: .5rem; padding: .875rem 1rem;
         background: var(--surface); color: var(--text); border: 1px solid var(--border);
         border-radius: var(--radius-card); box-shadow: var(--shadow-overlay);
-        font-size: var(--text-meta); line-height: 1.45; text-align: left;
+        font-size: var(--text-meta); line-height: 1.45; text-align: start;
     }
     /* A strip above the bubble bridges the gap to the chip, so the pointer can reach it. */
     .list-chip-tip::before { content: ""; position: absolute; left: 0; right: 0; top: -.5rem; height: .5rem; }
-    .list-chip-wrap.is-open .list-chip-tip, .list-chip-wrap:has(:focus-visible) .list-chip-tip { display: flex; }
-    @media (hover: hover) { .list-chip-wrap:hover .list-chip-tip { display: flex; } }
+    .list-chip-wrap.is-open .list-chip-tip { display: flex; }
     .list-chip-tip-title {
         font-size: var(--text-meta); line-height: 1.2; letter-spacing: .06em;
         text-transform: uppercase; color: var(--text-muted);
     }
     .list-chip-entry { display: flex; align-items: center; gap: .625rem; min-width: 0; }
-    @media print { .list-chip-wrap { display: none; } }
+    /* On paper the chip and its bubble are left out; a family that must be printed (the allergens)
+       is written out in full instead. */
+    .list-chip-wrap .list-chip-printed { display: none; white-space: normal; }
+    @media print {
+        .list-chip-wrap:not(.is-printed) { display: none; }
+        .list-chip-wrap.is-printed .list-chip,
+        .list-chip-wrap.is-printed .list-chip-tip { display: none; }
+        .list-chip-wrap.is-printed .list-chip-printed { display: inline-flex; }
+    }
 
     /* ---------- Nutrition panel and card ---------- */
     /* The block is as wide as its content, and the open table fills exactly that width:
@@ -1353,13 +1362,16 @@
     .family-chip-high { border-color: var(--danger); }
     .family-chip-high .family-chip-status { background: var(--danger-soft); color: var(--danger); border-left-color: var(--danger); }
     .family-chip-tip {
-        position: absolute; z-index: 40; top: calc(100% + .375rem); left: 0; width: min(22rem, calc(100vw - 2rem));
+        position: absolute; z-index: 40; top: calc(100% + .375rem); inset-inline-start: 0;
+        width: min(22rem, calc(100vw - 1rem)); transform: translateX(var(--tip-shift, 0px));
         display: none; flex-direction: column; gap: .625rem; padding: .875rem 1rem;
         background: var(--surface); color: var(--text); border: 1px solid var(--border);
         border-radius: var(--radius-card); box-shadow: var(--shadow-overlay);
-        font-size: var(--text-meta); line-height: 1.45; text-align: left;
+        font-size: var(--text-meta); line-height: 1.45; text-align: start;
     }
-    .family-chip-wrap:hover .family-chip-tip, .family-chip-wrap:focus-within .family-chip-tip { display: flex; }
+    /* `static/js/list-chip.js` decides when the bubble is open, and moves it sideways when it would
+       leave the screen. */
+    .family-chip-wrap.is-open .family-chip-tip { display: flex; }
     @media (pointer: coarse) { .family-chip-tip { display: none !important; } }
     .family-chip-tip-head { color: var(--text-muted); }
     .family-chip-tip-body { display: flex; align-items: center; gap: .875rem; }
