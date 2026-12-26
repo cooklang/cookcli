@@ -521,7 +521,7 @@ The page reads more keys than that: `cholesterolContent` and `sodiumContent` (sc
 
 ### JSON-LD export
 
-`cook recipe -f schema` (schema.org JSON-LD) writes the same data as a `NutritionInformation` block under the same names (`calories`, `fatContent`, ...). schema.org has no salt, so `salt` goes out as `sodiumContent` in mg (g × 1000 / 2.5). Flat top-level keys (`calories: 111`, `proteinContent: 4.2 g`) are read too. From the legacy list form (`- "111%kcal"`) only the energy is exported: the first entry that is an amount of energy (`abc%kcal` and `90%kcal fat` are not). A value that is not an amount the table can read (`9 grams fat`, `12 g per serving`, `"1,200"`) goes out as you wrote it, so it does not vanish from the export.
+`cook recipe -f schema` (schema.org JSON-LD) writes the same data as a `NutritionInformation` block under the same names (`calories`, `fatContent`, ...). schema.org has no salt, so `salt` goes out as `sodiumContent` in mg (g × 1000 / 2.5). Flat top-level keys (`calories: 111`, `proteinContent: 4.2 g`) are read too. From the legacy list form (`- "111%kcal"`) only the energy is exported: the first entry that is an amount of energy (`abc%kcal` and `90%kcal fat` are not). A value that is not an amount the table can read (`9 grams fat`, `12 g per serving`, `"1,200"`) goes out as you wrote it, so it does not vanish from the export. At the top level this is only done for `calories`, `protein`, `fat`, `carbohydrates`, `fiber`, `sugar` and `sodium`: any other nutrient name there, such as `energy: low`, is exported only when it holds an amount.
 
 ### Standards: tree, reference intakes and ratings
 
