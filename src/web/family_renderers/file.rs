@@ -187,6 +187,7 @@ impl FamilyRenderer for FileRender {
             let chip_text = latest.unwrap_or_else(|| self.chip_text(&items));
             FamilyPanel::File(MetaListFamily {
                 label: crate::web::i18n::LOCALES.lookup(lang, "meta-file-title"),
+                note: None,
                 chip_icon: self.chip_icon().map(str::to_string),
                 chip_label: None,
                 chip_text,
@@ -214,7 +215,13 @@ mod tests {
     fn panel_of(yaml: &str) -> Option<MetaListFamily> {
         let value: serde_yaml::Value = serde_yaml::from_str(yaml).unwrap();
         let lang = LanguageIdentifier::default();
-        let ctx = PanelContext { lang: &lang };
+        let ctx = PanelContext {
+            lang: &lang,
+            servings: None,
+            weight: None,
+            standard: crate::util::format::reference::standard("eu").unwrap(),
+            essential: false,
+        };
         match FileRender.panel("file", &value, &ctx)? {
             FamilyPanel::File(family) => Some(family),
             _ => None,

@@ -582,6 +582,17 @@ pub struct RecipeTemplate {
     pub viewer: Viewer,
 }
 
+impl FamilyPageTemplate {
+    /// Where the recipe is, at the size this page shows (a static site has no sizes).
+    pub fn recipe_href(&self) -> String {
+        if self.static_mode {
+            format!("{}/recipe/{}.html", self.prefix, self.recipe_path)
+        } else {
+            format!("{}/recipe/{}{}", self.prefix, self.recipe_path, self.query)
+        }
+    }
+}
+
 impl RecipeTemplate {
     /// Where the page of a family of this recipe is, at the size this page shows.
     pub fn family_href(&self, link: &FamilyLink) -> String {
@@ -983,6 +994,18 @@ pub struct PreferencesTemplate {
     pub features: FeatureFlags,
     /// Who the page is for; decides whether editing controls are shown.
     pub viewer: Viewer,
+    /// The nutrition standards to choose from: one per file of the standards folder.
+    pub standards: Vec<StandardChoice>,
+}
+
+/// A nutrition standard in the picker of the preferences page.
+#[cfg(feature = "server")]
+#[derive(Debug, Clone)]
+pub struct StandardChoice {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub selected: bool,
 }
 
 #[cfg(feature = "server")]
@@ -1160,6 +1183,12 @@ pub struct RecipeItem {
     pub count: Option<usize>,
     pub description: Option<String>,
     pub tags: Vec<String>,
+    /// Calorie entry from a `nutrition:` metadata list (e.g. `"258 kcal"`),
+    /// shown as a compact badge next to the tags.
+    pub nutrition_kcal: Option<String>,
+    /// The chip of a recipe whose `nutrition:` is a mapping with an energy (the energy of a
+    /// serving and the worst rating), shown instead of the kcal badge.
+    pub nutrition_ring: Option<ListNutrition>,
     pub image_path: Option<String>,
     pub is_menu: bool,
     pub modified_at: Option<u64>,
@@ -1203,7 +1232,7 @@ pub struct RecipeMetadata {
     pub source: Option<String>,
     pub source_url: Option<String>,
     pub custom: Vec<(String, String)>,
-    /// One panel per non-standard metadata family (`file:`, `allergens:`, ...),
+    /// One panel per non-standard metadata family (`nutrition:`, `file:`, ...),
     /// each built by that family's renderer and drawn by its own template
     /// under `templates/panels/`.
     pub panels: Vec<FamilyPanel>,
@@ -1225,6 +1254,9 @@ impl RecipeMetadata {
 /// template next to it.
 #[derive(Debug, Clone, Serialize)]
 pub enum FamilyPanel {
+    /// `nutrition:` as a mapping of numbers: a table of values.
+    /// Boxed: the table is far larger than the other variants.
+    Nutrition(Box<NutritionPanel>),
     /// `file:` / `meta:`: dated and attributed entries with icons.
     File(MetaListFamily),
     /// Any other list or mapping: one chip with a bubble.
@@ -1234,28 +1266,57 @@ pub enum FamilyPanel {
     Link(Box<FamilyLink>),
 }
 
-/// What the recipe page shows of a family that has a page of its own: a chip that opens it.
+/// What the recipe page shows of a family that has a page of its own: a chip with the energy and
+/// the worst rating, and a bubble with a few lines more, both opening that page.
 #[derive(Debug, Clone, Serialize)]
 pub struct FamilyLink {
-    /// The family in the address of its page (`/detail/<family>/<recipe>`).
+    /// The family in the address of its page (`nutrition`).
     pub family: String,
-    /// The name of the family, translated.
+    /// The name of the family, translated: what a screen reader says before the figures.
     pub title: String,
-    /// A few words that say what the page holds, after the name (`3 entries`), if any.
-    pub summary: Option<String>,
+    /// The energy of one serving, in kcal.
+    pub kcal: Option<String>,
+    /// The donut, when carbohydrates, fat and proteins are all given.
+    pub ring: Option<Vec<RingArc>>,
+    /// The worst rating: `low` (green), `mid` (amber), `high` (red), `neutral`, or empty when
+    /// nothing is rated. It picks the colour and the icon of the chip.
+    pub level: String,
+    /// The rating in words, which goes with the colour: "All good", "Salt: medium".
+    pub status: Option<String>,
+    /// What the bubble's figures are for: "per serving", the energy of the chip included.
+    pub header: String,
+    /// Fat, carbohydrates and proteins of one serving.
+    pub macros: Vec<MacroLine>,
+    /// "Worth a look", in front of the nutrients that are not rated low.
+    pub flagged_title: String,
+    pub flagged: Vec<FlaggedLine>,
+    /// What the rest of the rated nutrients are, when some are flagged and others are not.
+    pub rest: Option<String>,
+    /// The label of the button of the bubble that opens the page.
+    pub open_label: String,
+}
+
+/// One nutrient of the bubble of a [`FamilyLink`] that is not rated low.
+#[derive(Debug, Clone, Serialize)]
+pub struct FlaggedLine {
+    pub label: String,
+    pub value: String,
+    pub word: String,
+    pub level: String,
 }
 
 impl FamilyPanel {
     /// What the panel is called: the title of its page.
     pub fn title(&self) -> &str {
         match self {
+            FamilyPanel::Nutrition(panel) => &panel.title,
             FamilyPanel::File(family) | FamilyPanel::Generic(family) => &family.label,
             FamilyPanel::Link(link) => &link.title,
         }
     }
 }
 
-/// The page of one metadata family of a recipe (`/detail/<family>/<recipe>`): the panel the
+/// The page of one metadata family of a recipe (`/detail/nutrition/<recipe>`): the panel the
 /// recipe page only shows a chip of, with room to breathe.
 #[derive(Template)]
 #[template(path = "family_page.html")]
@@ -1277,21 +1338,202 @@ pub struct FamilyPageTemplate {
     pub viewer: Viewer,
 }
 
-impl FamilyPageTemplate {
-    /// Where the recipe is, at the size this page shows (a static site has no sizes).
-    pub fn recipe_href(&self) -> String {
-        if self.static_mode {
-            format!("{}/recipe/{}.html", self.prefix, self.recipe_path)
-        } else {
-            format!("{}/recipe/{}{}", self.prefix, self.recipe_path, self.query)
-        }
-    }
+/// The nutrition panel of a recipe page, with every label already translated:
+/// a donut and the macros and a few small cards for the servings chosen, and
+/// the full table behind a button.
+#[derive(Debug, Clone, Serialize)]
+pub struct NutritionPanel {
+    pub title: String,
+    pub per_serving_label: String,
+    pub per_100g_label: String,
+    pub whole_recipe_label: String,
+    /// "of which", in front of the label of a sub-nutrient row.
+    pub of_which: String,
+    /// "for", as in "for 4 servings".
+    pub for_label: String,
+    /// What the three columns of the table are called together, to a screen reader.
+    pub full_table_label: String,
+    /// The buttons above the table: fold every row, unfold every row.
+    pub collapse_all_label: String,
+    pub expand_all_label: String,
+    /// What the fold button of a row says to a screen reader.
+    pub fold_label: String,
+    /// What the list above the table offers: one entry per standard file, then the essential table.
+    pub picks: Vec<NutritionPick>,
+    /// Whether the table is the essential one: the basic rows, flat.
+    pub essential: bool,
+    /// What the list says to a screen reader.
+    pub pick_label: String,
+    /// The vitamins and minerals the standard's rule calls well present.
+    pub well_present: Option<WellPresent>,
+    /// What the explanation bubbles say, as JSON for the page's script: the labels of their
+    /// sections, then for each nutrient what it is, what it is for, where it is found, the source of
+    /// that text, the reference intake and the rating of the standard in use, and the recipe's figure.
+    pub tips_json: String,
+    /// The fields of the mapping that hold words (`servingSize: 1 bowl`), shown as they are.
+    pub notes: Vec<NutritionNote>,
+    /// The servings the amounts are for.
+    pub servings: String,
+    /// Whether the recipe gave a `weight:`, which the per-100 g column needs.
+    pub has_100g: bool,
+    /// True when the recipe has no whole number of servings: everything is
+    /// per serving, with no per-100 g and no whole-recipe column.
+    pub per_serving_only: bool,
+    /// The energy for the servings chosen, in kcal.
+    pub kcal_total: Option<String>,
+    /// The energy of one serving, in kcal.
+    pub kcal_per_serving: Option<String>,
+    /// The donut, when carbohydrates, fat and proteins are all given.
+    pub ring: Option<Vec<RingArc>>,
+    /// Fat, carbohydrates and proteins for the servings chosen.
+    pub macros: Vec<MacroLine>,
+    /// The same, for one serving: what the bubble of the chip says next to the energy of one.
+    pub macros_per_serving: Vec<MacroLine>,
+    /// Saturated fat, sugars, fibre and salt as small cards.
+    pub cards: Vec<NutrientCard>,
+    /// "Health rating, per 100 g:", in front of the legend.
+    pub legend_label: String,
+    /// What each colour of the cards means; empty without a `weight:`, when
+    /// every card is neutral.
+    pub legend: Vec<LegendItem>,
+    /// The rows of the full table, laid out by the tree of the standard.
+    pub rows: Vec<NutritionRow>,
 }
 
-/// One family line of list-valued custom metadata (e.g. `allergens`).
+/// The tiles of the vitamins and minerals that are well present, with the rule that picked them.
+#[derive(Debug, Clone, Serialize)]
+pub struct WellPresent {
+    pub title: String,
+    /// "at least 15 % of the reference intake per 100 g ...", for the standard in use.
+    pub rule: String,
+    pub tiles: Vec<NutrientCard>,
+}
+
+/// One arc of the donut. `kind` is `carb`, `fat` or `prot`, and picks the
+/// colour in `components.css`; the dash values are on a circle of
+/// circumference 100.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RingArc {
+    pub kind: String,
+    pub dasharray: String,
+    pub dashoffset: String,
+}
+
+/// One macro beside the donut: its amount and its share of the energy.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MacroLine {
+    pub kind: String,
+    pub label: String,
+    pub amount: String,
+    pub pct: Option<u32>,
+}
+
+/// A small card for one nutrient, coloured by `level` (`low`, `mid`, `high`,
+/// `good` or `neutral`); `word` says the level in words.
+#[derive(Debug, Clone, Serialize)]
+pub struct NutrientCard {
+    pub icon: Option<String>,
+    pub label: String,
+    pub value: String,
+    pub level: String,
+    pub word: Option<String>,
+    /// Which macro it belongs to (`fat`, `carb`, `prot`), `other` for none, so
+    /// a click on a slice of the donut can highlight it.
+    pub group: String,
+    /// "rich in" or "source of", on the tiles of the nutrients that are well present.
+    pub claim: Option<String>,
+    /// The canonical name of the nutrient, which the row of the table shares.
+    pub key: String,
+}
+
+/// One colour of the cards and its meaning, translated.
+#[derive(Debug, Clone, Serialize)]
+pub struct LegendItem {
+    /// The colour: `low` (green), `mid` (amber), `high` (red) or `neutral` (blue).
+    pub level: String,
+    pub word: String,
+    /// Whether a card of this page has that rating. A rating the standard can give but no card
+    /// has stays in the legend, greyed, so the legend is always there to explain the colours.
+    pub used: bool,
+}
+
+/// What a recipe card shows of the nutrition: the chip of the recipe page in little, per
+/// serving.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ListNutrition {
+    /// The energy of one serving, in kcal.
+    pub kcal: String,
+    /// The donut, empty unless the recipe gives carbohydrates, fat and proteins.
+    pub arcs: Vec<RingArc>,
+    /// The worst rating, as on the recipe page's chip: `low`, `mid`, `high`, `neutral` or empty.
+    pub level: String,
+    /// The rating in words, which goes with the colour.
+    pub status: Option<String>,
+    /// The name of the family, translated: what a screen reader says before the figures.
+    pub title: String,
+    /// "per serving", translated.
+    pub per_serving: String,
+}
+
+/// One row of a [`NutritionPanel`]'s table, values already formatted with unit: a nutrient the
+/// recipe gave, or a family of the standard's tree that holds some.
+#[derive(Debug, Clone, Serialize)]
+pub struct NutritionRow {
+    pub icon: Option<String>,
+    pub label: String,
+    /// A row that is read in a lighter style: a nutrient under another one.
+    pub sub: bool,
+    /// Read as "of which ...": a part of the nutrient above it (saturated fat, sugars),
+    /// not merely listed with it (cholesterol with the fats, fibre where the norm keeps it apart).
+    pub part: bool,
+    /// A family (macronutrients, minerals, vitamins...), not a nutrient.
+    pub fam: bool,
+    /// The top-level family it sits in: `macro`, `other`, `min`, `vit`, or empty for the energy.
+    pub family: String,
+    /// The slice of the donut it belongs to (`fat`, `carb`, `prot`), or empty.
+    pub mac: String,
+    /// How deep it sits in the tree: 0 for the energy and the families, 1 for a macro.
+    /// Drives the indentation and the folding.
+    pub depth: u8,
+    /// `fat`, `carb` or `prot` for a slice and what belongs to it, `all` for
+    /// the energy, `other` for the rest.
+    pub group: String,
+    /// The canonical name of the nutrient or family (`saturatedFatContent`, `minerals`).
+    pub key: String,
+    pub per_serving: String,
+    pub per_100g: Option<String>,
+    pub total: String,
+    /// The share of the standard's reference intake that one serving covers, in percent.
+    pub pct: Option<u32>,
+    /// Whether rows sit below it, so a fold button goes on it.
+    pub foldable: bool,
+    /// Its place in the simple view (the table as it was before the standards): `0` not shown,
+    /// `1` a line of its own, `2` an "of which" line under the nutrient above.
+    pub simple: u8,
+}
+
+/// A field of `nutrition:` that holds words, not an amount.
+#[derive(Debug, Clone, Serialize)]
+pub struct NutritionNote {
+    pub label: String,
+    pub text: String,
+}
+
+/// A standard in the list above the nutrition table.
+#[derive(Debug, Clone, Serialize)]
+pub struct NutritionPick {
+    pub id: String,
+    pub name: String,
+    pub selected: bool,
+}
+
+/// One family line of list-valued custom metadata (e.g. `nutrition`).
 #[derive(Debug, Clone, Serialize)]
 pub struct MetaListFamily {
     pub label: String,
+    /// Small translated qualifier shown under the label (e.g. `nutrition`'s
+    /// "per serving"), or `None` for families without one.
+    pub note: Option<String>,
     pub items: Vec<MetaListItem>,
     /// What the chip of the family shows in the row of pills: an icon (inline
     /// SVG, or `None` for the generic list icon), the name of the family when
@@ -1305,7 +1547,7 @@ pub struct MetaListFamily {
     pub chip_print: Option<String>,
 }
 
-/// One entry within a [`MetaListFamily`] (e.g. `"gluten"`).
+/// One entry within a [`MetaListFamily`] (e.g. `"258 kcal"`).
 #[derive(Debug, Clone, Serialize)]
 pub struct MetaListItem {
     /// The address, when the value is a web link: `text` then shows only its

@@ -190,21 +190,27 @@ Configuration search order:
   out relative to the recipe directory, or as `…/file` for a config folder.
   Never put `e.to_string()` in a response body by hand, and never put the
   recipe directory's absolute path in a page or API answer.
-- Nutrition is read by the **standard in use** (`eu`, `us`, `uk`; files in
-  `crates/format/data/standards/`, loaded by `cooklang_format::reference`). The
-  tree of the table, where the fibre sits, salt or sodium, the reference intakes
-  and the percentages, how a nutrient is rated, what counts as well present and
-  the donut's substances are all read from that file. **Never write such a rule
-  in the Rust, a template or a script**: add it to the standard files (with its
-  source and a `status`; do not fill unverified values from memory), to the
-  loader and to a test, then read it. Only presentation stays in code: labels
-  (Fluent, every locale), icons, the wording of sentences.
-- A metadata family can have a page of its own: a chip on the recipe page and a full
-  panel on `/detail/{family}/{path}` (`ui::family_page`, `builders::build_family_page`;
-  `cook build web` writes `detail/<family>/<path>.html`). A family gets one by saying `has_page`
-  on its `FamilyRenderer`, by giving `link` (the chip) and `panel` (the page) and by being listed
-  in `PAGE_FAMILIES`; none does yet. The route is in `RECIPE_READS`, so a `--recipes-only`
-  visitor reads it as they read the recipe.
+- Nutrition is laid out and rated by the **standard in use** (`eu`, `us`, `uk`;
+  files in `crates/format/data/standards/`, loaded by `cooklang_format::reference`,
+  chosen in the `cook_standard` cookie, `eu` by default, on the preferences page next
+  to the language; `essential` is not a standard file but a flat table of eight rows,
+  `SIMPLE_VIEW` in `panel.rs`, cards still rated by `eu`). The tree of the table, where the fibre sits, salt or sodium,
+  the reference intakes and the percentages, how a card is rated, what counts as
+  well present and the donut's substances are all read from that file. **Never
+  write such a rule in the Rust, a template or a script**: add it to the standard
+  files (with its source and a `status`; do not fill unverified values from
+  memory), to the loader and to a test, then read it. Only presentation stays in
+  code: labels (Fluent, every locale), icons, the wording of sentences.
+  Three things are still in the Rust and are not to be copied as a pattern: the
+  rows of `SIMPLE_VIEW` (the essential table belongs to no standard), the general
+  4/4/9 kcal per gram of `kcal_per_gram` where a standard gives no energy
+  factors, and the group names `minerals` / `vitamins` that
+  `Standard::is_micronutrient` and the table's families read. A fourth is not to be added.
+- A metadata family with a page of its own (`nutrition`) is a chip on the recipe page and
+  a full panel on `/detail/{family}/{path}` (`ui::family_page`, `builders::build_family_page`;
+  `cook build web` writes `detail/<family>/<path>.html`). A family gets one by saying `has_page` on
+  its `FamilyRenderer` and by being listed in `PAGE_FAMILIES`; the route is in `RECIPE_READS`, so
+  a `--recipes-only` visitor reads it as they read the recipe.
 - Files from the recipe directory are served narrowly: `/api/static` gives
   only pictures and never a name starting with `.` (`server/static_files.rs`),
   and the recipe endpoints take only `.cook` / `.menu` paths
@@ -306,7 +312,7 @@ The web UI uses server-side rendering with Askama templates:
 - `base.html` - Common layout with navigation and search
 - `recipes.html` - Recipe listing with directory navigation
 - `recipe.html` - Individual recipe display with scaling
-- `family_page.html` - The page of one metadata family of a recipe (`/detail/<family>/<recipe>`)
+- `family_page.html` - The page of one metadata family of a recipe (the nutrition dashboard)
 - `menu.html` - Menu and meal plan display
 - `edit.html` / `new.html` - Recipe and menu editor, new file form
 - `shopping_list.html` - Shopping list management

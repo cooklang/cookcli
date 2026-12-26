@@ -379,7 +379,7 @@ async fn search_page(
         .into_iter()
         // The search walk follows linked folders too (#698).
         .filter(|hit| crate::util::inside_collection(&state.base_path, &hit.path))
-        .map(|hit| search_card(&state.base_path, prefix, hit))
+        .map(|hit| search_card(&state.base_path, prefix, &lang, features.standard(), hit))
         .collect();
 
     SearchTemplate {
@@ -402,6 +402,8 @@ async fn search_page(
 fn search_card(
     base_path: &camino::Utf8Path,
     prefix: &str,
+    lang: &LanguageIdentifier,
+    standard: &crate::util::format::reference::Standard,
     hit: cookcli_core::search::SearchHit,
 ) -> RecipeItem {
     let entry = cooklang_find::RecipeEntry::from_path(hit.path.clone()).ok();
@@ -421,6 +423,13 @@ fn search_card(
         .as_ref()
         .map(|entry| crate::web::builders::CardFacts::of(entry.metadata()))
         .unwrap_or_default();
+    let nutrition_kcal = entry
+        .as_ref()
+        .and_then(|entry| crate::web::family_renderers::extract_nutrition_kcal(entry.metadata()));
+    // The same donut as the folder's cards, not only the kcal badge.
+    let nutrition_ring = entry.as_ref().and_then(|entry| {
+        crate::web::family_renderers::build_list_nutrition(entry.metadata(), lang, standard)
+    });
     RecipeItem {
         name,
         path,
@@ -428,6 +437,8 @@ fn search_card(
         count: None,
         description: None,
         tags: entry.map(|entry| entry.tags()).unwrap_or_default(),
+        nutrition_kcal,
+        nutrition_ring,
         image_path,
         is_menu,
         modified_at: None,
@@ -1435,6 +1446,24 @@ async fn preferences_page(
         String::new()
     };
 
+    // One button per standard file: a new file shows up here without touching this code.
+    let standards = crate::util::format::reference::standards()
+        .values()
+        .map(|s| crate::web::templates::StandardChoice {
+            id: s.id.clone(),
+            name: tr.t(&format!("standard-{}", s.id)),
+            description: tr.t(&format!("standard-{}-desc", s.id)),
+            selected: s.id == features.nutrition_standard && !features.nutrition_essential,
+        })
+        // the essential table is no standard file, but it is chosen in the same list
+        .chain(std::iter::once(crate::web::templates::StandardChoice {
+            id: crate::web::language::ESSENTIAL.to_string(),
+            name: tr.t("standard-essential"),
+            description: tr.t("standard-essential-desc"),
+            selected: features.nutrition_essential,
+        }))
+        .collect();
+
     PreferencesTemplate {
         active: "preferences".to_string(),
         aisle_path,
@@ -1451,6 +1480,7 @@ async fn preferences_page(
         repo_url: None,
         features,
         viewer,
+        standards,
     }
 }
 
