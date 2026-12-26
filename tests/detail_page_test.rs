@@ -1,8 +1,8 @@
-//! The page of a family of a recipe's metadata (`/detail/<family>/<recipe>`).
+//! The page of a recipe's nutrition (`/detail/nutrition/<recipe>`).
 //!
-//! No family has a page of its own yet, so every address answers as a missing page, as the recipe's
-//! own page does for a recipe that is not there, and a static build writes none. The families that
-//! will have one are tested through the renderer registry (`family_renderers`).
+//! The recipe page only shows a chip with the energy of a serving and the worst rating, which opens
+//! the page with the donut, the cards and the table. `cook build web` writes the same pages as
+//! `detail/nutrition/<recipe>.html`.
 
 #![cfg(feature = "server")]
 
@@ -18,14 +18,23 @@ mod common;
 
 fn write_fixture(recipes: &Path) {
     std::fs::create_dir_all(recipes.join("Mains")).unwrap();
-    std::fs::write(
-        recipes.join("Mains/Soup.cook"),
-        "---\nservings: 2\nfile:\n  modified-at: 2026-08-24\n---\nMix @flour{200%g}.\n",
-    )
-    .unwrap();
+    for (file, front) in [
+        (
+            "Mains/Soup.cook",
+            "servings: 2\nweight: 720g\nnutrition:\n  calories: 300\n  fatContent: 10\n  \
+             carbohydrateContent: 30\n  proteinContent: 20\n  saturatedFatContent: 6.2\n",
+        ),
+        ("Plain.cook", "servings: 2\n"),
+    ] {
+        std::fs::write(
+            recipes.join(file),
+            format!("---\n{front}---\nMix @flour{{200%g}}.\n"),
+        )
+        .unwrap();
+    }
     std::fs::write(
         recipes.join("Week.menu"),
-        "== Monday ==\n\nDinner:\n- @./Mains/Soup{}\n",
+        "== Monday ==\n\nDinner:\n- @./Plain{}\n",
     )
     .unwrap();
 }
@@ -109,19 +118,66 @@ async fn get(server: &ServerGuard, path: &str) -> (StatusCode, String) {
 }
 
 #[tokio::test]
-async fn an_address_that_no_family_owns_says_the_page_is_not_there() {
+async fn the_recipe_page_has_a_chip_and_its_own_page_has_the_table() {
+    let server = start_server(&[]).await;
+
+    let (status, recipe) = get(&server, "/recipe/Mains/Soup").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        recipe.contains(r#"href="/detail/nutrition/Mains/Soup""#),
+        "{recipe}"
+    );
+    assert!(recipe.contains("family-chip"));
+    // the table is not on the recipe page any more
+    assert!(!recipe.contains(r#"id="nutrition-table""#));
+    assert!(!recipe.contains("nutri-ring\""));
+
+    let (status, page) = get(&server, "/detail/nutrition/Mains/Soup").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains(r#"id="nutrition-table""#));
+    assert!(page.contains(r#"class="nutri-ring""#));
+    // open from the start: there is no button, and nothing is hidden
+    assert!(!page.contains("nutri-more"));
+    assert!(!page.contains(r#"id="nutrition-full" class="nutri-full" data-col="tot" hidden"#));
+    // the way back
+    assert!(page.contains(r#"href="/recipe/Mains/Soup""#));
+    assert!(page.contains(r#"href="/directory/Mains""#));
+}
+
+#[tokio::test]
+async fn the_page_shows_the_servings_the_recipe_page_was_at() {
+    let server = start_server(&[]).await;
+
+    let (_, recipe) = get(&server, "/recipe/Mains/Soup?servings=4").await;
+    assert!(
+        recipe.contains(r#"href="/detail/nutrition/Mains/Soup?servings=4""#),
+        "{recipe}"
+    );
+    // and the original size needs no query
+    let (_, recipe) = get(&server, "/recipe/Mains/Soup").await;
+    assert!(recipe.contains(r#"href="/detail/nutrition/Mains/Soup""#));
+
+    let (_, page) = get(&server, "/detail/nutrition/Mains/Soup?servings=4").await;
+    assert!(page.contains("<b>4</b> servings"), "{page}");
+    assert!(page.contains(r#"href="/recipe/Mains/Soup?servings=4""#));
+}
+
+#[tokio::test]
+async fn a_page_that_does_not_exist_says_so_like_the_recipe_page_does() {
     let server = start_server(&[]).await;
     for path in [
-        // a family that has no page of its own, or none at all
+        // a recipe without the family
+        "/detail/nutrition/Plain",
+        // a menu
+        "/detail/nutrition/Week.menu",
+        // a family with no page of its own, or none at all
         "/detail/file/Mains/Soup",
-        "/detail/nutrition/Mains/Soup",
         "/detail/bogus/Mains/Soup",
-        // a menu, a recipe that is not there, a folder
-        "/detail/file/Week.menu",
-        "/detail/file/Missing",
-        "/detail/file/Mains",
         // not a recipe
-        "/detail/file/Mains/Soup.txt",
+        "/detail/nutrition/Mains/Soup.txt",
+        "/detail/nutrition/Missing",
+        // a folder, which has no file to read (#915)
+        "/detail/nutrition/Mains",
     ] {
         let (status, body) = get(&server, path).await;
         assert!(
@@ -132,27 +188,24 @@ async fn an_address_that_no_family_owns_says_the_page_is_not_there() {
             body.contains("not found") || body.contains("Invalid path"),
             "GET {path}: {body}"
         );
+        assert!(!body.contains(r#"id="nutrition-table""#), "GET {path}");
     }
 }
 
 #[tokio::test]
-async fn a_recipes_only_visitor_is_not_asked_to_sign_in_for_the_page_of_a_recipe() {
-    // `/detail` is a recipe read like `/recipe`: the visitor gets the page's own answer (a missing
-    // page, since no family has one yet), not a request to sign in.
+async fn a_recipes_only_visitor_reads_the_page_like_the_recipe() {
     let server = start_server(&["--recipes-only"]).await;
-    let (status, body) = get(&server, "/detail/file/Mains/Soup").await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert!(body.contains("not found"), "{body}");
-    let (status, _) = get(&server, "/recipe/Mains/Soup").await;
+    let (status, page) = get(&server, "/detail/nutrition/Mains/Soup").await;
     assert_eq!(status, StatusCode::OK);
+    assert!(page.contains(r#"id="nutrition-table""#));
 }
 
 #[test]
-fn a_static_build_writes_no_page_of_a_family_that_has_none() {
+fn the_static_site_has_the_same_pages() {
     let dir = TempDir::new().unwrap();
     let recipes = dir.path().join("recipes");
     write_fixture(&recipes);
-    let out = dir.path().join("out");
+    let out = dir.path().join("_site");
 
     let mut cmd = Command::new(assert_cmd::cargo::cargo_bin("cook"));
     cmd.arg("build")
@@ -166,6 +219,23 @@ fn a_static_build_writes_no_page_of_a_family_that_has_none() {
         .expect("run cook build web");
     assert!(status.success());
 
-    assert!(out.join("recipe/Mains/Soup.html").exists());
-    assert!(!out.join("detail").exists());
+    // a page at `detail/nutrition/Mains/Soup.html`, three folders down (so `../../..` to the
+    // root), and not for a recipe
+    // without nutrition
+    let page = std::fs::read_to_string(out.join("detail/nutrition/Mains/Soup.html")).unwrap();
+    assert!(page.contains(r#"id="nutrition-table""#));
+    assert!(
+        page.contains(r#"href="../../../recipe/Mains/Soup.html""#),
+        "{page}"
+    );
+    // a static site has no servings to pick and no standard to choose
+    assert!(!page.contains("nutri-pick"));
+    assert!(!out.join("detail/nutrition/Plain.html").exists());
+
+    let recipe = std::fs::read_to_string(out.join("recipe/Mains/Soup.html")).unwrap();
+    assert!(
+        recipe.contains(r#"href="../../detail/nutrition/Mains/Soup.html""#),
+        "{recipe}"
+    );
+    assert!(!recipe.contains(r#"id="nutrition-table""#));
 }

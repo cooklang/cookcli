@@ -26,3 +26,6 @@ pref-upload-error = Chyba při nahrávání konfigurace
 # Features
 pref-features = Funkce
 pref-features-desc = Vyberte, které funkce se objeví v navigační liště.
+standard-eu = European Union
+standard-us = United States
+standard-uk = United Kingdom

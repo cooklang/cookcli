@@ -3,7 +3,8 @@
 {% block title %}{{ panel.title() }} - {{ recipe_name }} - Cook{% endblock %}
 
 {% block content %}
-{#- The page of one metadata family of a recipe: what the recipe page only shows a chip of. -#}
+{#- The page of one metadata family of a recipe, e.g. its nutrition: what the recipe page only
+    shows a chip of. -#}
 <div>
     <nav class="mb-4 breadcrumb print:hidden">
         <ol class="flex items-center flex-wrap space-x-2 text-sm text-muted">
@@ -37,6 +38,8 @@
     </div>
 
     {% match panel %}
+    {% when FamilyPanel::Nutrition with (panel) %}
+    {% include "panels/nutrition.html" %}
     {% when FamilyPanel::File with (panel) %}
     {% include "panels/list_chip.html" %}
     {% when FamilyPanel::Generic with (panel) %}

@@ -26,3 +26,6 @@ pref-upload-error = 設定をアップロードできませんでした
 # Features
 pref-features = 機能
 pref-features-desc = ナビゲーションバーに表示する機能を選んでください。
+standard-eu = 欧州連合
+standard-us = アメリカ合衆国
+standard-uk = イギリス

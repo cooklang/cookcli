@@ -199,12 +199,16 @@ Configuration search order:
   source and a `status`; do not fill unverified values from memory), to the
   loader and to a test, then read it. Only presentation stays in code: labels
   (Fluent, every locale), icons, the wording of sentences.
-- A metadata family can have a page of its own: a chip on the recipe page and a full
-  panel on `/detail/{family}/{path}` (`ui::family_page`, `builders::build_family_page`;
-  `cook build web` writes `detail/<family>/<path>.html`). A family gets one by saying `has_page`
-  on its `FamilyRenderer`, by giving `link` (the chip) and `panel` (the page) and by being listed
-  in `PAGE_FAMILIES`; none does yet. The route is in `RECIPE_READS`, so a `--recipes-only`
-  visitor reads it as they read the recipe.
+  Three things are still in the Rust and are not to be copied as a pattern: the
+  rows of `SIMPLE_VIEW` (the simple table belongs to no standard), the general
+  4/4/9 kcal per gram of `kcal_per_gram` where a standard gives no energy
+  factors, and the group names `minerals` / `vitamins` that
+  `Standard::is_micronutrient` and the table's families read. A fourth is not to be added.
+- A metadata family with a page of its own (`nutrition`) is a chip on the recipe page and
+  a full panel on `/detail/{family}/{path}` (`ui::family_page`, `builders::build_family_page`;
+  `cook build web` writes `detail/<family>/<path>.html`). A family gets one by saying `has_page` on
+  its `FamilyRenderer` and by being listed in `PAGE_FAMILIES`; the route is in `RECIPE_READS`, so
+  a `--recipes-only` visitor reads it as they read the recipe.
 - Files from the recipe directory are served narrowly: `/api/static` gives
   only pictures and never a name starting with `.` (`server/static_files.rs`),
   and the recipe endpoints take only `.cook` / `.menu` paths
@@ -306,7 +310,7 @@ The web UI uses server-side rendering with Askama templates:
 - `base.html` - Common layout with navigation and search
 - `recipes.html` - Recipe listing with directory navigation
 - `recipe.html` - Individual recipe display with scaling
-- `family_page.html` - The page of one metadata family of a recipe (`/detail/<family>/<recipe>`)
+- `family_page.html` - The page of one metadata family of a recipe (the nutrition dashboard)
 - `menu.html` - Menu and meal plan display
 - `edit.html` / `new.html` - Recipe and menu editor, new file form
 - `shopping_list.html` - Shopping list management

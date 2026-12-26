@@ -26,3 +26,6 @@ pref-upload-error = Errorea konfigurazioa igotzerakoan
 # Features
 pref-features = Eginbideak
 pref-features-desc = Aukeratu nabigazio-barran zer eginbide erakutsi nahi duzun.
+standard-eu = Europar Batasuna
+standard-us = Ameriketako Estatu Batuak
+standard-uk = Erresuma Batua

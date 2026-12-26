@@ -26,3 +26,6 @@ pref-upload-error = Fehler beim Hochladen der Konfiguration
 # Features
 pref-features = Funktionen
 pref-features-desc = Wähle, welche Funktionen in der Navigationsleiste angezeigt werden.
+standard-eu = Europäische Union
+standard-us = Vereinigte Staaten
+standard-uk = Vereinigtes Königreich
