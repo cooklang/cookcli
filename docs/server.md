@@ -513,7 +513,7 @@ A key that is absent leaves its entry out (a recipe with only `modified-at` and 
 | `proteinContent` | Protein | g | 1 decimal | `proteins` |
 | `salt` | Salt (from sodium: mg × 2.5 / 1000) | g | 2 decimals | |
 
-The nutrients form a tree, but **the tree belongs to the standard**, not to the nutrient: fat has saturated, unsaturated and trans fat below it, monounsaturated and polyunsaturated fat sit below the unsaturated fat, carbohydrates have sugars and starch, and the fibre sits next to the carbohydrates or inside them as the norm says. The table indents each part under its parent with "of which"; clicking a slice of the donut highlights the whole branch.
+The nutrients form a tree, but **the tree belongs to the standard**, not to the nutrient: fat has saturated, unsaturated and trans fat below it, monounsaturated and polyunsaturated fat sit below the unsaturated fat, carbohydrates have sugars and starch, and the fibre sits next to the carbohydrates or inside them as the norm says.
 
 `salt` is the one key schema.org has no property for, so it keeps its own name. `monounsaturatedFatContent`, `polyunsaturatedFatContent` and `starchContent` are CookCLI's own: shown on the page, left out of the JSON-LD.
 
@@ -521,7 +521,7 @@ The page reads more keys than that: `cholesterolContent` and `sodiumContent` (sc
 
 ### JSON-LD export
 
-`cook recipe -f schema` (schema.org JSON-LD) writes the same data as a `NutritionInformation` block under the same names (`calories`, `fatContent`, ...). schema.org has no salt, so `salt` goes out as `sodiumContent` in mg (g × 1000 / 2.5). Flat top-level keys (`calories: 111`, `proteinContent: 4.2 g`) are read too. From the legacy list form (`- "111%kcal"`) only the energy is exported.
+`cook recipe -f schema` (schema.org JSON-LD) writes the same data as a `NutritionInformation` block under the same names (`calories`, `fatContent`, ...). schema.org has no salt, so `salt` goes out as `sodiumContent` in mg (g × 1000 / 2.5). Flat top-level keys (`calories: 111`, `proteinContent: 4.2 g`) are read too. From the legacy list form (`- "111%kcal"`) only the energy is exported: the first entry that is an amount of energy (`abc%kcal` and `90%kcal fat` are not). A value that is not an amount the table can read (`9 grams fat`, `12 g per serving`, `"1,200"`) goes out as you wrote it, so it does not vanish from the export.
 
 ### Standards: tree, reference intakes and ratings
 
@@ -546,7 +546,7 @@ printed text (`verified`, `to-verify`, `partly-verified`); `unverified` lists th
 thresholds that are not confirmed. The EU texts were read on the UK-retained
 copies on legislation.gov.uk, which keep the EU wording. `uk` extends `eu` and reuses its tree and
 intakes. `cooklang_format::reference` loads them (`standard("eu")`,
-`depth("fiberContent")`, `percent(...)`). To add a standard, add a file and list
+`depth("fiberContent")`). To add a standard, add a file and list
 it in `reference.rs`.
 
 Beyond the tree, the intakes and the rating, a file holds what a display needs: `conventions` (fibre inside the carbohydrates or not, which of salt and sodium the label gives, the salt-per-sodium factor), `energy_sources` (the substances the donut is made of), `direction` (what to get less of and more of, with its source), `significant_amount` (what counts as a vitamin or mineral well present), `cards` (the nutrients singled out as small cards) and, where the norm has them, `claims` and `energy_factors`. A test of the loader checks that each nutrient these lists name is in the tree.

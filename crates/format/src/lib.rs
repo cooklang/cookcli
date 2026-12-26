@@ -21,8 +21,12 @@ pub mod human;
 pub mod latex;
 pub mod markdown;
 pub mod number;
+// Unstable: the keys of `nutrition:` are not settled yet (cooklang/spec#172), so this module
+// and `reference` stay out of the generated documentation. The web code needs them public.
+#[doc(hidden)]
 pub mod nutrition;
 pub mod quantity;
+#[doc(hidden)]
 pub mod reference;
 pub mod schema;
 pub mod typst;
