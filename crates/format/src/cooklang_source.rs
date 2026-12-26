@@ -181,7 +181,7 @@ fn w_step(w: &mut impl io::Write, step: &Step, recipe: &Recipe) -> io::Result<()
                     name: Some(&cw.name),
                     alias: cw.alias.as_deref(),
                     quantity: cw.quantity.as_ref(),
-                    note: None,
+                    note: cw.note.as_deref(),
                 }
                 .format(&mut step_str)
             }
@@ -253,8 +253,11 @@ fn component_word_separator<'a>(
         static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
         // The note is part of the component: a break between `}` and `(`
         // would write the note on its own line, where it reparses as
-        // ordinary step text.
-        RE.get_or_init(|| regex::Regex::new(r"[@#~][^@#~]*\{[^\}]*\}(\([^)]*\))?").unwrap())
+        // ordinary step text. The quantity is the first `{...}`, not one in
+        // the note, and a `\)` does not end the note.
+        RE.get_or_init(|| {
+            regex::Regex::new(r"[@#~][^@#~{]*\{[^\}]*\}(\((\\.|[^)\\])*\))?").unwrap()
+        })
     };
 
     let mut words = vec![];
@@ -369,6 +372,22 @@ fn shortest(v: f64) -> String {
     }
 }
 
+/// Write a note so that it reads back as the same note.
+///
+/// The parser has already taken the backslashes off. A bare `)` would end the
+/// note early, and `--` and `[-` would start a comment.
+fn write_note(w: &mut String, note: &str) {
+    let mut previous = None;
+    for c in note.chars() {
+        let starts_comment = c == '-' && matches!(previous, Some('-' | '['));
+        if starts_comment || matches!(c, '\\' | ')') {
+            w.push('\\');
+        }
+        w.push(c);
+        previous = Some(c);
+    }
+}
+
 impl ComponentFormatter<'_> {
     fn format(self, w: &mut String) {
         w.push(match self.kind {
@@ -421,11 +440,15 @@ impl ComponentFormatter<'_> {
                 write!(w, "%{unit}").unwrap();
             }
             w.push('}');
-        } else if multi_word {
+        } else if multi_word || self.note.is_some_and(|note| note.contains('{')) {
+            // Without its own `{}` the name would run on to a `{` in the
+            // note: `#pan(holds {2} l)` is a `pan(holds`.
             w.push_str("{}");
         }
         if let Some(note) = self.note {
-            write!(w, "({note})").unwrap();
+            w.push('(');
+            write_note(w, note);
+            w.push(')');
         }
     }
 }
@@ -712,6 +735,53 @@ Dust with @icing sugar{1%tbsp}(sifted) using a #fine sieve.
                 !line.starts_with(' '),
                 "step lines must not be indented: {line:?}\n--- rendered ---\n{rendered}"
             );
+        }
+    }
+
+    /// Cookware takes a note just like an ingredient does. It was dropped, so
+    /// `#pan{}(cast iron)` came back as a plain `#pan`.
+    #[test]
+    fn a_cookware_note_is_kept() {
+        let source = "Heat a #pan{}(cast iron), then line #baking trays{2}(rimmed) with paper.\n";
+        let original = parse_recipe(source, "r", 1.0).unwrap().value;
+        assert_eq!(original.cookware[0].note.as_deref(), Some("cast iron"));
+
+        let rendered = format_to_string(&original);
+        assert!(rendered.contains("#pan(cast iron)"), "got: {rendered}");
+        assert!(
+            rendered.contains("#baking trays{2}(rimmed)"),
+            "got: {rendered}"
+        );
+
+        let reparsed = parse_recipe(&rendered, "r", 1.0).unwrap().value;
+        assert_eq!(shape(&original), shape(&reparsed), "got: {rendered}");
+    }
+
+    /// Some characters need care for a note to read back whole: an escaped `)`
+    /// has to be escaped again, or the rest of the note lands in the step. The
+    /// notes are swept across the wrap column, because a line must not break
+    /// after a `\)` or a `}` inside the note either.
+    #[test]
+    fn a_note_keeps_its_special_characters() {
+        for note in [
+            r"24 cm (9 in\) wide",
+            r"24 cm (9 in\), oven-safe",
+            r"holds {2} l",
+            r"the {3}-piece set",
+            r"lid \-- if any",
+            r"steel [\- or iron",
+            r"a \\ b",
+        ] {
+            for pad in 0..40 {
+                let source = format!(
+                    "{}Heat a #pan{{}}({note}) and add @sea salt{{1%tsp}}({note}) to it.\n",
+                    "x ".repeat(pad)
+                );
+                let original = parse_recipe(&source, "r", 1.0).unwrap().value;
+                let rendered = format_to_string(&original);
+                let reparsed = parse_recipe(&rendered, "r", 1.0).unwrap().value;
+                assert_eq!(shape(&original), shape(&reparsed), "got: {rendered}");
+            }
         }
     }
 

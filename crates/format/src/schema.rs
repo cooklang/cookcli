@@ -203,7 +203,8 @@ fn minutes_iso(minutes: u32) -> String {
 /// ...), from the older `nutrition:` list (`- "111%kcal"`, energy only), and
 /// from flat top-level keys (`calories: 111`, `proteinContent: 4.2g`). The
 /// mapping wins over flat keys when both name the same nutrient. Salt, which
-/// schema.org has no property for, goes out as `sodiumContent` in mg.
+/// schema.org has no property for, goes out as `sodiumContent` in mg. A value that is not an
+/// amount the table can read (`9 grams fat`, `12 g per serving`) goes out as the author wrote it.
 fn add_nutrition_info(schema: &mut Value, recipe: &Recipe) {
     let mut nutrition = json!({
         "@type": "NutritionInformation"
@@ -231,7 +232,21 @@ fn add_nutrition_info(schema: &mut Value, recipe: &Recipe) {
                     .find(|(k, _)| k.as_str().is_some_and(|k| nutrient.matches(k)))
                     .map(|(_, v)| v)
             });
-        let Some(amount) = found.and_then(|v| nutrient.amount(v)) else {
+        let Some(value) = found else { continue };
+        let Some(amount) = nutrient.amount(value) else {
+            // Not an amount this table can read ("9 grams fat", "12 g per serving", "1,200"):
+            // what the author wrote goes out as written, as it did before the table, rather
+            // than the value vanishing. Salt has no property of its own to carry a text.
+            if nutrient.name != "salt" {
+                if let Some(text) = as_written(value) {
+                    nutrition[nutrient.schema] = json!(if nutrient.energy {
+                        format!("{text} calories")
+                    } else {
+                        text
+                    });
+                    has_nutrition = true;
+                }
+            }
             continue;
         };
 
@@ -248,23 +263,35 @@ fn add_nutrition_info(schema: &mut Value, recipe: &Recipe) {
         has_nutrition = true;
     }
 
-    // Legacy list form: `- "111%kcal"` gives the energy and nothing else,
-    // since free text names no reliable property.
+    // Legacy list form: `- "111%kcal"` gives the energy and nothing else, since free text names
+    // no reliable property. The first entry that is an amount of energy is the one: `abc%kcal`
+    // and `90%kcal fat` are not, so they neither export nor replace it.
     if nutrition.get("calories").is_none() {
-        if let Some(items) = family.and_then(|v| v.as_sequence()) {
-            for item in items.iter().filter_map(|i| i.as_str()) {
-                if let Some((amount, unit)) = item.split_once('%') {
-                    if unit.trim().to_lowercase().starts_with("kcal") {
-                        nutrition["calories"] = json!(format!("{} calories", amount.trim()));
-                        has_nutrition = true;
-                    }
-                }
+        if let Some(energy) = NUTRIENTS.iter().find(|n| n.name == "calories") {
+            let first = family
+                .and_then(|v| v.as_sequence())
+                .into_iter()
+                .flatten()
+                .filter(|item| item.as_str().is_some_and(|s| s.contains('%')))
+                .find_map(|item| energy.amount(item));
+            if let Some(amount) = first {
+                nutrition["calories"] = json!(format!("{} calories", energy.format_amount(amount)));
+                has_nutrition = true;
             }
         }
     }
 
     if has_nutrition {
         schema["nutrition"] = nutrition;
+    }
+}
+
+/// A scalar front-matter value as its author wrote it: the text, or the number.
+fn as_written(value: &serde_yaml::Value) -> Option<String> {
+    match value {
+        serde_yaml::Value::String(s) => Some(s.trim().to_string()).filter(|s| !s.is_empty()),
+        serde_yaml::Value::Number(n) => Some(n.to_string()),
+        _ => None,
     }
 }
 
@@ -532,5 +559,41 @@ mod tests {
             json!("Then rest until cool, about resting for 5 min.")
         );
         assert_eq!(steps[0]["timeRequired"], json!("PT5M"));
+    }
+
+    fn nutrition_of(front_matter: &str) -> Value {
+        let text = format!("---\n{front_matter}\n---\n\nBoil @water{{}}.\n");
+        let recipe = crate::test_support::parse_recipe(&text, "r", 1.0)
+            .expect("parses")
+            .value;
+        let mut schema = json!({});
+        add_nutrition_info(&mut schema, &recipe);
+        schema["nutrition"].clone()
+    }
+
+    /// What the table cannot read as an amount goes out as written, as before it (#914 review).
+    #[test]
+    fn a_value_that_is_not_an_amount_is_exported_as_written() {
+        let n = nutrition_of("fat: 9 grams fat\nprotein: 12 g per serving\ncalories: \"1,200\"");
+        assert_eq!(n["fatContent"], json!("9 grams fat"), "{n}");
+        assert_eq!(n["proteinContent"], json!("12 g per serving"), "{n}");
+        assert_eq!(n["calories"], json!("1,200 calories"), "{n}");
+        // a value that is an amount is still normalised
+        let n = nutrition_of("fat: 9 g\ncalories: 250 kcal");
+        assert_eq!(n["fatContent"], json!("9.0 g"), "{n}");
+        assert_eq!(n["calories"], json!("250 calories"), "{n}");
+        // nothing readable and nothing written: no block at all
+        assert_eq!(nutrition_of("fat: [1, 2]"), Value::Null);
+    }
+
+    /// The list form takes the first entry that is an amount of energy, and nothing else.
+    #[test]
+    fn the_list_form_exports_the_first_amount_of_energy() {
+        let n = nutrition_of("nutrition:\n  - \"abc%kcal\"");
+        assert_eq!(n, Value::Null, "{n}");
+        let n = nutrition_of("nutrition:\n  - \"300%kcal\"\n  - \"90%kcal fat\"");
+        assert_eq!(n["calories"], json!("300 calories"), "{n}");
+        let n = nutrition_of("nutrition:\n  - \"90%kcal fat\"\n  - \"300%kcal\"");
+        assert_eq!(n["calories"], json!("300 calories"), "{n}");
     }
 }

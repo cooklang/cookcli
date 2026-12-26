@@ -266,13 +266,6 @@ impl Standard {
         self.intakes.get(nutrient)
     }
 
-    /// `value` (in the nutrient's own unit) as a percentage of the daily amount,
-    /// or `None` when the standard has no amount for it or the units differ.
-    pub fn percent(&self, nutrient: &str, value: f64, unit: &str) -> Option<f64> {
-        let reference = self.intake(nutrient)?;
-        (reference.unit == unit).then_some(value / reference.amount * 100.0)
-    }
-
     /// The same amount of a nutrient, and of its twin when the norm counts it the other way:
     /// salt and sodium are one quantity written two ways, linked by `salt_per_sodium`.
     fn forms(&self, canon: &str, value: f64, unit: &str) -> Vec<(String, f64, String)> {
@@ -289,9 +282,41 @@ impl Standard {
         out
     }
 
-    /// `value` in `from` expressed in `to`, when both are masses.
+    /// `value` in `from` expressed in `to`: the same unit is itself (kcal), two masses convert.
     fn convert(value: f64, from: &str, to: &str) -> Option<f64> {
+        if from == to {
+            return Some(value);
+        }
         Some(to_micrograms(value, from)? / to_micrograms(1.0, to)?)
+    }
+
+    /// Whether the nutrient supplies at least the share of the energy a claim asks for (the
+    /// protein claims: 12 % and 20 % of the energy). It needs the energy of the recipe and the
+    /// energy factor the standard gives the nutrient; without either the claim is not met.
+    fn earns_energy_share(
+        &self,
+        claim: &Claim,
+        forms: &[(String, f64, String)],
+        recipe: &Recipe,
+    ) -> bool {
+        let factor = match claim.nutrient.as_str() {
+            "proteinContent" => "protein",
+            "fatContent" => "fat",
+            "carbohydrateContent" => "carbohydrate",
+            _ => return false,
+        };
+        let (Some(min), Some(energy), Some(factor)) = (
+            claim.min,
+            recipe.energy_kcal.filter(|e| *e > 0.0),
+            self.energy_factors.get(factor),
+        ) else {
+            return false;
+        };
+        forms
+            .iter()
+            .find(|(c, _, _)| *c == claim.nutrient)
+            .and_then(|(_, v, u)| Self::convert(*v, u, "g"))
+            .is_some_and(|grams| grams * factor.kcal / energy * 100.0 >= min)
     }
 
     /// The amount in `unit` of what one serving holds of the nutrients a claim adds to its own.
@@ -306,8 +331,10 @@ impl Standard {
     }
 
     /// Whether the amount earns one of the standard's claims: a low amount of a nutrient with a
-    /// "low" claim, or enough of one with a "source of" claim. `per_100g` is `None` without a
-    /// weight; a claim stated per 100 kcal needs none. The conditions beyond the single bound
+    /// "low" claim (energy included, in kcal), or enough of one with a "source of" claim, by
+    /// mass, per 100 kcal or, for the protein claims, as a share of the energy. `per_100g` is
+    /// `None` without a weight; a claim stated per 100 kcal or as a share of the energy needs
+    /// none. A claim per 100 ml (the "free" claims of liquids) is not applied. The conditions beyond the single bound
     /// (`plus`, `max_energy_share`, `min_per_100kcal`) are applied, and one that cannot be
     /// checked (no energy given) is not met.
     fn earns_a_claim(
@@ -326,6 +353,9 @@ impl Standard {
             .map(|g| 100.0 / g);
         let energy = recipe.energy_kcal.filter(|e| *e > 0.0);
         self.claims.iter().any(|claim| {
+            if claim.per == "energy-share" {
+                return self.earns_energy_share(claim, &in_serving, recipe);
+            }
             if claim.per != "100g" {
                 return false;
             }
@@ -803,14 +833,6 @@ mod tests {
     }
 
     #[test]
-    fn percent_needs_matching_units() {
-        let eu = standard("eu").unwrap();
-        assert_eq!(eu.percent("fatContent", 7.0, "g"), Some(10.0));
-        assert_eq!(eu.percent("fatContent", 7000.0, "mg"), None);
-        assert_eq!(eu.percent("unknown", 1.0, "g"), None);
-    }
-
-    #[test]
     fn depth_follows_the_tree_of_the_standard() {
         let (eu, us) = (standard("eu").unwrap(), standard("us").unwrap());
         assert_eq!(eu.depth("fatContent"), 1);
@@ -1100,6 +1122,46 @@ mod tests {
                 .collect(),
             grams_per_serving: Some(grams),
         }
+    }
+
+    /// The protein claims are a share of the energy, not a weight (#916 review).
+    #[test]
+    fn the_protein_claims_are_a_share_of_the_energy() {
+        let eu = standard("eu").unwrap();
+        let rate = |kcal: f64, protein_g: f64| {
+            let r = recipe(kcal, 100.0, &[("proteinContent", protein_g)]);
+            eu.rate_in("proteinContent", Some(protein_g), protein_g, "g", &r)
+        };
+        // 4 kcal a gram: 12 g of 400 kcal is 12 %, "source of protein"; 11 g is 11 %
+        assert_eq!(rate(400.0, 12.0), "claim");
+        assert_eq!(rate(400.0, 11.0), "neutral");
+        // 40 % of the energy is protein: the high-protein claim
+        assert_eq!(rate(100.0, 10.0), "claim");
+        // without the energy there is no share to compare
+        let r = Recipe {
+            energy_kcal: None,
+            ..recipe(400.0, 100.0, &[("proteinContent", 40.0)])
+        };
+        assert_eq!(
+            eu.rate_in("proteinContent", Some(40.0), 40.0, "g", &r),
+            "neutral"
+        );
+    }
+
+    /// "Low energy" is a figure in kcal per 100 g, which has no mass to convert.
+    #[test]
+    fn the_low_energy_claim_is_earned_in_kcal() {
+        let eu = standard("eu").unwrap();
+        let r = recipe(35.0, 100.0, &[]);
+        assert_eq!(
+            eu.rate_in("calories", Some(35.0), 35.0, "kcal", &r),
+            "claim"
+        );
+        let r = recipe(45.0, 100.0, &[]);
+        assert_eq!(
+            eu.rate_in("calories", Some(45.0), 45.0, "kcal", &r),
+            "neutral"
+        );
     }
 
     #[test]
