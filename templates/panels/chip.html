@@ -1,0 +1,7 @@
+{#- The chip of a family that has a page of its own, in the row of pills of the recipe page: its name,
+    a few words on what it holds, and a link to the page. Needs `link`, `href` and `tr`. -#}
+<a href="{{ href }}" class="metadata-pill family-chip print:hidden">
+    <span>{{ link.title }}</span>
+    {% match link.summary %}
+    {% when Some with (summary) %}<span class="family-chip-summary">{{ summary }}</span>{% when None %}{% endmatch %}
+</a>

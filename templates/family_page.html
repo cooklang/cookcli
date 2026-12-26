@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}{{ panel.title() }} - {{ recipe_name }} - Cook{% endblock %}
+
+{% block content %}
+{#- The page of one metadata family of a recipe: what the recipe page only shows a chip of. -#}
+<div>
+    <nav class="mb-4 breadcrumb print:hidden">
+        <ol class="flex items-center flex-wrap space-x-2 text-sm text-muted">
+            <li><a href="{{ prefix }}/{% if static_mode %}index.html{% endif %}" class="hover:text-text">{{ tr.t("nav-recipes") }}</a></li>
+            {% for crumb in breadcrumbs %}
+            <li class="flex items-center">
+                <span class="mx-2 text-faint">/</span>
+                {% if loop.last %}
+                    <a href="{{ self.recipe_href() }}" class="hover:text-text">{{ crumb }}</a>
+                {% else %}
+                    <a href="{{ prefix }}/directory/{{ breadcrumbs[..loop.index0 + 1].join("/") }}{% if static_mode %}.html{% endif %}" class="hover:text-text">{{ crumb }}</a>
+                {% endif %}
+            </li>
+            {% endfor %}
+            <li class="flex items-center">
+                <span class="mx-2 text-faint">/</span>
+                <span class="text-text">{{ panel.title() }}</span>
+            </li>
+        </ol>
+    </nav>
+
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+        <div>
+            <h1 class="text-display font-bold text-text">{{ panel.title() }}</h1>
+            <p class="text-muted mt-1">{{ recipe_name }}</p>
+        </div>
+        <a href="{{ self.recipe_href() }}" class="btn print:hidden">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M15 5l-7 7 7 7"/></svg>
+            {{ tr.t("family-page-back") }}
+        </a>
+    </div>
+
+    {% match panel %}
+    {% when FamilyPanel::File with (panel) %}
+    {% include "panels/list_chip.html" %}
+    {% when FamilyPanel::Generic with (panel) %}
+    {% include "panels/list_chip.html" %}
+    {% when FamilyPanel::Link with (_link) %}
+    {% endmatch %}
+</div>
+{% endblock %}

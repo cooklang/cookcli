@@ -556,6 +556,104 @@ fn names_own_file(base: &Utf8Path, name: &Utf8Path) -> bool {
     file.is_some_and(|file| file.is_file() && crate::util::inside_collection(base, &file))
 }
 
+/// Build the page of one metadata family of a recipe (`/detail/<family>/<recipe>`), laid out in
+/// full. `Ok(None)` when the recipe has no such family, or is a menu, or the family has no page of
+/// its own.
+pub fn build_family_page(
+    input: RecipeBuildInput<'_>,
+    family: &str,
+) -> Result<Option<FamilyPageTemplate>> {
+    let RecipeBuildInput {
+        base_path,
+        url_prefix,
+        recipe_path,
+        scale,
+        servings,
+        lang,
+        static_mode,
+        repo_url,
+        features,
+        viewer,
+        ..
+    } = input;
+
+    if !crate::util::is_safe_relative_path(recipe_path) {
+        return Err(PathError::Invalid(format!("Invalid path: {recipe_path}")).into());
+    }
+    let recipe_path_buf = Utf8PathBuf::from(recipe_path);
+    let not_found = || {
+        PathError::NotFound(format!(
+            "Recipe not found: {recipe_path}: {}",
+            cooklang_find::fetcher::FetchError::InvalidPath(recipe_path_buf.clone())
+        ))
+    };
+    // The same rules as the recipe's own page: a folder, a missing file or a link out of the
+    // collection answers as a missing file (#698, #915).
+    let entry = match cooklang_find::get_recipe(vec![base_path], recipe_path_buf.as_path()) {
+        Ok(entry) => entry,
+        Err(cooklang_find::fetcher::FetchError::InvalidPath(_)) => return Err(not_found().into()),
+        Err(_) if !static_mode && !names_own_file(base_path, &recipe_path_buf) => {
+            return Err(not_found().into());
+        }
+        Err(e) => return Err(anyhow::anyhow!("Recipe not found: {recipe_path}: {e}")),
+    };
+    if !static_mode
+        && entry
+            .path()
+            .is_some_and(|file| !crate::util::inside_collection(base_path, file))
+    {
+        return Err(not_found().into());
+    }
+    if entry.is_menu() {
+        return Ok(None);
+    }
+
+    let recipe = crate::util::parse_unscaled_recipe_from_entry(&entry)
+        .map_err(|e| anyhow::anyhow!("Failed to parse recipe: {e}"))?;
+    let (scale, servings) = resolve_servings(
+        recipe.metadata.servings().and_then(|s| s.as_number()),
+        servings,
+        scale,
+    );
+    let Some(panel) = crate::web::family_renderers::build_family_page(
+        recipe.metadata.map_filtered(),
+        family,
+        &crate::web::family_renderers::PanelContext { lang: &lang },
+    ) else {
+        return Ok(None);
+    };
+
+    let recipe_name = recipe
+        .metadata
+        .get("title")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| {
+            recipe_path
+                .split('/')
+                .next_back()
+                .unwrap_or(recipe_path)
+                .replace(".cook", "")
+        });
+    Ok(Some(FamilyPageTemplate {
+        active: "recipes".to_string(),
+        recipe_name,
+        recipe_path: recipe_path.to_string(),
+        breadcrumbs: recipe_path
+            .split('/')
+            .map(|s| s.trim_end_matches(".cook").to_string())
+            .collect(),
+        query: crate::web::templates::page_query(servings.as_ref(), scale),
+        panel,
+        tr: Tr::new(lang),
+        prefix: url_prefix.to_string(),
+        static_mode,
+        repo_url,
+        features,
+        viewer,
+    }))
+}
+
 /// Build a [`RecipeTemplate`] or [`MenuTemplate`] for the given recipe path.
 pub fn build_recipe_template(input: RecipeBuildInput<'_>) -> Result<RecipeBuildOutput> {
     let RecipeBuildInput {

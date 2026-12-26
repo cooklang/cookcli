@@ -580,6 +580,20 @@
         margin-right: .5rem;
     }
 
+    /* The chip of a family that has a page of its own: a pill that is a link, with a few words
+       after the name. */
+    .family-chip {
+        gap: .5rem;
+        color: var(--text);
+        text-decoration: none;
+    }
+    .family-chip:hover {
+        border-color: var(--accent);
+    }
+    .family-chip-summary {
+        color: var(--text-muted);
+    }
+
     /* ---------- Recipes index ---------- */
     /* main's tall card: block layout, p-6 content from the template, no
        gradient stripe, no scale transform. */
