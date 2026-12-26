@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.44.0](https://github.com/cooklang/cookcli/compare/v0.43.1...v0.44.0) (2026-12-26)
+
+
+### Features
+
+* **format:** read nutrition by standard from data files ([#916](https://github.com/cooklang/cookcli/issues/916)) ([f73adbf](https://github.com/cooklang/cookcli/commit/f73adbf636590c2d1e587327588426113fda9eb6))
+* **recipe:** print headings in the user's language ([#924](https://github.com/cooklang/cookcli/issues/924)) ([2f81d75](https://github.com/cooklang/cookcli/commit/2f81d75dd64b86bb6b676e5985e64e12d72b3e49))
+* **web:** show list and mapping metadata as family chips ([#914](https://github.com/cooklang/cookcli/issues/914)) ([823d7af](https://github.com/cooklang/cookcli/commit/823d7af00f1696007ed5aa684a0d0c12229687bb))
+* **web:** show optional ingredients at the step level ([#502](https://github.com/cooklang/cookcli/issues/502)) ([b33edcc](https://github.com/cooklang/cookcli/commit/b33edcc86319cd7cb8946e8b6f8a0f65860cdb32))
+
+
+### Bug Fixes
+
+* **format:** keep cookware notes in cooklang output ([#928](https://github.com/cooklang/cookcli/issues/928)) ([58a1828](https://github.com/cooklang/cookcli/commit/58a1828cd34d97e53c7ebd72cf3b672da6f2eff2))
+* **format:** print named timers as text in every output ([#931](https://github.com/cooklang/cookcli/issues/931)) ([e363d45](https://github.com/cooklang/cookcli/commit/e363d454169b688ed73a9d8bfe617a062ffcf4dc)), closes [#930](https://github.com/cooklang/cookcli/issues/930)
+* **lsp:** stop reporting every timer unit as unknown ([#929](https://github.com/cooklang/cookcli/issues/929)) ([1324be9](https://github.com/cooklang/cookcli/commit/1324be9cc3e71642904f2c3f49341af2209ccad4))
+* **server:** answer missing recipes and folders with 404, not 200 ([#915](https://github.com/cooklang/cookcli/issues/915)) ([6194ba6](https://github.com/cooklang/cookcli/commit/6194ba6941296160f9ee9e08c08df37609b9c1e3))
+* **server:** keep hidden and linked-out folders off the folder pages ([#925](https://github.com/cooklang/cookcli/issues/925)) ([4be0a01](https://github.com/cooklang/cookcli/commit/4be0a019f69e2f01557ac2ba10c6118674ce10d6))
+* **server:** use a pantry created while the server is running ([#926](https://github.com/cooklang/cookcli/issues/926)) ([4b293a5](https://github.com/cooklang/cookcli/commit/4b293a5003af0c12b8cd964b5b3859d798d990d4))
+* **shopping-list:** expand directories whose name contains a colon ([#908](https://github.com/cooklang/cookcli/issues/908)) ([8bce476](https://github.com/cooklang/cookcli/commit/8bce476b588b0e90207bf2c4f82b59e5e42dc0c7))
+* **shopping-list:** infer the output format from every documented -o extension ([#912](https://github.com/cooklang/cookcli/issues/912)) ([0a2a6a7](https://github.com/cooklang/cookcli/commit/0a2a6a74c63e60c7a7c719f62ef5ab9e3c52791c)), closes [#909](https://github.com/cooklang/cookcli/issues/909)
+* **shopping-list:** store and expand accepted optional recipe references separately ([#867](https://github.com/cooklang/cookcli/issues/867)) ([a9b83b3](https://github.com/cooklang/cookcli/commit/a9b83b3e97aa46e5c4e78a131553807b96ba6e1a))
+* **web:** keep recipe lines inside the day cards of a meal plan ([#920](https://github.com/cooklang/cookcli/issues/920)) ([ecc0854](https://github.com/cooklang/cookcli/commit/ecc0854bbeca3be66b5ede3913f1275946d078f5))
+* **web:** link a recipe that fails to parse to the editor ([#923](https://github.com/cooklang/cookcli/issues/923)) ([67037d5](https://github.com/cooklang/cookcli/commit/67037d5ee4dbe6bf91f808fd036ef38d4ea40588))
+* **web:** make "Written for N servings" readable in the light theme ([#919](https://github.com/cooklang/cookcli/issues/919)) ([3a2ac92](https://github.com/cooklang/cookcli/commit/3a2ac924a1a239a58da167a55a68b555fcb9f31a))
+* **web:** restore the scroll position before the first paint after a scale change ([#913](https://github.com/cooklang/cookcli/issues/913)) ([a373d20](https://github.com/cooklang/cookcli/commit/a373d206f68b3d5dc3ce5bc3ab775854fce0b8f3))
+
 ## [0.43.1](https://github.com/cooklang/cookcli/compare/v0.43.0...v0.43.1) (2026-12-19)
 
 
