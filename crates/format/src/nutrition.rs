@@ -450,7 +450,7 @@ pub const NUTRIENTS: &[Nutrient] = &[
 
 /// Lowercases `name` and drops `-`, `_` and spaces, so `saturated_fat`,
 /// `Saturated-Fat` and `saturatedFat` compare equal.
-fn normalize(name: &str) -> String {
+pub(crate) fn normalize(name: &str) -> String {
     name.chars()
         .filter(|c| !matches!(c, '-' | '_' | ' '))
         .flat_map(char::to_lowercase)

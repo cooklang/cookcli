@@ -4,7 +4,7 @@
 //! vocabulary rather than chosen here.
 
 use crate::number::format_quantity_with_unit;
-use crate::nutrition::{NUTRIENTS, SALT_PER_SODIUM};
+use crate::nutrition::{normalize, NUTRIENTS, SALT_PER_SODIUM};
 use crate::quantity::grouped_quantity_fmt;
 use cooklang::{convert::Converter, model::Item, Recipe};
 use serde_json::{json, Value};
@@ -196,6 +196,20 @@ fn minutes_iso(minutes: u32) -> String {
     out
 }
 
+/// Flat top-level keys whose text is exported when it is not an amount: the
+/// ones read before the nutrient table. Other aliases (`energy`, `kcal`, ...)
+/// are common words in front matter, so from a flat key they count only when
+/// they hold an amount.
+const FLAT_TEXT_KEYS: &[&str] = &[
+    "calories",
+    "protein",
+    "fat",
+    "carbohydrates",
+    "fiber",
+    "sugar",
+    "sodium",
+];
+
 /// Add a `nutrition` block built from the recipe's metadata, from the
 /// nutrients of [`crate::nutrition`].
 ///
@@ -204,7 +218,8 @@ fn minutes_iso(minutes: u32) -> String {
 /// from flat top-level keys (`calories: 111`, `proteinContent: 4.2g`). The
 /// mapping wins over flat keys when both name the same nutrient. Salt, which
 /// schema.org has no property for, goes out as `sodiumContent` in mg. A value that is not an
-/// amount the table can read (`9 grams fat`, `12 g per serving`) goes out as the author wrote it.
+/// amount the table can read (`9 grams fat`, `12 g per serving`) goes out as the author wrote it;
+/// from a flat key, only under a name in [`FLAT_TEXT_KEYS`] or the schema.org name.
 fn add_nutrition_info(schema: &mut Value, recipe: &Recipe) {
     let mut nutrition = json!({
         "@type": "NutritionInformation"
@@ -218,26 +233,40 @@ fn add_nutrition_info(schema: &mut Value, recipe: &Recipe) {
         if nutrient.schema.is_empty() {
             continue; // shown on the page, no schema.org property
         }
+        // The key a value was found under, when it is a flat top-level key.
         let found = mapping
             .and_then(|m| {
                 m.iter()
                     .find(|(k, _)| k.as_str().is_some_and(|k| nutrient.matches(k)))
-                    .map(|(_, v)| v)
+                    .map(|(_, v)| (v, None))
             })
             .or_else(|| {
-                recipe
-                    .metadata
-                    .map
-                    .iter()
-                    .find(|(k, _)| k.as_str().is_some_and(|k| nutrient.matches(k)))
-                    .map(|(_, v)| v)
+                recipe.metadata.map.iter().find_map(|(k, v)| {
+                    k.as_str()
+                        .filter(|k| nutrient.matches(k))
+                        .map(|k| (v, Some(k)))
+                })
             });
-        let Some(value) = found else { continue };
+        let Some((value, flat_key)) = found else {
+            continue;
+        };
         let Some(amount) = nutrient.amount(value) else {
             // Not an amount this table can read ("9 grams fat", "12 g per serving", "1,200"):
             // what the author wrote goes out as written, as it did before the table, rather
             // than the value vanishing. Salt has no property of its own to carry a text.
-            if nutrient.name != "salt" {
+            // A flat top-level key is taken as nutrition text only under a name that cannot
+            // mean anything else: `energy: low` is not a number of calories.
+            let text_allowed = match flat_key {
+                None => true,
+                Some(k) => {
+                    let k = normalize(k);
+                    FLAT_TEXT_KEYS
+                        .iter()
+                        .chain([&nutrient.schema])
+                        .any(|name| normalize(name) == k)
+                }
+            };
+            if nutrient.name != "salt" && text_allowed {
                 if let Some(text) = as_written(value) {
                     nutrition[nutrient.schema] = json!(if nutrient.energy {
                         format!("{text} calories")
@@ -584,6 +613,21 @@ mod tests {
         assert_eq!(n["calories"], json!("250 calories"), "{n}");
         // nothing readable and nothing written: no block at all
         assert_eq!(nutrition_of("fat: [1, 2]"), Value::Null);
+    }
+
+    /// A flat alias that is a common word does not turn text into nutrition (#932).
+    #[test]
+    fn a_flat_alias_with_text_is_not_nutrition() {
+        assert_eq!(nutrition_of("servings: 2\nenergy: low"), Value::Null);
+        // an amount under the same key is still read
+        let n = nutrition_of("energy: 200 kcal");
+        assert_eq!(n["calories"], json!("200 calories"), "{n}");
+        // the schema.org name keeps its text
+        let n = nutrition_of("fatContent: 9 grams fat");
+        assert_eq!(n["fatContent"], json!("9 grams fat"), "{n}");
+        // inside a nutrition mapping the alias keeps its text
+        let n = nutrition_of("nutrition:\n  energy: about 200");
+        assert_eq!(n["calories"], json!("about 200 calories"), "{n}");
     }
 
     /// The list form takes the first entry that is an amount of energy, and nothing else.
