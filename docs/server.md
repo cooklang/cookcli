@@ -505,6 +505,8 @@ nutrition:          # values per serving
 
 What the page shows, for the servings chosen: a donut with the energy in the middle and, when carbohydrates, fat and proteins are all given, their share of the energy; the three macros with their weight and share; and a small card for the nutrients the standard singles out (saturated, mono and polyunsaturated fat, omega-3, trans fat, cholesterol, sugars, starch, fibre and salt, or sodium where the label gives it), those the recipe gives. Every label of the panel, the legend included, is translated. Clicking a slice of the donut highlights what belongs to it (saturated fat under fat, sugars under carbohydrates) in the cards and in the table, and dims the rest; clicking a colour of the legend does the same for the cards and rows with that rating. A plain click picks only that one; **Ctrl, Cmd or Shift** (on a touch screen, every tap) adds or removes one, and slices and ratings combine: a row stays lit when it passes both. A second click on the only one picked, or Escape, clears it.
 
+The table indents each part under its parent with "of which"; clicking a slice of the donut highlights the whole branch.
+
 **Explanation bubbles**: hovering, focusing or tapping a card or a row opens a bubble with what the nutrient is, what it is for and where it is found, then, by the standard in use, its reference intake and how it rates it, and the recipe's figure with its share of the intake. Each text names its source (WHO, NHS, the regulations) in a `nutrition-help-<nutrient>-source` message, and a nutrient whose text has not been sourced yet shows no explanation and says "Source: to be documented". The texts are Fluent messages like the rest (`nutrition-help-<nutrient>-what`, `-use`, `-where`).
 
 **The standard decides how it is laid out and rated** (see [Standards](#standards-tree-reference-intakes-and-ratings)). Nothing about the layout is written in the page code:
@@ -563,7 +565,7 @@ A key that is absent leaves its entry out (a recipe with only `modified-at` and 
 | `proteinContent` | Protein | g | 1 decimal | `proteins` |
 | `salt` | Salt (from sodium: mg × 2.5 / 1000) | g | 2 decimals | |
 
-The nutrients form a tree, but **the tree belongs to the standard**, not to the nutrient: fat has saturated, unsaturated and trans fat below it, monounsaturated and polyunsaturated fat sit below the unsaturated fat, carbohydrates have sugars and starch, and the fibre sits next to the carbohydrates or inside them as the norm says. The table indents each part under its parent with "of which"; clicking a slice of the donut highlights the whole branch.
+The nutrients form a tree, but **the tree belongs to the standard**, not to the nutrient: fat has saturated, unsaturated and trans fat below it, monounsaturated and polyunsaturated fat sit below the unsaturated fat, carbohydrates have sugars and starch, and the fibre sits next to the carbohydrates or inside them as the norm says.
 
 `salt` is the one key schema.org has no property for, so it keeps its own name. `monounsaturatedFatContent`, `polyunsaturatedFatContent` and `starchContent` are CookCLI's own: shown on the page, left out of the JSON-LD.
 
@@ -571,7 +573,7 @@ The page reads more keys than that: `cholesterolContent` and `sodiumContent` (sc
 
 ### JSON-LD export
 
-`cook recipe -f schema` (schema.org JSON-LD) writes the same data as a `NutritionInformation` block under the same names (`calories`, `fatContent`, ...). schema.org has no salt, so `salt` goes out as `sodiumContent` in mg (g × 1000 / 2.5). Flat top-level keys (`calories: 111`, `proteinContent: 4.2 g`) are read too. From the legacy list form (`- "111%kcal"`) only the energy is exported.
+`cook recipe -f schema` (schema.org JSON-LD) writes the same data as a `NutritionInformation` block under the same names (`calories`, `fatContent`, ...). schema.org has no salt, so `salt` goes out as `sodiumContent` in mg (g × 1000 / 2.5). Flat top-level keys (`calories: 111`, `proteinContent: 4.2 g`) are read too. From the legacy list form (`- "111%kcal"`) only the energy is exported: the first entry that is an amount of energy (`abc%kcal` and `90%kcal fat` are not). A value that is not an amount the table can read (`9 grams fat`, `12 g per serving`, `"1,200"`) goes out as you wrote it, so it does not vanish from the export.
 
 ### Recipe list page
 
@@ -600,7 +602,7 @@ printed text (`verified`, `to-verify`, `partly-verified`); `unverified` lists th
 thresholds that are not confirmed. The EU texts were read on the UK-retained
 copies on legislation.gov.uk, which keep the EU wording. `uk` extends `eu` and reuses its tree and
 intakes. `cooklang_format::reference` loads them (`standard("eu")`,
-`depth("fiberContent")`, `percent(...)`). To add a standard, add a file and list
+`depth("fiberContent")`). To add a standard, add a file and list
 it in `reference.rs`: the preferences page and the nutrition panel pick it up without any other change (its name and description are two messages, `standard-<id>` and `standard-<id>-desc`, in each locale).
 
 Beyond the tree, the intakes and the rating, a file holds what a display needs: `conventions` (fibre inside the carbohydrates or not, which of salt and sodium the label gives, the salt-per-sodium factor), `energy_sources` (the substances the donut is made of), `direction` (what to get less of and more of, with its source), `significant_amount` (what counts as a vitamin or mineral well present), `cards` (the nutrients singled out as small cards) and, where the norm has them, `claims` and `energy_factors`. A test of the loader checks that each nutrient these lists name is in the tree.

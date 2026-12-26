@@ -32,11 +32,6 @@ pub struct Nutrient {
     pub decimals: usize,
     /// Whether this is the energy value.
     pub energy: bool,
-    /// The nutrient this one is "of which" in the older, norm-less tree. The page no
-    /// longer reads it: the tree comes from the standard in use, which differs
-    /// between norms (the fibre sits next to the carbohydrates in the EU, inside
-    /// them in the US).
-    pub parent: Option<&'static str>,
 }
 
 /// An amount in micrograms, from its unit: `g`, `mg`, `µg` (also `ug`, `mcg`, `μg`)
@@ -80,7 +75,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "kcal",
         decimals: 0,
         energy: true,
-        parent: None,
     },
     Nutrient {
         name: "fatContent",
@@ -89,7 +83,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "saturatedFatContent",
@@ -98,7 +91,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: Some("fatContent"),
     },
     Nutrient {
         name: "unsaturatedFatContent",
@@ -107,7 +99,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: Some("fatContent"),
     },
     Nutrient {
         name: "monounsaturatedFatContent",
@@ -116,7 +107,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: Some("unsaturatedFatContent"),
     },
     Nutrient {
         name: "polyunsaturatedFatContent",
@@ -125,7 +115,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: Some("unsaturatedFatContent"),
     },
     Nutrient {
         name: "transFatContent",
@@ -134,7 +123,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: Some("fatContent"),
     },
     Nutrient {
         name: "carbohydrateContent",
@@ -143,7 +131,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "sugarContent",
@@ -152,7 +139,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: Some("carbohydrateContent"),
     },
     Nutrient {
         name: "starchContent",
@@ -161,7 +147,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: Some("carbohydrateContent"),
     },
     Nutrient {
         name: "fiberContent",
@@ -170,7 +155,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "proteinContent",
@@ -179,7 +163,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "salt",
@@ -188,7 +171,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 2,
         energy: false,
-        parent: None,
     },
     // Nutrients below carry no `parent`: how they nest is the business of the
     // standard in use (see `crate::reference`), which differs between norms.
@@ -199,7 +181,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "sodiumContent",
@@ -208,7 +189,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "addedSugars",
@@ -217,7 +197,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "polyols",
@@ -226,7 +205,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "omega3",
@@ -235,7 +213,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "omega6",
@@ -244,7 +221,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "g",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "calcium",
@@ -253,7 +229,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "phosphorus",
@@ -262,7 +237,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "magnesium",
@@ -271,7 +245,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "potassium",
@@ -280,7 +253,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "chloride",
@@ -289,7 +261,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "iron",
@@ -298,7 +269,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "zinc",
@@ -307,7 +277,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "copper",
@@ -316,7 +285,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "manganese",
@@ -325,7 +293,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "fluoride",
@@ -334,7 +301,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "selenium",
@@ -343,7 +309,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "µg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "chromium",
@@ -352,7 +317,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "µg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "molybdenum",
@@ -361,7 +325,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "µg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "iodine",
@@ -370,7 +333,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "µg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "vitaminA",
@@ -379,7 +341,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "µg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "vitaminD",
@@ -388,7 +349,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "µg",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "vitaminE",
@@ -397,7 +357,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "vitaminK",
@@ -406,7 +365,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "µg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "vitaminC",
@@ -415,7 +373,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "thiamin",
@@ -424,7 +381,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 2,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "riboflavin",
@@ -433,7 +389,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 2,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "niacin",
@@ -442,7 +397,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "pantothenicAcid",
@@ -451,7 +405,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "vitaminB6",
@@ -460,7 +413,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "biotin",
@@ -469,7 +421,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "µg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "folate",
@@ -478,7 +429,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "µg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "vitaminB12",
@@ -487,7 +437,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "µg",
         decimals: 1,
         energy: false,
-        parent: None,
     },
     Nutrient {
         name: "choline",
@@ -496,7 +445,6 @@ pub const NUTRIENTS: &[Nutrient] = &[
         default_unit: "mg",
         decimals: 0,
         energy: false,
-        parent: None,
     },
 ];
 
@@ -538,39 +486,6 @@ impl Nutrient {
             .iter()
             .position(|n| n.name == self.name)
             .unwrap_or(usize::MAX)
-    }
-
-    /// How many levels this nutrient sits below a top-level one: 0 for fat,
-    /// 1 for saturated fat, 2 for monounsaturated fat.
-    pub fn depth(&self) -> usize {
-        let mut depth = 0;
-        let mut name = self.parent;
-        // The bound only guards against a loop in the table, which a test rules out.
-        while let Some(parent) = name.filter(|_| depth < 8) {
-            depth += 1;
-            name = NUTRIENTS
-                .iter()
-                .find(|n| n.name == parent)
-                .and_then(|n| n.parent);
-        }
-        depth
-    }
-
-    /// The top-level nutrient this one belongs to: `fatContent` for every kind of
-    /// fat, `carbohydrateContent` for sugars and starch, itself when it has no parent.
-    pub fn root(&self) -> &'static str {
-        let mut name = self.name;
-        for _ in 0..8 {
-            match NUTRIENTS
-                .iter()
-                .find(|n| n.name == name)
-                .and_then(|n| n.parent)
-            {
-                Some(parent) => name = parent,
-                None => break,
-            }
-        }
-        name
     }
 
     /// `value` rounded to this nutrient's decimals, with a `.` separator and
@@ -701,46 +616,6 @@ mod tests {
         assert_eq!(find("lipids").unwrap().format_amount(12.14), "12.1");
         assert_eq!(find("fatContent").unwrap().format_amount(2.0), "2.0");
         assert_eq!(find("salt").unwrap().format_amount(0.05), "0.05");
-    }
-
-    #[test]
-    fn the_nutrients_form_a_tree() {
-        for (index, n) in NUTRIENTS.iter().enumerate() {
-            let Some(parent) = n.parent else { continue };
-            let parent_index = NUTRIENTS
-                .iter()
-                .position(|x| x.name == parent)
-                .unwrap_or_else(|| panic!("{} names an unknown parent {parent}", n.name));
-            assert!(
-                parent_index < index,
-                "{parent} must be listed before {}",
-                n.name
-            );
-            assert!(n.depth() <= 3, "{} sits too deep", n.name);
-        }
-    }
-
-    #[test]
-    fn depth_and_root_follow_the_tree() {
-        assert_eq!(find("fat").unwrap().depth(), 0);
-        assert_eq!(find("saturated-fat").unwrap().depth(), 1);
-        assert_eq!(find("monounsaturatedFatContent").unwrap().depth(), 2);
-        assert_eq!(
-            find("monounsaturatedFatContent").unwrap().root(),
-            "fatContent"
-        );
-        assert_eq!(find("starch").unwrap().root(), "carbohydrateContent");
-        assert_eq!(find("fibers").unwrap().root(), "fiberContent");
-        assert_eq!(find("proteins").unwrap().root(), "proteinContent");
-    }
-
-    #[test]
-    fn parents_name_a_nutrient_of_the_table() {
-        for n in NUTRIENTS {
-            if let Some(p) = n.parent {
-                assert!(NUTRIENTS.iter().any(|x| x.name == p), "{}", n.name);
-            }
-        }
     }
 
     #[test]
