@@ -74,7 +74,8 @@ pub struct WebBuildArgs {
     ///
     /// Accepts a BCP-47 tag like `de-DE`, or a bare language code like `de`
     /// that matches a supported region. Supported: en-US, de-DE, nl-NL,
-    /// fr-FR, es-ES, eu-ES, sv-SE, it-IT, ja-JP, el-GR, zh-CN, cs-CZ, ar-SA.
+    /// fr-FR, es-ES, eu-ES, sv-SE, it-IT, ja-JP, el-GR, zh-CN, cs-CZ, ar-SA,
+    /// tr-TR.
     #[arg(long, value_parser = parse_lang_arg)]
     pub lang: Option<LanguageIdentifier>,
 

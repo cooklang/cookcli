@@ -297,7 +297,8 @@ The web UI uses server-side rendering with Askama templates:
 ### Translations
 - UI strings are Fluent messages in `locales/<lang>/*.ftl` (`aisles`, `common`,
   `pantry`, `preferences`, `recipes`, `shopping`), one folder per locale: de-DE,
-  el-GR, cs-CZ, en-US, es-ES, eu-ES, fr-FR, it-IT, ja-JP, nl-NL, sv-SE, zh-CN, ar-SA
+  el-GR, cs-CZ, en-US, es-ES, eu-ES, fr-FR, it-IT, ja-JP, nl-NL, sv-SE, zh-CN, ar-SA,
+  tr-TR
 - A literal `{` in a message is written `{"{"}`
 - Templates call `tr.t("key")`, `tr.tn("key", count)` (plurals) and
   `tr.tf("key", factor)`, defined on `Tr` in `src/web/templates.rs`; askama passes
