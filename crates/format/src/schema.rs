@@ -196,6 +196,18 @@ fn minutes_iso(minutes: u32) -> String {
     out
 }
 
+/// The flat top-level keys whose text is exported even when it is not an amount. Any other name of
+/// a nutrient may be about something else there (`energy: low`), so it has to hold an amount.
+const FLAT_TEXT_KEYS: &[&str] = &[
+    "calories",
+    "protein",
+    "fat",
+    "carbohydrates",
+    "fiber",
+    "sugar",
+    "sodium",
+];
+
 /// Add a `nutrition` block built from the recipe's metadata, from the
 /// nutrients of [`crate::nutrition`].
 ///
@@ -204,7 +216,8 @@ fn minutes_iso(minutes: u32) -> String {
 /// from flat top-level keys (`calories: 111`, `proteinContent: 4.2g`). The
 /// mapping wins over flat keys when both name the same nutrient. Salt, which
 /// schema.org has no property for, goes out as `sodiumContent` in mg. A value that is not an
-/// amount the table can read (`9 grams fat`, `12 g per serving`) goes out as the author wrote it.
+/// amount the table can read (`9 grams fat`, `12 g per serving`) goes out as the author wrote it,
+/// for flat keys only under the names in [`FLAT_TEXT_KEYS`].
 fn add_nutrition_info(schema: &mut Value, recipe: &Recipe) {
     let mut nutrition = json!({
         "@type": "NutritionInformation"
@@ -229,7 +242,12 @@ fn add_nutrition_info(schema: &mut Value, recipe: &Recipe) {
                     .metadata
                     .map
                     .iter()
-                    .find(|(k, _)| k.as_str().is_some_and(|k| nutrient.matches(k)))
+                    .find(|(k, v)| {
+                        k.as_str().is_some_and(|k| {
+                            nutrient.matches(k)
+                                && (FLAT_TEXT_KEYS.contains(&k) || nutrient.amount(v).is_some())
+                        })
+                    })
                     .map(|(_, v)| v)
             });
         let Some(value) = found else { continue };
@@ -584,6 +602,22 @@ mod tests {
         assert_eq!(n["calories"], json!("250 calories"), "{n}");
         // nothing readable and nothing written: no block at all
         assert_eq!(nutrition_of("fat: [1, 2]"), Value::Null);
+    }
+
+    /// A flat key such as `energy: low` need not be about nutrition, so it counts only when it holds
+    /// an amount (#932).
+    #[test]
+    fn a_flat_key_without_an_amount_is_not_nutrition() {
+        assert_eq!(nutrition_of("energy: low"), Value::Null);
+        // nor does it hide the key that is about nutrition
+        let n = nutrition_of("energy: low\ncalories: 250");
+        assert_eq!(n["calories"], json!("250 calories"), "{n}");
+        // an amount is still read from every name, and any text inside `nutrition:`
+        let n = nutrition_of("energy: 250 kcal\nproteinContent: 4.2 g");
+        assert_eq!(n["calories"], json!("250 calories"), "{n}");
+        assert_eq!(n["proteinContent"], json!("4.2 g"), "{n}");
+        let n = nutrition_of("nutrition:\n  energy: about 250");
+        assert_eq!(n["calories"], json!("about 250 calories"), "{n}");
     }
 
     /// The list form takes the first entry that is an amount of energy, and nothing else.
