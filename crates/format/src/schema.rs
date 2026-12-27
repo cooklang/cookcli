@@ -589,6 +589,30 @@ mod tests {
         schema["nutrition"].clone()
     }
 
+    /// Plain lowercase keys (`saturated fat`) and schema.org's (`saturatedFatContent`) are the
+    /// same nutrients: the JSON-LD is the same, and it keeps schema.org's names.
+    #[test]
+    fn plain_keys_export_the_same_json_ld_as_schema_org_ones() {
+        let plain = nutrition_of(
+            "nutrition:\n  calories: 258\n  fat: 4.8\n  saturated fat: 1.2\n  trans fat: 0.1\n  \
+             carbohydrates: 30\n  sugars: 20\n  fiber: 5.3\n  protein: 4.2\n  cholesterol: 12\n  sodium: 200",
+        );
+        let schema_org = nutrition_of(
+            "nutrition:\n  calories: 258\n  fatContent: 4.8\n  saturatedFatContent: 1.2\n  transFatContent: 0.1\n  \
+             carbohydrateContent: 30\n  sugarContent: 20\n  fiberContent: 5.3\n  proteinContent: 4.2\n  \
+             cholesterolContent: 12\n  sodiumContent: 200",
+        );
+        assert_eq!(plain, schema_org);
+        for key in [
+            "fatContent",
+            "saturatedFatContent",
+            "proteinContent",
+            "sodiumContent",
+        ] {
+            assert!(plain.get(key).is_some(), "{key} is missing from {plain}");
+        }
+    }
+
     /// What the table cannot read as an amount goes out as written, as before it (#914 review).
     #[test]
     fn a_value_that_is_not_an_amount_is_exported_as_written() {
