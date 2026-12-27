@@ -17,7 +17,7 @@
     </button>
     {% match panel.chip_print %}{% when Some with (text) %}<span class="metadata-pill list-chip-printed">{{ text }}</span>{% when None %}{% endmatch %}
     <div class="list-chip-tip" role="group" aria-label="{{ panel.label }}">
-        <span class="list-chip-tip-title">{{ panel.label }}</span>
+        <span class="list-chip-tip-title">{{ panel.label }}{% match panel.note %}{% when Some with (note) %} &middot; {{ note }}{% when None %}{% endmatch %}</span>
         {% for item in panel.items %}
         <div class="list-chip-entry">
             {% match item.icon %}

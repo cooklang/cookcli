@@ -26,3 +26,6 @@ pref-upload-error = Fout bij het uploaden van configuratie
 # Features
 pref-features = Functies
 pref-features-desc = Kies welke functies in de navigatiebalk worden weergegeven.
+standard-eu = Europese Unie
+standard-us = Verenigde Staten
+standard-uk = Verenigd Koninkrijk

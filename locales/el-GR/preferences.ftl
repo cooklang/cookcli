@@ -26,3 +26,6 @@ pref-upload-error = Σφάλμα κατά το ανέβασμα της ρύθμ�
 # Features
 pref-features = Λειτουργίες
 pref-features-desc = Επιλέξτε ποιες λειτουργίες εμφανίζονται στη γραμμή πλοήγησης.
+standard-eu = Ευρωπαϊκή Ένωση
+standard-us = Ηνωμένες Πολιτείες
+standard-uk = Ηνωμένο Βασίλειο

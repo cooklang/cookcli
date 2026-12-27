@@ -174,7 +174,7 @@
                 {% when None %}
                 {% endmatch %}
 
-                {#- The families that have a page of their own: one chip each, which opens it. -#}
+                {#- The families that have a page of their own (nutrition): one chip each, which opens it. -#}
                 {% for link in self.family_links() %}
                 {% let href = self.family_href(link) %}
                 {% include "panels/chip.html" %}

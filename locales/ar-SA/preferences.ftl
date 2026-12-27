@@ -26,3 +26,6 @@ pref-upload-error = خطأ أثناء رفع الإعدادات
 # Features
 pref-features = الميزات
 pref-features-desc = اختر الميزات التي تظهر في شريط التنقل.
+standard-eu = European Union
+standard-us = United States
+standard-uk = United Kingdom

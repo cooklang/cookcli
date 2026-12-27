@@ -26,3 +26,6 @@ pref-upload-error = Fel vid uppladdning av konfiguration
 # Features
 pref-features = Funktioner
 pref-features-desc = Välj vilka funktioner som visas i navigeringsfältet.
+standard-eu = Europeiska unionen
+standard-us = USA
+standard-uk = Storbritannien

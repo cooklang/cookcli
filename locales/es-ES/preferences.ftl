@@ -26,3 +26,6 @@ pref-upload-error = Error al subir la configuración
 # Features
 pref-features = Funcionalidades
 pref-features-desc = Elige qué funciones se muestran en la barra de navegación.
+standard-eu = Unión Europea
+standard-us = Estados Unidos
+standard-uk = Reino Unido

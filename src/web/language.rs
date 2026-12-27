@@ -37,7 +37,17 @@ pub struct FeatureFlags {
     /// advertise them for feed-reader autodiscovery. Always on for `cook server`; `cook build
     /// web` writes the feeds only with `--feed`.
     pub feeds: bool,
+    /// The id of the nutrition standard that lays out and rates a recipe's nutrition
+    /// (`eu`, `us`, `uk`), from the `cook_standard` cookie. See [`FeatureFlags::standard`].
+    pub nutrition_standard: &'static str,
+    /// Whether the table is the essential one (the `cook_standard` cookie says `essential`): a
+    /// flat list of the basic rows. It is a way of showing the table, not a standard, so the
+    /// standard stays the default one and still rates the cards and the legend.
+    pub nutrition_essential: bool,
 }
+
+/// The standard in use when nothing was chosen.
+pub const DEFAULT_STANDARD: &str = "eu";
 
 impl Default for FeatureFlags {
     fn default() -> Self {
@@ -45,7 +55,19 @@ impl Default for FeatureFlags {
             show_shopping_list: true,
             show_pantry: true,
             feeds: true,
+            nutrition_standard: DEFAULT_STANDARD,
+            nutrition_essential: false,
         }
+    }
+}
+
+impl FeatureFlags {
+    /// The nutrition standard in use: the visitor's choice, or the default one.
+    pub fn standard(&self) -> &'static crate::util::format::reference::Standard {
+        use crate::util::format::reference::standard;
+        standard(self.nutrition_standard)
+            .or_else(|| standard(DEFAULT_STANDARD))
+            .expect("the default standard exists, a test checks it")
     }
 }
 

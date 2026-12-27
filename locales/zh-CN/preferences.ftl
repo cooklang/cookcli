@@ -26,3 +26,6 @@ pref-upload-error = 上传配置时出错
 # Features
 pref-features = 功能
 pref-features-desc = 选择哪些功能显示在导航栏中。
+standard-eu = European Union
+standard-us = United States
+standard-uk = United Kingdom

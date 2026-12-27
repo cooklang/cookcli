@@ -28,7 +28,8 @@
 //! Every family renders generically by default ([`generic::GenericRenderer`]:
 //! `field: value`, no icon). A family opts into a specific rendering by
 //! adding a case to [`renderer_for`] plus a [`FamilyRenderer`] impl in its
-//! own file — [`file::FileRender`] for `file:`/`meta:`. There's no filename-based
+//! own file — [`nutrition::NutritionRenderer`] for `nutrition:`,
+//! [`file::FileRender`] for `file:`/`meta:`. There's no filename-based
 //! auto-discovery: Rust has no runtime filesystem scanning for this, so
 //! `renderer_for` stays the single explicit, greppable registry — adding a
 //! renderer still means adding one match arm here.
@@ -36,8 +37,11 @@
 pub mod allergens;
 pub mod file;
 pub mod generic;
+pub mod nutrition;
+pub mod panel;
 
 use crate::web::templates::{FamilyLink, FamilyPanel, MetaListFamily, MetaListItem};
+pub use panel::build_list_nutrition;
 use unic_langid::LanguageIdentifier;
 
 /// A YAML value as the text of a chip, losing nothing: a string as written,
@@ -130,8 +134,15 @@ fn format_mapping_entry_default(field: &str, raw: &str) -> String {
 
 /// How one metadata family (a non-standard, list- or mapping-valued YAML
 /// key) renders its entries. Every method has a generic default; a family
-/// overrides only what makes it "specific" — see [`file::FileRender`].
+/// overrides only what makes it "specific" — see [`nutrition::NutritionRenderer`]
+/// and [`file::FileRender`].
 trait FamilyRenderer {
+    /// Icon for one list-form entry, given its already-formatted display
+    /// text. `None` renders as a plain bullet.
+    fn list_icon(&self, _text: &str) -> Option<&'static str> {
+        None
+    }
+
     /// Formats one list-form entry's raw text into display text.
     fn format_list_entry(&self, raw: &str) -> String {
         format_list_entry_default(raw)
@@ -173,6 +184,12 @@ trait FamilyRenderer {
         None
     }
 
+    /// Small translated qualifier shown under the family's label (e.g.
+    /// `nutrition`'s "per serving"). `None` shows no second line.
+    fn note(&self, _lang: &LanguageIdentifier) -> Option<String> {
+        None
+    }
+
     /// The panel this family is shown in. A renderer that needs its own
     /// layout overrides this and returns its own [`FamilyPanel`] variant,
     /// drawn by its own template under `templates/panels/`. The default is
@@ -188,7 +205,6 @@ trait FamilyRenderer {
 
     /// Whether the family has a page of its own, `/detail/<family>/<recipe>`. The recipe page then
     /// shows [`FamilyRenderer::link`] where it would show the panel, and the page shows the panel.
-    /// A renderer that says so is also listed in [`PAGE_FAMILIES`].
     fn has_page(&self) -> bool {
         false
     }
@@ -207,40 +223,47 @@ trait FamilyRenderer {
 }
 
 /// The renderer "registry": maps a family's YAML key to its
-/// [`FamilyRenderer`]. Add a case here (plus an impl in its own file) to
-/// give a new family its own icons/formatting instead of the generic
-/// fallback.
+/// [`FamilyRenderer`]. `nutrition` and `file`/`meta` have one of their own,
+/// every other family the generic one. To give a family its own icons and
+/// formatting, add a case here and a small file next to `nutrition.rs` and
+/// `file.rs`. There is no discovery by file name, so this match is the whole
+/// list of the families shown in a special way.
 fn renderer_for(family: &str) -> Box<dyn FamilyRenderer> {
     match family.to_lowercase().as_str() {
+        "nutrition" => Box::new(nutrition::NutritionRenderer),
         "file" | "meta" => Box::new(file::FileRender),
-        #[cfg(test)]
-        "page-demo" => Box::new(tests::PageDemo),
         "allergens" | "allergen" => Box::new(allergens::AllergensRenderer),
         _ => Box::new(generic::GenericRenderer),
     }
 }
 
+/// What a renderer may need beyond its own family's value: the page language
+/// and the servings the page is scaled to.
+pub struct PanelContext<'a> {
+    /// The page language.
+    pub lang: &'a LanguageIdentifier,
+    /// The servings the recipe was written for and the ones the page is scaled
+    /// to, when the recipe declares a whole number of servings. `None` for a
+    /// recipe without `servings` or with a range such as `10-12`: its
+    /// nutrition can only be shown per serving.
+    pub servings: Option<(f64, f64)>,
+    /// The recipe's `weight:` metadata, when it has one.
+    pub weight: Option<&'a serde_yaml::Value>,
+    /// The standard that decides how nutrition is laid out and rated.
+    pub standard: &'a crate::util::format::reference::Standard,
+    /// Whether the table is the essential one: the basic rows, flat.
+    pub essential: bool,
+}
+
 /// The families that have a page of their own, as they are written in its address. Each one is
-/// one whose renderer says [`FamilyRenderer::has_page`]. A family joins by adding itself here and
-/// overriding `has_page`, `link` and `panel`; none does yet, so every `/detail/...` address
-/// answers as a missing page until one does.
-#[cfg(not(test))]
-pub const PAGE_FAMILIES: &[&str] = &[];
-/// In the tests, a made-up family stands in for one.
-#[cfg(test)]
-pub const PAGE_FAMILIES: &[&str] = &["page-demo"];
+/// one whose renderer says [`FamilyRenderer::has_page`].
+pub const PAGE_FAMILIES: &[&str] = &["nutrition"];
 
 /// Whether `family` has a page of its own.
 pub fn has_page(family: &str) -> bool {
     PAGE_FAMILIES
         .iter()
         .any(|known| known.eq_ignore_ascii_case(family))
-}
-
-/// What a renderer may need beyond its own family's value: the page language.
-pub struct PanelContext<'a> {
-    /// The page language.
-    pub lang: &'a LanguageIdentifier,
 }
 
 /// The host of `raw` when it is an absolute http(s) URL, so a chip shows
@@ -317,8 +340,9 @@ fn list_entries<R: FamilyRenderer + ?Sized>(
             } else {
                 raw
             };
+            let icon = renderer.list_icon(&text).map(str::to_string);
             MetaListItem {
-                icon: None,
+                icon,
                 text,
                 url: None,
             }
@@ -349,6 +373,7 @@ fn list_family<R: FamilyRenderer + ?Sized>(
 
     (!items.is_empty()).then(|| MetaListFamily {
         label: capitalize(family),
+        note: renderer.note(lang),
         chip_icon: renderer.chip_icon().map(str::to_string),
         chip_label: renderer.chip_names_family().then(|| capitalize(family)),
         chip_text: renderer.chip_text(&items),
@@ -397,8 +422,9 @@ pub fn build_family_panels<'a>(
     panels
 }
 
-/// The panel of one family, laid out for the page of its own. `None` when the recipe has no such
-/// family, when it is hidden (`.family`), or when the family has no page.
+/// The panel of one family, laid out in full for the page of its own. `None` when the recipe has
+/// no such family, when it is hidden (`.nutrition`), when the family has no page, or when its value
+/// is not one the page can lay out (a list of chips has nothing more to show on a page).
 pub fn build_family_page<'a>(
     mut map_filtered: impl Iterator<Item = (&'a serde_yaml::Value, &'a serde_yaml::Value)>,
     family: &str,
@@ -411,45 +437,78 @@ pub fn build_family_page<'a>(
         key.as_str()
             .is_some_and(|key| !key.starts_with('.') && key.eq_ignore_ascii_case(family))
     })?;
-    renderer_for(key.as_str()?).panel(family, value, ctx)
+    let panel = renderer_for(key.as_str()?).panel(family, value, ctx)?;
+    (!matches!(panel, FamilyPanel::Generic(_))).then_some(panel)
+}
+
+/// Extracts the calorie entry from a recipe's `nutrition:` metadata, for the
+/// compact badge shown on the recipe list page — from either the list form
+/// (`"258%kcal"` -> `"258 kcal"`) or the mapping form (`kcal: 258`).
+/// Uses the lightweight [`cooklang_find::Metadata`] (frontmatter only, no
+/// full recipe parse) so listing a directory stays cheap.
+pub fn extract_nutrition_kcal(metadata: &cooklang_find::Metadata) -> Option<String> {
+    let nutrition_value = metadata.get("nutrition")?;
+
+    if let Some(seq) = nutrition_value.as_sequence() {
+        return seq.iter().find_map(|v| {
+            let raw = v.as_str()?;
+            if raw.to_lowercase().contains("kcal") {
+                Some(format_list_entry_default(raw))
+            } else {
+                None
+            }
+        });
+    }
+
+    if let Some(mapping) = nutrition_value.as_mapping() {
+        for (k, v) in mapping {
+            if let Some(energy) = k
+                .as_str()
+                .and_then(crate::util::format::nutrition::find)
+                .filter(|n| n.energy)
+            {
+                // an energy written with its unit (kJ, calories) is shown in kcal
+                let written = crate::util::format::nutrition::amount_and_unit(v)
+                    .is_some_and(|(_, unit)| !unit.is_empty());
+                if let Some(kcal) = energy.amount(v).filter(|_| written) {
+                    return Some(format!("{} kcal", energy.format_amount(kcal)));
+                }
+                if let Some(raw) = value_text(v) {
+                    // "kcal" needs no translation, so any locale works here.
+                    return Some(nutrition::NutritionRenderer.format_mapping_entry(
+                        "kcal",
+                        &raw,
+                        &LanguageIdentifier::default(),
+                    ));
+                }
+            }
+        }
+    }
+
+    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A family with a page of its own, to exercise the mechanism.
-    pub struct PageDemo;
-
-    impl FamilyRenderer for PageDemo {
-        fn has_page(&self) -> bool {
-            true
-        }
-
-        fn link(
-            &self,
-            family: &str,
-            value: &serde_yaml::Value,
-            _ctx: &PanelContext<'_>,
-        ) -> Option<FamilyLink> {
-            let entries = value.as_mapping()?.len();
-            Some(FamilyLink {
-                family: family.to_string(),
-                title: capitalize(family),
-                summary: Some(format!("{entries} entries")),
-            })
-        }
-    }
-
-    const RECIPE: &str = "page-demo:
-  one: 1
-  two: 2
+    const RECIPE: &str = "nutrition:
+  calories: 300
+  fatContent: 10
+  carbohydrateContent: 30
+  proteinContent: 20
 file:
   modified-at: 2026-08-24
 ";
 
     fn context(lang: &LanguageIdentifier) -> PanelContext<'_> {
-        PanelContext { lang }
+        PanelContext {
+            lang,
+            servings: None,
+            weight: None,
+            standard: crate::util::format::reference::standard("eu").unwrap(),
+            essential: false,
+        }
     }
 
     /// The panels the recipe page builds for this front matter.
@@ -479,32 +538,26 @@ file:
     fn a_family_with_a_page_is_a_chip_on_the_recipe_page_and_a_panel_on_its_own() {
         let on_the_recipe = panels(RECIPE);
         assert_eq!(on_the_recipe.len(), 2);
-        assert!(matches!(&on_the_recipe[0], FamilyPanel::Link(link)
-                if link.family == "page-demo" && link.summary.as_deref() == Some("2 entries")));
+        assert!(matches!(&on_the_recipe[0], FamilyPanel::Link(link) if link.family == "nutrition"));
         assert!(matches!(on_the_recipe[1], FamilyPanel::File(_)));
         assert!(matches!(
-            page(RECIPE, "Page-Demo"),
-            Some(FamilyPanel::Generic(_))
+            page(RECIPE, "Nutrition"),
+            Some(FamilyPanel::Nutrition(_))
         ));
     }
 
     #[test]
-    fn a_page_is_only_made_for_a_family_the_recipe_has_and_shows() {
-        // a family without a page, or the recipe without the family
+    fn only_a_family_with_a_page_and_something_to_lay_out_gets_one() {
+        // a family without a page of its own
         assert!(page(RECIPE, "file").is_none());
-        assert!(page(RECIPE, "bogus").is_none());
-        assert!(page("file:\n  modified-at: 2026-08-24\n", "page-demo").is_none());
-        // a hidden family has neither the chip nor the page
-        let hidden = RECIPE.replace("page-demo:", ".page-demo:");
-        assert_eq!(panels(&hidden).len(), 1);
-        assert!(page(&hidden, "page-demo").is_none());
-    }
-
-    #[test]
-    fn a_value_with_nothing_to_open_stays_a_panel_on_the_recipe_page() {
-        // `link` has nothing to say about a scalar: the recipe page keeps the generic panel
-        let on_the_recipe = panels("page-demo: [a, b]\n");
-        assert!(matches!(on_the_recipe[0], FamilyPanel::Generic(_)));
+        // a recipe without the family
+        assert!(page("file:\n  modified-at: 2026-08-24\n", "nutrition").is_none());
+        // a list of chips has nothing more to show on a page, and stays among the panels
+        let list = "nutrition:\n  - 258%kcal\n";
+        assert!(page(list, "nutrition").is_none());
+        assert!(matches!(panels(list)[..], [FamilyPanel::Generic(_)]));
+        // a hidden family has no page either
+        assert!(page(".nutrition:\n  calories: 300\n", "nutrition").is_none());
     }
 
     fn items(names: &[&str]) -> Vec<MetaListItem> {
@@ -532,31 +585,21 @@ file:
     #[test]
     fn the_generic_chip_names_its_family_and_the_allergens_chip_has_its_icon() {
         let lang = LanguageIdentifier::default();
-        let ctx = PanelContext { lang: &lang };
         let value: serde_yaml::Value = serde_yaml::from_str("[eggs, soy, sesame]").unwrap();
-        let Some(FamilyPanel::Generic(diet)) = renderer_for("diet").panel("diet", &value, &ctx)
-        else {
-            panic!("a generic family");
-        };
+        let diet = list_family(&*renderer_for("diet"), "diet", &value, &lang).unwrap();
         assert_eq!(diet.chip_label.as_deref(), Some("Diet"));
         assert_eq!(diet.chip_text, "eggs +2");
         assert!(diet.chip_icon.is_none());
-        let Some(FamilyPanel::Generic(allergens)) =
-            renderer_for("allergens").panel("allergens", &value, &ctx)
-        else {
-            panic!("a generic panel");
-        };
+        let allergens =
+            list_family(&*renderer_for("allergens"), "allergens", &value, &lang).unwrap();
         assert_eq!(allergens.chip_text, "eggs, soy +1");
         assert!(allergens.chip_icon.is_some());
     }
     fn family(name: &str, yaml: &str) -> MetaListFamily {
         let lang = LanguageIdentifier::default();
-        let ctx = PanelContext { lang: &lang };
         let value: serde_yaml::Value = serde_yaml::from_str(yaml).unwrap();
-        match renderer_for(name).panel(name, &value, &ctx) {
-            Some(FamilyPanel::Generic(family)) => family,
-            _ => panic!("a generic panel for {yaml}"),
-        }
+        list_family(&*renderer_for(name), name, &value, &lang)
+            .unwrap_or_else(|| panic!("a family for {yaml}"))
     }
 
     fn texts(family: &MetaListFamily) -> Vec<&str> {
