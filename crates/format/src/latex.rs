@@ -409,11 +409,17 @@ fn write_section(
         writeln!(w)?;
     }
 
-    writeln!(w, r"\begin{{enumerate}}")?;
+    // The list starts at the first step: LaTeX stops at text before the first
+    // `\item`, and at a list without one.
+    let mut in_list = false;
 
     for content in &section.content {
         match content {
             cooklang::Content::Step(step) => {
+                if !in_list {
+                    writeln!(w, r"\begin{{enumerate}}")?;
+                    in_list = true;
+                }
                 write_step(w, step, recipe)?;
             }
             cooklang::Content::Text(text) => {
@@ -431,7 +437,9 @@ fn write_section(
         }
     }
 
-    writeln!(w, r"\end{{enumerate}}")?;
+    if in_list {
+        writeln!(w, r"\end{{enumerate}}")?;
+    }
     writeln!(w)?;
 
     Ok(())
@@ -496,13 +504,26 @@ fn escape_latex(text: &str) -> String {
             '%' => r"\%".to_string(),
             '<' => r"\textless{}".to_string(),
             '>' => r"\textgreater{}".to_string(),
+            // Right after `\item`, a `[` starts the label of the item.
+            '[' => "{[}".to_string(),
             '|' => r"\textbar{}".to_string(),
             '°' => r"\textdegree{}".to_string(),
             '½' => r"\textonehalf{}".to_string(),
             '¼' => r"\textonequarter{}".to_string(),
             '¾' => r"\textthreequarters{}".to_string(),
-            '⅓' => r"\textfrac{1}{3}".to_string(),
-            '⅔' => r"\textfrac{2}{3}".to_string(),
+            // The other fractions have no command of their own.
+            '⅓' => fraction(1, 3),
+            '⅔' => fraction(2, 3),
+            '⅕' => fraction(1, 5),
+            '⅖' => fraction(2, 5),
+            '⅗' => fraction(3, 5),
+            '⅘' => fraction(4, 5),
+            '⅙' => fraction(1, 6),
+            '⅚' => fraction(5, 6),
+            '⅛' => fraction(1, 8),
+            '⅜' => fraction(3, 8),
+            '⅝' => fraction(5, 8),
+            '⅞' => fraction(7, 8),
             '×' => r"\texttimes{}".to_string(),
             '÷' => r"\textdiv{}".to_string(),
             '–' => r"\textendash{}".to_string(),
@@ -515,6 +536,10 @@ fn escape_latex(text: &str) -> String {
             _ => c.to_string(),
         })
         .collect()
+}
+
+fn fraction(numerator: u8, denominator: u8) -> String {
+    format!(r"$\frac{{{numerator}}}{{{denominator}}}$")
 }
 
 /// Write `% KEY: value` with the value flattened to a single line.
@@ -608,5 +633,57 @@ mod tests {
         let out = rendered("Then ~rest until cool, about ~resting{5%min}.\n");
         assert!(out.contains(r"\timer{rest} until"), "{out}");
         assert!(out.contains(r"\timer{resting: 5 min}"), "{out}");
+    }
+
+    /// The lines from the first list on, without the blank ones.
+    fn instructions(recipe: &str) -> Vec<String> {
+        rendered(recipe)
+            .lines()
+            .skip_while(|line| !line.starts_with(r"\section*{Instructions}"))
+            .skip(1)
+            .take_while(|line| !line.starts_with('%'))
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// LaTeX stops with "perhaps a missing \item" at text before the first step.
+    #[test]
+    fn a_note_before_the_first_step_is_outside_the_list() {
+        assert_eq!(
+            instructions("> Start a day ahead.\n\nMix it.\n\n> Cover it.\n\nBake it.\n"),
+            [
+                r"\textit{Note: Start a day ahead.}",
+                r"\begin{enumerate}",
+                r"\item Mix it.",
+                r"\textit{Note: Cover it.}",
+                r"\item Bake it.",
+                r"\end{enumerate}",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_section_without_steps_has_no_list() {
+        assert_eq!(
+            instructions("== Tips ==\n\n> Serve it cold.\n"),
+            [r"\subsection*{Tips}", r"\textit{Note: Serve it cold.}"]
+        );
+    }
+
+    #[test]
+    fn a_step_can_start_with_a_bracket() {
+        assert_eq!(
+            instructions("[Optional] Toast it.\n")[1],
+            r"\item {[}Optional] Toast it."
+        );
+    }
+
+    #[test]
+    fn fractions_use_commands_that_exist() {
+        assert_eq!(
+            escape_latex("½, 1⅓ or ⅞ cup"),
+            r"\textonehalf{}, 1$\frac{1}{3}$ or $\frac{7}{8}$ cup"
+        );
     }
 }
