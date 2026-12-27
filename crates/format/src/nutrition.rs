@@ -585,6 +585,73 @@ mod tests {
         }
     }
 
+    /// Every nutrient can be written with a plain lowercase name, like the other
+    /// Cooklang metadata keys (`prep time`), whatever its schema.org name is. A new
+    /// nutrient has to be listed here with its plain name.
+    #[test]
+    fn every_nutrient_can_be_written_with_a_plain_lowercase_name() {
+        let plain = [
+            ("calories", "calories"),
+            ("fatContent", "fat"),
+            ("saturatedFatContent", "saturated fat"),
+            ("unsaturatedFatContent", "unsaturated fat"),
+            ("monounsaturatedFatContent", "monounsaturated fat"),
+            ("polyunsaturatedFatContent", "polyunsaturated fat"),
+            ("transFatContent", "trans fat"),
+            ("carbohydrateContent", "carbohydrates"),
+            ("sugarContent", "sugars"),
+            ("starchContent", "starch"),
+            ("fiberContent", "fiber"),
+            ("proteinContent", "protein"),
+            ("salt", "salt"),
+            ("cholesterolContent", "cholesterol"),
+            ("sodiumContent", "sodium"),
+            ("addedSugars", "added sugars"),
+            ("polyols", "polyols"),
+            ("omega3", "omega 3"),
+            ("omega6", "omega 6"),
+            ("calcium", "calcium"),
+            ("phosphorus", "phosphorus"),
+            ("magnesium", "magnesium"),
+            ("potassium", "potassium"),
+            ("chloride", "chloride"),
+            ("iron", "iron"),
+            ("zinc", "zinc"),
+            ("copper", "copper"),
+            ("manganese", "manganese"),
+            ("fluoride", "fluoride"),
+            ("selenium", "selenium"),
+            ("chromium", "chromium"),
+            ("molybdenum", "molybdenum"),
+            ("iodine", "iodine"),
+            ("vitaminA", "vitamin a"),
+            ("vitaminD", "vitamin d"),
+            ("vitaminE", "vitamin e"),
+            ("vitaminK", "vitamin k"),
+            ("vitaminC", "vitamin c"),
+            ("thiamin", "thiamin"),
+            ("riboflavin", "riboflavin"),
+            ("niacin", "niacin"),
+            ("pantothenicAcid", "pantothenic acid"),
+            ("vitaminB6", "vitamin b6"),
+            ("biotin", "biotin"),
+            ("folate", "folate"),
+            ("vitaminB12", "vitamin b12"),
+            ("choline", "choline"),
+        ];
+        for n in NUTRIENTS {
+            let (_, name) = plain
+                .iter()
+                .find(|(canonical, _)| *canonical == n.name)
+                .unwrap_or_else(|| panic!("{} has no plain name in this test", n.name));
+            assert_eq!(*name, name.to_lowercase(), "{name} is not lowercase");
+            assert_eq!(find(name).map(|f| f.name), Some(n.name), "{name}");
+            // and the schema.org spelling stays accepted, for the same nutrient
+            assert_eq!(find(n.name).map(|f| f.name), Some(n.name), "{}", n.name);
+        }
+        assert_eq!(plain.len(), NUTRIENTS.len(), "a plain name has no nutrient");
+    }
+
     #[test]
     fn the_canonical_name_is_the_json_ld_property() {
         for n in NUTRIENTS
