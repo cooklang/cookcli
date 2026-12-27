@@ -585,6 +585,204 @@ mod tests {
         }
     }
 
+    /// Every nutrient can be written with a plain lowercase name, like the other
+    /// Cooklang metadata keys (`prep time`), whatever its schema.org name is. A new
+    /// nutrient has to be listed here with its plain name.
+    #[test]
+    fn every_nutrient_can_be_written_with_a_plain_lowercase_name() {
+        let plain = [
+            ("calories", "calories"),
+            ("fatContent", "fat"),
+            ("saturatedFatContent", "saturated fat"),
+            ("unsaturatedFatContent", "unsaturated fat"),
+            ("monounsaturatedFatContent", "monounsaturated fat"),
+            ("polyunsaturatedFatContent", "polyunsaturated fat"),
+            ("transFatContent", "trans fat"),
+            ("carbohydrateContent", "carbohydrates"),
+            ("sugarContent", "sugars"),
+            ("starchContent", "starch"),
+            ("fiberContent", "fiber"),
+            ("proteinContent", "protein"),
+            ("salt", "salt"),
+            ("cholesterolContent", "cholesterol"),
+            ("sodiumContent", "sodium"),
+            ("addedSugars", "added sugars"),
+            ("polyols", "polyols"),
+            ("omega3", "omega 3"),
+            ("omega6", "omega 6"),
+            ("calcium", "calcium"),
+            ("phosphorus", "phosphorus"),
+            ("magnesium", "magnesium"),
+            ("potassium", "potassium"),
+            ("chloride", "chloride"),
+            ("iron", "iron"),
+            ("zinc", "zinc"),
+            ("copper", "copper"),
+            ("manganese", "manganese"),
+            ("fluoride", "fluoride"),
+            ("selenium", "selenium"),
+            ("chromium", "chromium"),
+            ("molybdenum", "molybdenum"),
+            ("iodine", "iodine"),
+            ("vitaminA", "vitamin a"),
+            ("vitaminD", "vitamin d"),
+            ("vitaminE", "vitamin e"),
+            ("vitaminK", "vitamin k"),
+            ("vitaminC", "vitamin c"),
+            ("thiamin", "thiamin"),
+            ("riboflavin", "riboflavin"),
+            ("niacin", "niacin"),
+            ("pantothenicAcid", "pantothenic acid"),
+            ("vitaminB6", "vitamin b6"),
+            ("biotin", "biotin"),
+            ("folate", "folate"),
+            ("vitaminB12", "vitamin b12"),
+            ("choline", "choline"),
+        ];
+        for n in NUTRIENTS {
+            let (_, name) = plain
+                .iter()
+                .find(|(canonical, _)| *canonical == n.name)
+                .unwrap_or_else(|| panic!("{} has no plain name in this test", n.name));
+            assert_eq!(*name, name.to_lowercase(), "{name} is not lowercase");
+            assert_eq!(find(name).map(|f| f.name), Some(n.name), "{name}");
+            // and the schema.org spelling stays accepted, for the same nutrient
+            assert_eq!(find(n.name).map(|f| f.name), Some(n.name), "{}", n.name);
+        }
+        assert_eq!(plain.len(), NUTRIENTS.len(), "a plain name has no nutrient");
+    }
+
+    /// Every spelling a recipe may use today, the canonical name and each alias, per nutrient.
+    /// Recipes in the wild are written with them, so none may stop naming its nutrient: take one
+    /// out of the table and this fails. Adding a spelling needs no change here.
+    #[test]
+    fn every_spelling_accepted_so_far_still_names_its_nutrient() {
+        const ACCEPTED: &[(&str, &[&str])] = &[
+            ("calories", &["calories", "kcal", "cal", "energy"]),
+            (
+                "fatContent",
+                &["fatContent", "lipids", "fat", "fats", "lipid"],
+            ),
+            (
+                "saturatedFatContent",
+                &["saturatedFatContent", "saturated-fat"],
+            ),
+            (
+                "unsaturatedFatContent",
+                &["unsaturatedFatContent", "unsaturated-fat"],
+            ),
+            (
+                "monounsaturatedFatContent",
+                &[
+                    "monounsaturatedFatContent",
+                    "monounsaturated-fat",
+                    "mono-unsaturated-fat",
+                ],
+            ),
+            (
+                "polyunsaturatedFatContent",
+                &[
+                    "polyunsaturatedFatContent",
+                    "polyunsaturated-fat",
+                    "poly-unsaturated-fat",
+                ],
+            ),
+            ("transFatContent", &["transFatContent", "trans-fat"]),
+            (
+                "carbohydrateContent",
+                &[
+                    "carbohydrateContent",
+                    "carbohydrates",
+                    "carbohydrate",
+                    "carbs",
+                ],
+            ),
+            ("sugarContent", &["sugarContent", "sugars", "sugar"]),
+            ("starchContent", &["starchContent", "starch"]),
+            (
+                "fiberContent",
+                &["fiberContent", "fibers", "fiber", "fibre", "fibres"],
+            ),
+            ("proteinContent", &["proteinContent", "proteins", "protein"]),
+            ("salt", &["salt"]),
+            ("cholesterolContent", &["cholesterolContent", "cholesterol"]),
+            ("sodiumContent", &["sodiumContent", "sodium"]),
+            (
+                "addedSugars",
+                &["addedSugars", "added-sugars", "added-sugar"],
+            ),
+            ("polyols", &["polyols", "polyol"]),
+            ("omega3", &["omega3", "omega-3"]),
+            ("omega6", &["omega6", "omega-6"]),
+            ("calcium", &["calcium"]),
+            ("phosphorus", &["phosphorus", "phosphorous"]),
+            ("magnesium", &["magnesium"]),
+            ("potassium", &["potassium"]),
+            ("chloride", &["chloride"]),
+            ("iron", &["iron"]),
+            ("zinc", &["zinc"]),
+            ("copper", &["copper"]),
+            ("manganese", &["manganese"]),
+            ("fluoride", &["fluoride"]),
+            ("selenium", &["selenium"]),
+            ("chromium", &["chromium"]),
+            ("molybdenum", &["molybdenum"]),
+            ("iodine", &["iodine", "iodide"]),
+            ("vitaminA", &["vitaminA", "vitamin-a"]),
+            ("vitaminD", &["vitaminD", "vitamin-d"]),
+            ("vitaminE", &["vitaminE", "vitamin-e"]),
+            ("vitaminK", &["vitaminK", "vitamin-k"]),
+            ("vitaminC", &["vitaminC", "vitamin-c"]),
+            ("thiamin", &["thiamin", "thiamine", "vitamin-b1"]),
+            ("riboflavin", &["riboflavin", "vitamin-b2"]),
+            ("niacin", &["niacin", "vitamin-b3"]),
+            (
+                "pantothenicAcid",
+                &["pantothenicAcid", "vitamin-b5", "pantothenic-acid"],
+            ),
+            ("vitaminB6", &["vitaminB6", "vitamin-b6"]),
+            ("biotin", &["biotin", "vitamin-b8", "vitamin-b7"]),
+            ("folate", &["folate", "folic-acid", "vitamin-b9"]),
+            ("vitaminB12", &["vitaminB12", "vitamin-b12"]),
+            ("choline", &["choline"]),
+        ];
+        for (name, spellings) in ACCEPTED {
+            for spelling in *spellings {
+                // the case, `-`, `_` and spaces never matter
+                let variants = [
+                    spelling.to_string(),
+                    spelling.to_uppercase(),
+                    spelling.replace('-', "_"),
+                    spelling.replace('-', " "),
+                    spelling.replace('-', ""),
+                ];
+                for variant in &variants {
+                    assert_eq!(
+                        find(variant).map(|n| n.name),
+                        Some(*name),
+                        "`{variant}` (from `{spelling}`) should name {name}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// No spelling names two nutrients: the first in the table would win and the other could
+    /// never be written.
+    #[test]
+    fn no_spelling_names_two_nutrients() {
+        for n in NUTRIENTS {
+            for spelling in std::iter::once(&n.name).chain(n.aliases) {
+                let named: Vec<_> = NUTRIENTS
+                    .iter()
+                    .filter(|m| m.matches(spelling))
+                    .map(|m| m.name)
+                    .collect();
+                assert_eq!(named, [n.name], "`{spelling}` names {named:?}");
+            }
+        }
+    }
+
     #[test]
     fn the_canonical_name_is_the_json_ld_property() {
         for n in NUTRIENTS

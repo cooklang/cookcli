@@ -34,6 +34,22 @@ fn write_fixture(recipes: &Path) {
             "Listed.cook",
             "servings: 2\nweight: 900g\nnutrition:\n  - 258%kcal\n",
         ),
+        // the same recipe written twice: with schema.org's key names, then with plain ones
+        (
+            "Alpha.cook",
+            "servings: 2\nweight: 720g\nnutrition:\n  calories: 300\n  fatContent: 10\n  \
+             saturatedFatContent: 6.2\n  transFatContent: 0.1\n  carbohydrateContent: 30\n  \
+             sugarContent: 4\n  fiberContent: 3\n  proteinContent: 20\n  cholesterolContent: 25\n  \
+             sodiumContent: 480\n  calcium: 120\n  iron: 2.5\n  potassium: 400\n  vitaminC: 15\n  \
+             vitaminD: 2\n  vitaminB12: 1.1\n",
+        ),
+        (
+            "Bravo.cook",
+            "servings: 2\nweight: 720g\nnutrition:\n  calories: 300\n  fat: 10\n  \
+             saturated fat: 6.2\n  trans fat: 0.1\n  carbohydrates: 30\n  sugars: 4\n  fiber: 3\n  \
+             protein: 20\n  cholesterol: 25\n  sodium: 480\n  calcium: 120\n  iron: 2.5\n  \
+             potassium: 400\n  vitamin c: 15\n  vitamin d: 2\n  vitamin b12: 1.1\n",
+        ),
         // a name with characters that end a path in a URL
         (
             "Soup #2.cook",
@@ -284,4 +300,29 @@ async fn the_link_to_the_page_survives_a_hash_or_a_question_mark_in_the_name() {
     assert_eq!(status, StatusCode::OK);
     // and so does the way back
     assert!(page.contains(r#"href="/recipe/Soup%20%232""#), "{page}");
+}
+
+/// `Alpha` and `Bravo` are one recipe, written with schema.org's key names and with plain ones. Both
+/// ways of writing it must give the very same chip and page, whatever the recipe is called.
+#[tokio::test]
+async fn plain_key_names_give_the_same_pages_as_schema_org_ones() {
+    let server = start_server(&[]).await;
+
+    for path in ["/recipe/", "/detail/nutrition/"] {
+        let (status, alpha) = get(&server, &format!("{path}Alpha")).await;
+        assert_eq!(status, StatusCode::OK, "{path}Alpha");
+        let (status, bravo) = get(&server, &format!("{path}Bravo")).await;
+        assert_eq!(status, StatusCode::OK, "{path}Bravo");
+
+        let alpha = alpha.replace("Alpha", "Recipe");
+        let bravo = bravo.replace("Bravo", "Recipe");
+        // two pages that said nothing would be the same too
+        assert!(alpha.contains("300"), "{path}: the energy is missing");
+        assert_eq!(alpha, bravo, "{path}: the two ways of writing differ");
+    }
+
+    let (_, page) = get(&server, "/detail/nutrition/Bravo").await;
+    assert!(page.contains(r#"id="nutrition-table""#));
+    // a nutrient written in plain words reaches the table, not only the energy
+    assert!(page.contains("480") && page.contains("6.2"), "{page}");
 }
