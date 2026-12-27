@@ -26,7 +26,8 @@
 //! The recipe's `nutrition:` mapping holds the values **per serving**. The
 //! optional `weight:` key holds the weight of the whole recipe as written
 //! (`weight: 900g`, or a bare number of grams) and enables the per-100 g
-//! column and the per-100 g ratings. Per serving and per 100 g never change
+//! column and the per-100 g ratings; without it, a plain weight as the serving
+//! size (`serving size: 396 g`) does. Per serving and per 100 g never change
 //! with the scale; the amounts shown for "the servings chosen" do.
 //!
 //! **Nothing here decides how nutrition is read.** The shape of the table (what
@@ -80,6 +81,26 @@ pub(super) fn parse_weight_grams(value: &serde_yaml::Value) -> Option<f64> {
         _ => return None,
     };
     (crate::util::format::nutrition::is_plausible_amount(grams) && grams > 0.0).then_some(grams)
+}
+
+/// Whether `field` is the size of a serving, as an importer writes it: not a nutrient, even when it
+/// is a weight.
+fn is_serving_size(field: &str) -> bool {
+    readable(field) == "serving size"
+}
+
+/// The weight of a serving in grams, when its size is a plain weight: not `1 cup (240 g)`, nor a
+/// number without a unit.
+fn serving_grams(mapping: &serde_yaml::Mapping) -> Option<f64> {
+    mapping.iter().find_map(|(key, value)| {
+        if !is_serving_size(key.as_str()?) {
+            return None;
+        }
+        let (amount, unit) = amount_and_unit(value)?;
+        to_micrograms(amount, &unit)
+            .map(|micrograms| micrograms / 1e6)
+            .filter(|grams| *grams > 0.0)
+    })
 }
 
 /// An amount of an unknown nutrient: one decimal, without a trailing `.0`.
@@ -197,6 +218,9 @@ fn entries(mapping: &serde_yaml::Mapping) -> Vec<Entry<'_>> {
         .iter()
         .filter_map(|(key, value)| {
             let field = key.as_str().filter(|f| !f.starts_with('.'))?;
+            if value.is_string() && is_serving_size(field) {
+                return None;
+            }
             let nutrient = find(field);
             let (per_serving, unit) = match nutrient {
                 Some(n) => (n.amount(value)?, n.default_unit.to_string()),
@@ -220,7 +244,9 @@ fn text_notes(mapping: &serde_yaml::Mapping) -> Vec<(String, String)> {
         .iter()
         .filter_map(|(key, value)| {
             let field = key.as_str().filter(|f| !f.starts_with('.'))?;
-            if find(field).is_some() || amount_and_unit(value).is_some() {
+            if find(field).is_some()
+                || (amount_and_unit(value).is_some() && !is_serving_size(field))
+            {
                 return None;
             }
             let text = value.as_str()?.trim();
@@ -1164,7 +1190,10 @@ pub fn build_nutrition_panel(
     let mapping = nutrition?.as_mapping()?;
     // The weight is that of the whole recipe: it only means something next to
     // the number of servings it makes.
-    let weight = servings.and(weight).and_then(parse_weight_grams);
+    let weight = servings.and_then(|(base, _)| match weight {
+        Some(weight) => parse_weight_grams(weight),
+        None => serving_grams(mapping).map(|grams| grams * base),
+    });
     let per_serving_only = servings.is_none();
     let (base, chosen) = servings.unwrap_or((1.0, 1.0));
     let renderer = NutritionRenderer;
@@ -1992,6 +2021,51 @@ mod tests {
         assert!(p.rows.iter().filter(|r| !r.fam).all(|r| r.group == "fat"));
         // The cards follow: all of them under the fat slice of the donut.
         assert!(p.cards.iter().all(|c| c.group == "fat"));
+    }
+
+    #[test]
+    fn a_serving_size_that_is_a_weight_stands_in_for_the_weight() {
+        let with = |size: &str, weight, servings| {
+            let nutrition = format!("kcal: 200\nserving size: {size}");
+            panel(&nutrition, weight, servings, "eu")
+        };
+        let per_100g = |p: &NutritionPanel| row(p, "calories").per_100g.clone();
+        for size in ["250 g", "250 grams"] {
+            let p = with(size, None, Some((4.0, 6.0)));
+            assert_eq!(per_100g(&p).as_deref(), Some("80 kcal"), "{size}");
+            // it is said in words, not as a nutrient
+            assert!(p.rows.iter().all(|r| r.key != "serving size"), "{size}");
+            assert_eq!(p.notes[0].text, size);
+        }
+        // 4 x 200 kcal over 800 g
+        let explicit = with("250 g", Some("800g"), Some((4.0, 4.0)));
+        assert_eq!(per_100g(&explicit).as_deref(), Some("100 kcal"));
+        let unreadable = with("250 g", Some("2 cups"), Some((4.0, 4.0)));
+        assert_eq!(per_100g(&unreadable), None);
+
+        for size in [
+            "1 serving",
+            "1 bowl",
+            "1 cup (240 g)",
+            "0 g",
+            "\"250\"",
+            "250",
+        ] {
+            let p = with(size, None, Some((4.0, 4.0)));
+            assert_eq!(per_100g(&p), None, "{size}");
+        }
+        assert!(!with("250 g", None, None).has_100g);
+    }
+
+    #[test]
+    fn a_serving_size_that_is_a_weight_gives_the_ratings_per_100g() {
+        let p = panel(
+            "sugars: 60\nservingSize: 200 g",
+            None,
+            Some((2.0, 2.0)),
+            "uk",
+        );
+        assert_eq!(p.cards[0].level, "high");
     }
 
     #[test]
