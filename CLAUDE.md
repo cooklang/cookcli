@@ -190,17 +190,19 @@ Configuration search order:
   out relative to the recipe directory, or as `…/file` for a config folder.
   Never put `e.to_string()` in a response body by hand, and never put the
   recipe directory's absolute path in a page or API answer.
-- Nutrition is read by the **standard in use** (`eu`, `us`, `uk`; files in
-  `crates/format/data/standards/`, loaded by `cooklang_format::reference`). The
-  tree of the table, where the fibre sits, salt or sodium, the reference intakes
-  and the percentages, how a nutrient is rated, what counts as well present and
-  the donut's substances are all read from that file. **Never write such a rule
-  in the Rust, a template or a script**: add it to the standard files (with its
-  source and a `status`; do not fill unverified values from memory), to the
-  loader and to a test, then read it. Only presentation stays in code: labels
-  (Fluent, every locale), icons, the wording of sentences.
+- Nutrition is laid out and rated by the **standard in use** (`eu`, `us`, `uk`;
+  files in `crates/format/data/standards/`, loaded by `cooklang_format::reference`,
+  chosen in the `cook_standard` cookie, `eu` by default, on the preferences page next
+  to the language; `essential` is not a standard file but a flat table of eight rows,
+  `SIMPLE_VIEW` in `panel.rs`, cards still rated by `eu`). The tree of the table, where the fibre sits, salt or sodium,
+  the reference intakes and the percentages, how a card is rated, what counts as
+  well present and the donut's substances are all read from that file. **Never
+  write such a rule in the Rust, a template or a script**: add it to the standard
+  files (with its source and a `status`; do not fill unverified values from
+  memory), to the loader and to a test, then read it. Only presentation stays in
+  code: labels (Fluent, every locale), icons, the wording of sentences.
   Three things are still in the Rust and are not to be copied as a pattern: the
-  rows of `SIMPLE_VIEW` (the simple table belongs to no standard), the general
+  rows of `SIMPLE_VIEW` (the essential table belongs to no standard), the general
   4/4/9 kcal per gram of `kcal_per_gram` where a standard gives no energy
   factors, and the group names `minerals` / `vitamins` that
   `Standard::is_micronutrient` and the table's families read. A fourth is not to be added.

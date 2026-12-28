@@ -45,7 +45,7 @@ use crate::util::format::nutrition::{amount_and_unit, find, to_micrograms, Nutri
 use crate::util::format::reference::{Node, Rating, Recipe, Standard};
 use crate::web::templates::{
     FamilyLink, FlaggedLine, LegendItem, ListNutrition, MacroLine, NutrientCard, NutritionNote,
-    NutritionPanel, NutritionRow, RingArc, WellPresent,
+    NutritionPanel, NutritionPick, NutritionRow, RingArc, WellPresent,
 };
 use fluent_templates::Loader;
 use std::collections::{BTreeMap, HashMap};
@@ -1289,7 +1289,21 @@ pub fn build_nutrition_panel(
         collapse_all_label: l("nutrition-collapse-all"),
         expand_all_label: l("nutrition-expand-all"),
         fold_label: l("nutrition-fold"),
+        picks: crate::util::format::reference::standards()
+            .values()
+            .map(|s| NutritionPick {
+                id: s.id.clone(),
+                name: l(&format!("standard-{}", s.id)),
+                selected: s.id == standard.id,
+            })
+            .chain(std::iter::once(NutritionPick {
+                id: crate::web::language::ESSENTIAL.to_string(),
+                name: l("standard-essential"),
+                selected: false,
+            }))
+            .collect(),
         essential: false,
+        pick_label: l("nutrition-pick-label"),
         well_present: well_present(&layout, &renderer),
         tips_json: tips_json(&layout),
         notes: text_notes(mapping)

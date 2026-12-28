@@ -994,6 +994,18 @@ pub struct PreferencesTemplate {
     pub features: FeatureFlags,
     /// Who the page is for; decides whether editing controls are shown.
     pub viewer: Viewer,
+    /// The nutrition standards to choose from: one per file of the standards folder.
+    pub standards: Vec<StandardChoice>,
+}
+
+/// A nutrition standard in the picker of the preferences page.
+#[cfg(feature = "server")]
+#[derive(Debug, Clone)]
+pub struct StandardChoice {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub selected: bool,
 }
 
 #[cfg(feature = "server")]
@@ -1349,8 +1361,12 @@ pub struct NutritionPanel {
     pub expand_all_label: String,
     /// What the fold button of a row says to a screen reader.
     pub fold_label: String,
+    /// What the list above the table offers: one entry per standard file, then the essential table.
+    pub picks: Vec<NutritionPick>,
     /// Whether the table is the essential one: the basic rows, flat.
     pub essential: bool,
+    /// What the list says to a screen reader.
+    pub pick_label: String,
     /// The vitamins and minerals the standard's rule calls well present.
     pub well_present: Option<WellPresent>,
     /// What the explanation bubbles say, as JSON for the page's script: the labels of their
@@ -1504,6 +1520,14 @@ pub struct NutritionRow {
 pub struct NutritionNote {
     pub label: String,
     pub text: String,
+}
+
+/// A standard in the list above the nutrition table.
+#[derive(Debug, Clone, Serialize)]
+pub struct NutritionPick {
+    pub id: String,
+    pub name: String,
+    pub selected: bool,
 }
 
 /// One family line of list-valued custom metadata (e.g. `nutrition`).

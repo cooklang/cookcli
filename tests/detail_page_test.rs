@@ -259,7 +259,7 @@ fn the_static_site_has_the_same_pages() {
         "{page}"
     );
     // a static site has no servings to pick and no standard to choose
-    assert!(!page.contains("nutri-pick"));
+    assert!(!page.contains(r#"<select class="nutri-pick""#));
     assert!(!out.join("detail/nutrition/Plain.html").exists());
 
     let recipe = std::fs::read_to_string(out.join("recipe/Mains/Soup.html")).unwrap();
