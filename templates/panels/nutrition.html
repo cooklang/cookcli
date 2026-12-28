@@ -219,6 +219,8 @@
             if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) lastInput = 'mouse';
         }, true);
         function touching() { return lastInput === 'touch'; }
+        // a page the keyboard scrolls sends hover events for whatever passes under a resting mouse
+        function hovering() { return lastInput === 'mouse'; }
         // the bubble goes above the card or the row, or below it when there is no room above
         function placeTip(el) {
             var r = el.getBoundingClientRect(), w = tipBox.offsetWidth, h = tipBox.offsetHeight, vw = document.documentElement.clientWidth;
@@ -275,9 +277,9 @@
         }
         root.querySelectorAll('.nutri-arc').forEach(function (arc) {
             // the mouse events that follow a tap are the browser's own, and leave it to the click
-            arc.addEventListener('mouseenter', function (e) { if (!touching()) showSlice(arc, e.clientX, e.clientY); });
-            arc.addEventListener('mousemove', function (e) { if (!touching()) showSlice(arc, e.clientX, e.clientY); });
-            arc.addEventListener('mouseleave', function () { if (!touching()) hideTip(); });
+            arc.addEventListener('mouseenter', function (e) { if (hovering()) showSlice(arc, e.clientX, e.clientY); });
+            arc.addEventListener('mousemove', function (e) { if (hovering()) showSlice(arc, e.clientX, e.clientY); });
+            arc.addEventListener('mouseleave', function () { if (hovering()) hideTip(); });
             // on a touch screen the tap that picks the slice shows it as well, at the slice itself
             arc.addEventListener('click', function (e) {
                 if (touching()) showSlice(arc, e.clientX, e.clientY);
@@ -287,11 +289,11 @@
             if (tipData.tips[el.getAttribute('data-key')]) el.setAttribute('tabindex', '0');
         });
         root.addEventListener('mouseover', function (e) {
-            if (touching()) return;
+            if (!hovering()) return;
             var el = textTarget(e);
             if (el) { if (el !== tipFor) showTip(el); } else if (tipFor) hideTip();
         });
-        root.addEventListener('mouseout', function (e) { if (touching()) return; var el = e.target.closest(tipSelector); if (el && !el.contains(e.relatedTarget)) hideTip(); });
+        root.addEventListener('mouseout', function (e) { if (!hovering()) return; var el = e.target.closest(tipSelector); if (el && !el.contains(e.relatedTarget)) hideTip(); });
         root.addEventListener('focusin', function (e) { if (touching()) return; var el = e.target.closest(tipSelector); if (el) showTip(el); });
         root.addEventListener('focusout', function (e) { if (touching()) return; if (e.target.closest(tipSelector)) hideTip(); });
         // on a touch screen a tap shows it and a tap elsewhere hides it; a tap on a slice of the

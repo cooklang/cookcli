@@ -400,4 +400,40 @@ Mix the @flour{100%g}.
     expect(seen).toBeGreaterThan(3);
     await context.close();
   });
+
+  test('a mouse left over the page does not close the bubble the keyboard opened', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ viewport: { width: 1000, height: 420 }, baseURL });
+    const page = await context.newPage();
+    await page.goto(`/detail/nutrition/${encodeURIComponent(name)}.cook`);
+    await page.getByRole('button', { name: 'Expand all' }).click();
+    const bubble = page.locator('#nutrition-tip');
+    await page.locator('.nutri-card[data-key]').first().focus();
+    const closed: string[] = [];
+    let seen = 0;
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press('Tab');
+      // the hover events of the scroll come after its frame
+      await page.waitForTimeout(100);
+      const key = await page.evaluate(
+        () =>
+          document.activeElement?.matches('.nutri-card[data-key], #nutrition-table tbody tr[data-key]')
+            ? document.activeElement.getAttribute('data-key')
+            : null,
+      );
+      if (!key) continue;
+      seen += 1;
+      if (!(await bubble.isVisible())) closed.push(key);
+    }
+    expect(seen).toBeGreaterThan(3);
+    expect(closed).toEqual([]);
+
+    // the mouse opens them again as soon as it moves
+    const label = page.locator('#nutrition-table tbody tr[data-key] .nutri-label').first();
+    await label.scrollIntoViewIfNeeded();
+    const box = (await label.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y - 60);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+    await expect(bubble).toBeVisible();
+    await context.close();
+  });
 });
