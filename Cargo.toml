@@ -165,8 +165,9 @@ uuid = { version = "1", features = ["v4"], optional = true }
 yansi = "1"
 
 # `statfs`, to tell a network share from a local disk before replacing a file
-# on it (`server::fs_atomic`, #814).
-[target.'cfg(target_os = "linux")'.dependencies]
+# on it (`server::fs_atomic`, #814), and the open file limit
+# (`server::connections`).
+[target.'cfg(unix)'.dependencies]
 libc = { version = "0.2", optional = true }
 
 [dev-dependencies]
