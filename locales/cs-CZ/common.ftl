@@ -168,6 +168,7 @@ sign-in-intro = Přihlaste se, abyste mohli přidávat, upravovat nebo mazat rec
 sign-in-username = Uživatelské jméno
 sign-in-password = Heslo
 sign-in-failed = Špatné uživatelské jméno nebo heslo.
+sign-in-wait = Příliš mnoho pokusů. Počkejte 15 minut a zkuste to znovu.
 signed-in-as = Přihlášen jako
 role-forbidden = Váš účet to nemůže udělat. Požádejte správce tohoto serveru o jinou roli.
 role-forbidden-change = Vaše role tuto změnu nedovoluje

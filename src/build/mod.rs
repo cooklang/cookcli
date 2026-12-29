@@ -133,6 +133,9 @@ pub fn run(ctx: &Context, args: BuildArgs) -> Result<()> {
     }
 }
 
+/// Where the site goes when no directory is named, in the current directory.
+const DEFAULT_OUTPUT_DIR: &str = "_site";
+
 fn run_web(ctx: &Context, args: WebBuildArgs) -> Result<()> {
     let source = resolve_to_absolute_path(ctx.base_path())?;
     if !source.is_dir() {
@@ -152,7 +155,8 @@ fn run_web(ctx: &Context, args: WebBuildArgs) -> Result<()> {
     let output_raw = args
         .output_dir
         .clone()
-        .unwrap_or_else(|| Utf8PathBuf::from("_site"));
+        .unwrap_or_else(|| Utf8PathBuf::from(DEFAULT_OUTPUT_DIR));
+    writer::check_output_dir(&source, args.output_dir.as_deref())?;
 
     // Create the output directory before canonicalizing (canonicalize requires existence).
     std::fs::create_dir_all(&output_raw)

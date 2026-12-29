@@ -119,7 +119,24 @@ pub fn get_recipe(base_path: &Utf8Path, name: &str) -> Result<RecipeEntry, CoreE
         .map_err(|e| fetch_error(e, Utf8Path::new(clean_name)))
 }
 
-/// [`get_recipe`], refusing a hit whose file lies outside `base_path`.
+/// Whether `name` can name a recipe or a menu: its extension, if it has one,
+/// is `.cook` or `.menu`.
+///
+/// `cooklang-find` opens a name with any other extension as it is.
+pub fn names_a_recipe(name: &str) -> bool {
+    Utf8Path::new(name)
+        .extension()
+        .is_none_or(is_recipe_extension)
+}
+
+fn is_recipe_extension(extension: &str) -> bool {
+    ["cook", "menu"]
+        .iter()
+        .any(|known| extension.eq_ignore_ascii_case(known))
+}
+
+/// [`get_recipe`], refusing a hit that is not a recipe or menu file, or whose
+/// file lies outside `base_path`.
 ///
 /// `get_recipe` tries `.cook` and `.menu` on a bare name and follows links,
 /// so a bare `Sauce` resolves `Sauce.cook` even when that file is a link out,
@@ -129,16 +146,22 @@ pub fn get_recipe(base_path: &Utf8Path, name: &str) -> Result<RecipeEntry, CoreE
 /// An outside hit reads as [`CoreError::RecipeNotFound`] — the same answer a
 /// genuinely missing recipe gives, so the refusal reveals nothing (#698).
 pub fn get_recipe_inside(base_path: &Utf8Path, name: &str) -> Result<RecipeEntry, CoreError> {
+    let not_found = || CoreError::RecipeNotFound {
+        name: name.to_string(),
+    };
+    // Before the lookup, which reads the file it finds.
+    if !names_a_recipe(name) {
+        return Err(not_found());
+    }
     let entry = get_recipe(base_path, name)?;
-    let inside = entry
-        .path()
-        .is_some_and(|file| inside_base(base_path, file));
+    let inside = entry.path().is_some_and(|file| {
+        // `Sauces/` finds `Sauces/.cook`, a file with no extension.
+        file.extension().is_some_and(is_recipe_extension) && inside_base(base_path, file)
+    });
     if inside {
         Ok(entry)
     } else {
-        Err(CoreError::RecipeNotFound {
-            name: name.to_string(),
-        })
+        Err(not_found())
     }
 }
 

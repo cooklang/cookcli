@@ -42,6 +42,14 @@ pub enum CoreError {
         rendered: String,
     },
 
+    /// A shopping list needs more recipes read than its
+    /// [`ReadBudget`](crate::shopping_list::ReadBudget) allows.
+    #[error("the shopping list is too long: it needs more than {limit} recipes")]
+    TooManyRecipes {
+        /// How many the budget allowed.
+        limit: usize,
+    },
+
     /// A scaling factor was not a finite, non-negative number.
     ///
     /// NaN, infinity and negative factors are rejected; zero is accepted.
@@ -213,6 +221,7 @@ mod tests {
         match e {
             CoreError::RecipeNotFound { .. }
             | CoreError::Parse { .. }
+            | CoreError::TooManyRecipes { .. }
             | CoreError::InvalidScale { .. }
             | CoreError::MissingConfig { .. }
             | CoreError::ReadOnlyConfig { .. }
@@ -237,6 +246,7 @@ mod tests {
                 diagnostics: vec![Diagnostic::error("bad quantity")],
                 rendered: "line 1\nline 2\n".to_string(),
             },
+            CoreError::TooManyRecipes { limit: 10 },
             CoreError::InvalidScale { scale: f64::NAN },
             CoreError::MissingConfig {
                 kind: "pantry".to_string(),

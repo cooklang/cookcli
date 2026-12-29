@@ -1,4 +1,4 @@
-use crate::server::handlers::common::{check_path, json_error, ApiError};
+use crate::server::handlers::common::{check_path, json_error, not_found, ApiError};
 use crate::server::{activity, private_paths, AppState};
 use crate::util::inside_collection;
 use crate::util::recipe_info::{
@@ -16,12 +16,13 @@ use axum::{
     Json,
 };
 use camino::{Utf8Path, Utf8PathBuf};
+use cookcli_core::find::names_a_recipe;
 use cookcli_core::shopping_list::{
     add_free_hand_item, add_optional_references, add_optional_selections, edited_item,
     extract_ingredients, merge_case_variants, optional_selections, read_typed_line,
     read_typed_text, recipe_display_name, subtract_pantry_from_optional, ExtractOptions,
-    FreeHandItem, OptionalReference, OptionalSelection, ScaledRecipe, ShoppingIngredients,
-    ShoppingListStore, StoredEntry, TypedItem,
+    FreeHandItem, OptionalReference, OptionalSelection, ReadBudget, ScaledRecipe,
+    ShoppingIngredients, ShoppingListStore, StoredEntry, TypedItem,
 };
 use cookcli_core::{Diagnostic, DiagnosticKind, UnscalableCause};
 use cooklang::ingredient_list::IngredientList;
@@ -33,6 +34,7 @@ use serde::{Deserialize, Serialize};
 use serde_json;
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 #[derive(Debug, Deserialize)]
 pub struct RecipeRequest {
@@ -62,6 +64,14 @@ pub enum ListRequest {
     Item(FreeHandItem),
 }
 
+/// How many recipes one request may have read, sub-recipes included: room for
+/// years of menus. Counted rather than the entries, which say nothing about
+/// what is behind them.
+const MAX_RECIPES_READ: usize = 5_000;
+
+/// Lists being made at once; the rest wait their turn.
+static MAKING_LISTS: Semaphore = Semaphore::const_new(2);
+
 pub async fn shopping_list(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -70,6 +80,33 @@ pub async fn shopping_list(
     // Warnings are shown as they are, so they are worded in the page's
     // language here.
     let tr = Tr::new(get_preferred_language(&headers));
+    let permit = MAKING_LISTS
+        .acquire()
+        .await
+        .expect("the list semaphore is never closed");
+    tokio::task::spawn_blocking(move || {
+        // Held until the list is done.
+        let _permit = permit;
+        make_list(&state, &tr, payload)
+    })
+    .await
+    .map_err(|e| {
+        tracing::error!("Making the shopping list failed: {e}");
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json_error("The shopping list could not be made"),
+        )
+    })?
+}
+
+/// The list for `payload`. Reads every recipe on it, so it is not to be run on
+/// the async runtime.
+fn make_list(
+    state: &AppState,
+    tr: &Tr,
+    payload: Vec<ListRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let reads = ReadBudget::new(MAX_RECIPES_READ);
     let mut ingredients = ShoppingIngredients::default();
     let core_ctx = cookcli_core::Context::new(state.base_path.clone());
     // Why the list is not what the recipes on it say — a reference listed as
@@ -136,6 +173,7 @@ pub async fn shopping_list(
                 include_optional: false,
                 confined: true,
                 within: entry.menu.as_deref(),
+                reads: Some(&reads),
             },
             &mut ingredients,
         )
@@ -155,8 +193,12 @@ pub async fn shopping_list(
                 recipe_scale,
                 Some(name.as_str()),
                 true,
+                Some(&reads),
                 &mut ingredients,
             ));
+        reads
+            .check()
+            .map_err(|e| (StatusCode::BAD_REQUEST, json_error(e)))?;
 
         for diagnostic in diagnostics {
             tracing::warn!("Recipe '{}': {}", name, diagnostic.message);
@@ -177,7 +219,7 @@ pub async fn shopping_list(
                 .unwrap_or_else(|| name.clone());
             // The rest — a parse warning in one of the recipes, say — is for
             // the recipe page and `cook doctor`, and stays in the log.
-            let Some(warning) = warning_text(&tr, &file, &diagnostic) else {
+            let Some(warning) = warning_text(tr, &file, &diagnostic) else {
                 continue;
             };
             let warning = private_paths::hide(&warning);
@@ -197,7 +239,7 @@ pub async fn shopping_list(
     let optional = merge_case_variants(optional);
 
     // Parse aisle with lenient parsing
-    let aisle_content = read_aisle_file(&state);
+    let aisle_content = read_aisle_file(state);
     let aisle_result = cooklang::aisle::parse_lenient(&aisle_content);
 
     if aisle_result.report().has_warnings() {
@@ -208,7 +250,7 @@ pub async fn shopping_list(
 
     let aisle = aisle_result.output().cloned().unwrap_or_default();
 
-    let (pantry_conf, pantry_error) = read_pantry(&state);
+    let (pantry_conf, pantry_error) = read_pantry(state);
 
     // Use common names from aisle configuration
     let required = required.use_common_names(&aisle, PARSER.converter());
@@ -478,15 +520,9 @@ fn reference_scales(
     refs: &[String],
 ) -> Vec<Option<f64>> {
     let recipe = path.and_then(|path| {
-        let entry = crate::util::get_recipe(ctx.base_path(), path.as_str()).ok()?;
         // A reference through a link out of the collection is not looked up
         // either — its servings would come from a file outside it (#698).
-        if entry
-            .path()
-            .is_some_and(|file| !inside_collection(ctx.base_path(), file))
-        {
-            return None;
-        }
+        let entry = cookcli_core::find::get_recipe_inside(ctx.base_path(), path.as_str()).ok()?;
         crate::util::parse_recipe_from_entry(&entry, scale).ok()
     });
     let Some(recipe) = recipe else {
@@ -592,7 +628,10 @@ pub async fn add_to_shopping_list(
     // resolved here rather than on the joined path above, which sees nothing
     // until the extension is tried. A name that resolves to nothing is still
     // stored, as before; one that resolves outside is refused.
-    if let Ok(entry) = cookcli_core::find::get_recipe(&state.base_path, &payload.path) {
+    let entry = names_a_recipe(&payload.path)
+        .then(|| cookcli_core::find::get_recipe(&state.base_path, &payload.path).ok())
+        .flatten();
+    if let Some(entry) = entry {
         if entry
             .path()
             .is_some_and(|file| !inside_collection(&state.base_path, file))
@@ -1185,6 +1224,7 @@ fn aggregate_current_ingredient_names(state: &AppState) -> anyhow::Result<Vec<St
                 confined: true,
                 // Only a menu path that could be a recipe here is looked up.
                 within: menu.filter(|menu| crate::util::is_safe_relative_path(menu)),
+                reads: None,
             },
             &mut list,
         )
@@ -1196,6 +1236,7 @@ fn aggregate_current_ingredient_names(state: &AppState) -> anyhow::Result<Vec<St
             scale,
             Some(path),
             true,
+            None,
             &mut list,
         );
         Ok(())
@@ -1314,6 +1355,10 @@ pub async fn add_menu_to_shopping_list(
     let store = ShoppingListStore::new(&state.base_path);
     let menu_scale = payload.scale;
 
+    // Before the lookup, which opens a file of any other kind too.
+    if !names_a_recipe(&payload.path) {
+        return Err(not_found("Menu", &payload.path));
+    }
     let recipe_path = Utf8PathBuf::from(&payload.path);
     let entry = cooklang_find::get_recipe(vec![&state.base_path], &recipe_path).map_err(|e| {
         tracing::error!("Menu not found: {}", payload.path);

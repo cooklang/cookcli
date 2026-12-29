@@ -201,6 +201,43 @@ pub struct ExtractOptions<'a> {
     /// references lead back to it — `A` → `B` → `C` → `A` — does not count
     /// `A` a second time. `None` for a recipe added on its own.
     pub within: Option<&'a str>,
+    /// How many recipes may still be read, shared by every call that makes up
+    /// one list. `None` reads as many as the list needs.
+    pub reads: Option<&'a ReadBudget>,
+}
+
+/// How many recipes one shopping list may read.
+///
+/// The work a list takes is not in its length: one menu can stand for hundreds
+/// of recipes. Each recipe or menu read counts once, however it was reached.
+#[derive(Debug)]
+pub struct ReadBudget {
+    limit: usize,
+    spent: std::cell::Cell<usize>,
+}
+
+impl ReadBudget {
+    /// A budget of `limit` recipes, none of them read yet.
+    pub fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            spent: std::cell::Cell::new(0),
+        }
+    }
+
+    /// Fails with [`CoreError::TooManyRecipes`] once more than the limit was
+    /// asked for.
+    pub fn check(&self) -> Result<(), CoreError> {
+        if self.spent.get() > self.limit {
+            return Err(CoreError::TooManyRecipes { limit: self.limit });
+        }
+        Ok(())
+    }
+
+    fn spend(&self) -> Result<(), CoreError> {
+        self.spent.set(self.spent.get().saturating_add(1));
+        self.check()
+    }
 }
 
 /// What [`extract_ingredients`] accumulates into: the ingredients the recipes
@@ -441,6 +478,7 @@ pub fn generate(ctx: &Context, req: GenerateRequest) -> Result<Outcome<Aggregate
         include_optional: req.include_optional,
         confined: false,
         within: None,
+        reads: None,
     };
 
     let mut list = ShoppingIngredients::default();
@@ -760,6 +798,9 @@ pub fn extract_ingredients(
     let base_path = ctx.base_path();
     let converter = PARSER.converter();
 
+    if let Some(reads) = options.reads {
+        reads.spend()?;
+    }
     let (parsed, mut diagnostics) =
         parse_source(base_path, &recipe.source, recipe.scale, options.confined)?;
 
@@ -853,6 +894,7 @@ pub fn extract_ingredients(
             diagnostics: &mut diagnostics,
             include_optional: options.include_optional,
             confined: options.confined,
+            reads: options.reads,
         }
         .expand(
             &parsed,
@@ -1000,6 +1042,9 @@ fn stored_number(value: f64) -> Number {
     Number::Regular(value)
 }
 
+/// Longest amount of a stored selection line that is read, in bytes.
+const MAX_SELECTION_QUANTITY: usize = 200;
+
 /// Add stored selection lines to the optional ingredients of `list`.
 ///
 /// Each amount is used as written — it is already the amount to buy — and
@@ -1015,6 +1060,14 @@ pub fn add_optional_selections(
     for selection in selections {
         let quantity = match &selection.quantity {
             None => GroupedQuantity::default(),
+            Some(quantity) if quantity.len() > MAX_SELECTION_QUANTITY => {
+                diagnostics.push(Diagnostic::warning(format!(
+                    "Optional ingredient '{}' has an amount that is too long to be one. It is \
+                     listed without one",
+                    selection.name
+                )));
+                GroupedQuantity::default()
+            }
             Some(quantity) => {
                 let line = format!("@x{{{quantity}}}");
                 match parse_unscaled(&line, &selection.name, None) {
@@ -1049,22 +1102,33 @@ pub fn add_optional_selections(
 /// and added into [`ShoppingIngredients::optional`], keeping optional amounts
 /// separate from any required amounts of the same ingredient. A missing, unsafe,
 /// or unreadable recipe produces a warning [`Diagnostic`] rather than failing
-/// the whole shopping list.
+/// the whole shopping list. Once `reads` runs out the rest is left alone; the
+/// caller tells with [`ReadBudget::check`].
 pub fn add_optional_references(
     ctx: &Context,
     references: &[OptionalReference],
     entry_scale: f64,
     within: Option<&str>,
     confined: bool,
+    reads: Option<&ReadBudget>,
     list: &mut ShoppingIngredients,
 ) -> Vec<Diagnostic> {
     let converter = PARSER.converter();
     let mut diagnostics = Vec::new();
     for reference in references {
+        if reads.is_some_and(|reads| reads.check().is_err()) {
+            break;
+        }
         let rel_path = reference.path.strip_prefix("./").unwrap_or(&reference.path);
         // Reject traversal, rooted, or UNC paths before `cooklang_find` touches the filesystem.
         // Symlink confinement of the resolved `.cook`/`.menu` file is enforced below via `confined`.
-        if confined && !find::is_safe_relative_path(rel_path) {
+        // Hidden names are not part of the collection a request may name either.
+        if confined
+            && (!find::is_safe_relative_path(rel_path)
+                || Utf8Path::new(rel_path)
+                    .components()
+                    .any(|name| name.as_str().starts_with('.')))
+        {
             diagnostics.push(Diagnostic::warning(format!(
                 "Optional recipe reference '{}' could not be loaded: outside recipe directory",
                 reference.path
@@ -1084,6 +1148,7 @@ pub fn add_optional_references(
                 include_optional: false,
                 confined,
                 within,
+                reads,
             },
             &mut extracted,
         ) {
@@ -1197,12 +1262,17 @@ struct Expansion<'a> {
     include_optional: bool,
     /// See [`ExtractOptions::confined`].
     confined: bool,
+    /// See [`ExtractOptions::reads`].
+    reads: Option<&'a ReadBudget>,
 }
 
 impl Expansion<'_> {
     /// [`find::get_recipe`], or [`find::get_recipe_inside`] when the list is
     /// confined to the recipe directory.
     fn get_recipe(&self, name: &str) -> Result<RecipeEntry, CoreError> {
+        if let Some(reads) = self.reads {
+            reads.spend()?;
+        }
         if self.confined {
             find::get_recipe_inside(self.base_path, name)
         } else {
@@ -1261,6 +1331,16 @@ impl Expansion<'_> {
         included: Option<&[String]>,
         ancestors: &[Utf8PathBuf],
     ) -> Result<(), CoreError> {
+        // Resolved from the directory of the recipe writing the references, as
+        // they are themselves.
+        let from = self.reference_dir(ancestors);
+        let included: Option<std::collections::HashSet<Utf8PathBuf>> = included.map(|included| {
+            included
+                .iter()
+                .filter_map(|path| find::resolve_reference(&from, path))
+                .collect()
+        });
+
         for &(ref_index, optional) in ref_indices {
             let ingredient = &recipe.ingredients[ref_index];
             let Some(reference) = ingredient.reference.as_ref() else {
@@ -1279,7 +1359,6 @@ impl Expansion<'_> {
             // writing it, and a reference that climbs out of the collection —
             // or names a drive on Windows — resolves to nothing. See
             // [`find::resolve_reference`].
-            let from = self.reference_dir(ancestors);
             let Some(ref_path) = find::resolve_reference(&from, &ref_display_path) else {
                 let mut outside = Diagnostic::warning(format!(
                     "Skipped recipe reference '{ref_display_path}': it points outside the \
@@ -1292,24 +1371,23 @@ impl Expansion<'_> {
                 self.diagnostics.push(outside);
                 continue;
             };
-            let ref_path = ref_path.to_string();
 
             // If the caller specified which references to include, skip others.
             // Both sides are resolved first, so a stored `./sauce`, a stored
             // `sauce` and a reference written `@./sauce{}` are one thing —
             // which is what the old `./`-stripping did, and it goes on holding
             // for the `../sauces/tomato` a stored path now spells resolved.
-            if let Some(included) = included {
-                if !included.iter().any(|r| {
-                    find::resolve_reference(&from, r).is_some_and(|p| p.as_str() == ref_path)
-                }) {
-                    tracing::debug!(
-                        "Skipping reference '{}' — not in included_references",
-                        ref_display_path
-                    );
-                    continue;
-                }
+            if included
+                .as_ref()
+                .is_some_and(|set| !set.contains(&ref_path))
+            {
+                tracing::debug!(
+                    "Skipping reference '{}' — not in included_references",
+                    ref_display_path
+                );
+                continue;
             }
+            let ref_path = ref_path.to_string();
 
             // `ancestors` holds one recipe per level, so its length is how deep
             // this reference sits. Stop well above anything a real collection

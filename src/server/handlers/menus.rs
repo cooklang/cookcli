@@ -125,6 +125,10 @@ pub async fn get_menu(
     check_path(&path)?;
 
     let scale = query.scale.unwrap_or(1.0);
+    // Before the lookup, which opens a file of any other kind too.
+    if !cookcli_core::find::names_a_recipe(&path) {
+        return Err(not_found("Menu", &path));
+    }
     let recipe_path = Utf8PathBuf::from(&path);
 
     let entry = cooklang_find::get_recipe(vec![&state.base_path], &recipe_path).map_err(|e| {

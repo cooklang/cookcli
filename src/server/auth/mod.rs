@@ -10,6 +10,7 @@
 //! Users are managed on the server only, with `cook server user …`; the
 //! browser can do no more than sign in and out.
 
+mod attempts;
 pub mod cli;
 pub mod handlers;
 pub mod middleware;
@@ -22,6 +23,8 @@ use crate::web::viewer::Viewer;
 use anyhow::{bail, Context as _, Result};
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
+pub use attempts::Visitor;
+use attempts::{Attempt, Attempts};
 use axum::http::HeaderMap;
 use camino::{Utf8Path, Utf8PathBuf};
 use revoked::Revoked;
@@ -45,6 +48,19 @@ pub struct Auth {
     key: SessionKey,
     revoked: Revoked,
     verifications: Arc<tokio::sync::Semaphore>,
+    attempts: Attempts,
+}
+
+/// How an attempt to sign in ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignIn {
+    Correct,
+    Wrong,
+    /// Not looked at: too many failures before it. See [`attempts`].
+    Refused {
+        /// The first one refused, the only one worth logging.
+        first: bool,
+    },
 }
 
 impl Auth {
@@ -55,6 +71,7 @@ impl Auth {
             key,
             revoked,
             verifications: Arc::new(tokio::sync::Semaphore::new(CONCURRENT_VERIFICATIONS)),
+            attempts: Attempts::default(),
         }
     }
 
@@ -116,22 +133,37 @@ impl Auth {
         }
     }
 
+    /// Whether `visitor` may sign in as `name` with `password`.
+    pub async fn sign_in(&self, visitor: Visitor, name: &str, password: String) -> SignIn {
+        let now = std::time::Instant::now();
+        if let Attempt::Refused { first } = self.attempts.begin(visitor, name, now) {
+            return SignIn::Refused { first };
+        }
+        if self.check_password(visitor, name, password).await {
+            self.attempts.succeeded(visitor, name);
+            SignIn::Correct
+        } else {
+            SignIn::Wrong
+        }
+    }
+
     /// Whether `password` is `name`'s password.
     ///
     /// An unknown name is checked against a stand-in hash, so a wrong
     /// username takes as long to refuse as a wrong password and the timing
     /// does not reveal who has an account.
-    pub async fn check_password(&self, name: &str, password: String) -> bool {
+    async fn check_password(&self, visitor: Visitor, name: &str, password: String) -> bool {
         if password.len() > MAX_PASSWORD_LEN {
             return false;
         }
         let hash = self.users().hash(name).map(str::to_owned);
+        let turn = self.attempts.turn(visitor).await;
         let Ok(permit) = Arc::clone(&self.verifications).acquire_owned().await else {
             return false;
         };
         tokio::task::spawn_blocking(move || {
             // Held until the hash is done.
-            let _permit = permit;
+            let _permits = (turn, permit);
             match hash {
                 Some(hash) => verify_password(&password, &hash),
                 None => {
@@ -419,8 +451,10 @@ mod tests {
                 SessionKey::random(),
                 Revoked::in_memory(),
             );
-            for _ in 0..CONCURRENT_VERIFICATIONS {
-                let request = auth.check_password("nobody", "made up".to_string());
+            for n in 0..CONCURRENT_VERIFICATIONS {
+                let peer = std::net::SocketAddr::from(([192, 0, 2, n as u8], 1));
+                let visitor = Visitor::new(peer, &HeaderMap::new(), false);
+                let request = auth.check_password(visitor, "nobody", "made up".to_string());
                 // Running out of time drops the request.
                 assert!(tokio::time::timeout(Duration::from_millis(1), request)
                     .await

@@ -609,6 +609,12 @@ This is also how the test suite keeps itself away from your real session:
 configuration directory is resolved through the Known Folder API and ignores
 both.
 
+### `COOK_BEHIND_PROXY`
+
+Set `COOK_BEHIND_PROXY=1` when `cook server` runs behind a reverse proxy, so
+that [failed sign-ins](docs/server.md#failed-sign-ins) are counted per visitor
+rather than for everyone together. The same as `--behind-proxy`.
+
 ### `COOK_CORS_ORIGIN`
 
 Set `COOK_CORS_ORIGIN` to name the origins `cook server` accepts browser

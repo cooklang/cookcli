@@ -168,6 +168,7 @@ sign-in-intro = Connectez-vous pour ajouter, modifier ou supprimer des recettes,
 sign-in-username = Nom d'utilisateur
 sign-in-password = Mot de passe
 sign-in-failed = Nom d'utilisateur ou mot de passe incorrect.
+sign-in-wait = Trop de tentatives. Attendez 15 minutes, puis réessayez.
 signed-in-as = Connecté en tant que
 role-forbidden = Votre compte ne permet pas de faire cela. Demandez un autre rôle à la personne qui gère ce serveur.
 role-forbidden-change = Votre rôle ne permet pas cette modification

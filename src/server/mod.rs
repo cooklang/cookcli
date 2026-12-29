@@ -30,7 +30,7 @@
 
 use crate::util::resolve_to_absolute_path;
 use crate::Context;
-use anyhow::{bail, Context as _, Result};
+use anyhow::{bail, Result};
 use axum::{
     body::Body,
     extract::{DefaultBodyLimit, Path},
@@ -49,6 +49,7 @@ use tracing::{error, info};
 mod activity;
 mod aisle_file;
 pub mod auth;
+mod connections;
 mod cors;
 mod fs_atomic;
 mod handlers;
@@ -187,6 +188,17 @@ pub struct ServerArgs {
     /// it with `cook server user`.
     #[arg(long, value_name = "PATH", value_hint = clap::ValueHint::FilePath)]
     users_file: Option<Utf8PathBuf>,
+
+    /// Requests come through a reverse proxy
+    ///
+    /// Someone who keeps failing to sign in has to wait before trying again.
+    /// Behind a proxy every visitor arrives from the proxy's address, so tell
+    /// them apart by the last address in the X-Forwarded-For header it sets.
+    /// Leave it off when visitors also reach the server directly: anyone can
+    /// send that header. Also turned on by setting COOK_BEHIND_PROXY to 1,
+    /// true or yes.
+    #[arg(long)]
+    behind_proxy: bool,
 
     /// Show visitors who are not signed in only the recipes
     ///
@@ -440,13 +452,13 @@ async fn serve(ctx: Context, args: ServerArgs) -> Result<()> {
     // NormalizePath trims trailing slashes so /cook/ matches /cook
     let app = tower_http::normalize_path::NormalizePath::trim_trailing_slash(app);
 
-    axum::serve(
+    connections::serve(
         listener,
-        axum::ServiceExt::<axum::extract::Request>::into_make_service(app),
+        app,
+        connections::Limits::default(),
+        shutdown_signal(),
     )
-    .with_graceful_shutdown(shutdown_signal())
-    .await
-    .context("Server error")?;
+    .await;
 
     // Cancel background tasks (token refresh) and stop sync on shutdown
     #[cfg(feature = "sync")]
@@ -486,6 +498,9 @@ fn recipes_only(args: &ServerArgs) -> bool {
     args.recipes_only || std::env::var(RECIPES_ONLY_ENV).is_ok_and(|value| env_flag(&value))
 }
 
+/// Turns `--behind-proxy` on from the environment, for containers.
+const BEHIND_PROXY_ENV: &str = "COOK_BEHIND_PROXY";
+
 /// Whether an environment variable's value turns its switch on. An empty or
 /// unrecognised value leaves it off.
 fn env_flag(value: &str) -> bool {
@@ -500,6 +515,8 @@ fn build_state(
     cors: Arc<cors::CorsConfig>,
 ) -> Result<Arc<AppState>> {
     let recipes_only = recipes_only(&args);
+    let behind_proxy =
+        args.behind_proxy || std::env::var(BEHIND_PROXY_ENV).is_ok_and(|value| env_flag(&value));
     let base_path = ctx.base_path().to_path_buf();
 
     let path = args.base_path.as_ref().unwrap_or(&base_path);
@@ -595,6 +612,7 @@ fn build_state(
         cors,
         auth,
         recipes_only,
+        behind_proxy,
         lsp_sessions: lsp_bridge::SessionLimit::new(args.max_lsp_sessions),
         checked_log_lock: Arc::new(tokio::sync::Mutex::new(())),
         aisle_lock: tokio::sync::Mutex::new(()),
@@ -663,6 +681,8 @@ pub struct AppState {
     pub auth: Option<Arc<auth::Auth>>,
     /// `--recipes-only`: whoever is not signed in only browses recipes.
     pub recipes_only: bool,
+    /// `--behind-proxy`: visitors are told apart by `X-Forwarded-For`.
+    pub behind_proxy: bool,
     /// How many LSP websockets — and so how many `cook lsp` subprocesses —
     /// may run at once. Set by `--max-lsp-sessions`.
     pub lsp_sessions: lsp_bridge::SessionLimit,

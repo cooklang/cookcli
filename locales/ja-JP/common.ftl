@@ -168,6 +168,7 @@ sign-in-intro = レシピの追加・編集・削除や、在庫・買い物リ�
 sign-in-username = ユーザー名
 sign-in-password = パスワード
 sign-in-failed = ユーザー名またはパスワードが違います。
+sign-in-wait = 試行回数が多すぎます。15分待ってからもう一度お試しください。
 signed-in-as = ログイン中:
 role-forbidden = このアカウントではこの操作はできません。サーバーの管理者に別の権限を依頼してください。
 role-forbidden-change = このアカウントの権限ではこの変更はできません

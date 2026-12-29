@@ -168,6 +168,7 @@ sign-in-intro = Accedi per aggiungere, modificare o eliminare ricette e per camb
 sign-in-username = Nome utente
 sign-in-password = Password
 sign-in-failed = Nome utente o password errati.
+sign-in-wait = Troppi tentativi. Attendi 15 minuti, poi riprova.
 signed-in-as = Accesso effettuato come
 role-forbidden = Il tuo account non può farlo. Chiedi un altro ruolo a chi gestisce questo server.
 role-forbidden-change = Il tuo ruolo non consente questa modifica

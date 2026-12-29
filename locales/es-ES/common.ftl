@@ -168,6 +168,7 @@ sign-in-intro = Inicia sesión para agregar, editar o eliminar recetas y para ca
 sign-in-username = Nombre de usuario
 sign-in-password = Contraseña
 sign-in-failed = Nombre de usuario o contraseña incorrectos.
+sign-in-wait = Demasiados intentos. Espera 15 minutos y vuelve a intentarlo.
 signed-in-as = Sesión iniciada como
 role-forbidden = Tu cuenta no puede hacer esto. Pide otro rol a quien administra este servidor.
 role-forbidden-change = Tu rol no permite este cambio

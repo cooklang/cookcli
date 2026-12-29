@@ -1730,3 +1730,84 @@ async fn only_recipes_and_pictures_are_served_to_recipes_only_guests() {
     assert_not_served(&server, None).await;
     assert_recipes_served(&server, None).await;
 }
+
+// --- Repeated failures --------------------------------------------------------
+
+/// A sign-in as `user` that claims to be forwarded for `address`.
+async fn sign_in_for(server: &ServerGuard, address: &str, user: &str, password: &str) -> Response {
+    client()
+        .post(server.url("/login"))
+        .header("x-forwarded-for", address)
+        .form(&[("username", user), ("password", password)])
+        .send()
+        .await
+        .expect("sign-in request")
+}
+
+/// The address a client claims does not get it more attempts.
+#[tokio::test]
+async fn repeated_failures_have_to_wait() {
+    let fixture = Fixture::new();
+    fixture.write_users(&[("alice", "secret"), ("bob", "secret")]);
+    let server = start(fixture, &[], &[]).await;
+    let alice = session_cookie(&sign_in(&server, "alice", "secret", "/").await);
+
+    for n in 0..10 {
+        let resp = sign_in_for(&server, &format!("192.0.2.{n}"), "alice", "wrong").await;
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED, "attempt {n}");
+    }
+    // The right password too: whether it is right is not to be learned here.
+    let resp = sign_in_for(&server, "192.0.2.99", "alice", "secret").await;
+    assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(resp.headers().contains_key("retry-after"));
+    assert!(session_set_cookie(&resp).is_none());
+    let page = resp.text().await.unwrap();
+    assert!(page.contains("Wait 15 minutes"), "{page}");
+
+    // Logged once, however often it is tried.
+    sign_in(&server, "alice", "secret", "/").await;
+    let refused = |line: &String| line.starts_with("guest was refused");
+    let log = server.fixture.activity();
+    assert_eq!(
+        log.iter().filter(|line| refused(line)).count(),
+        1,
+        "{log:?}"
+    );
+
+    // Another user, and whoever is signed in already, carry on.
+    let resp = sign_in(&server, "bob", "secret", "/").await;
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+    let resp = put_recipe(&server, "Still", Some(&alice)).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+}
+
+/// A name without an account behaves the same, so waiting tells nothing.
+#[tokio::test]
+async fn unknown_names_have_to_wait_as_well() {
+    let fixture = Fixture::new();
+    fixture.write_users(&[("alice", "secret")]);
+    let server = start(fixture, &[], &[]).await;
+    for _ in 0..10 {
+        let resp = sign_in(&server, "nobody", "wrong", "/").await;
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+    }
+    let resp = sign_in(&server, "nobody", "wrong", "/").await;
+    assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn behind_a_proxy_only_the_failing_visitor_waits() {
+    let fixture = Fixture::new();
+    fixture.write_users(&[("alice", "secret")]);
+    let server = start(fixture, &[], &[("COOK_BEHIND_PROXY", "1")]).await;
+    for _ in 0..10 {
+        sign_in_for(&server, "192.0.2.1", "alice", "wrong").await;
+    }
+    let resp = sign_in_for(&server, "192.0.2.1", "alice", "secret").await;
+    assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+    // What the visitor put in front of the proxy's own entry is ignored.
+    let resp = sign_in_for(&server, "192.0.2.7, 192.0.2.1", "alice", "secret").await;
+    assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+    let resp = sign_in_for(&server, "192.0.2.2", "alice", "secret").await;
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+}

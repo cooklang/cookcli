@@ -558,6 +558,7 @@ fn included_references_are_matched_resolved_however_they_were_spelled() {
                 include_optional: false,
                 confined: false,
                 within: None,
+                reads: None,
             },
             &mut list,
         )
@@ -1294,6 +1295,7 @@ fn included_references_selects_which_references_to_follow() {
             include_optional: false,
             confined: false,
             within: None,
+            reads: None,
         },
         &mut list,
     )
@@ -1333,6 +1335,7 @@ fn included_references_filter_the_top_level_only() {
             include_optional: false,
             confined: false,
             within: None,
+            reads: None,
         },
         &mut list,
     )
@@ -2962,6 +2965,7 @@ fn a_menu_expanded_within_another_does_not_count_it_again() {
                         include_optional: false,
                         confined: true,
                         within,
+                        reads: None,
                     },
                     &mut list,
                 )
@@ -3025,6 +3029,7 @@ fn add_optional_references_scales_keeps_optional_and_warns_when_missing() {
         2.0,
         Some("Dinner.cook"),
         true,
+        None,
         &mut list,
     );
 
@@ -3050,4 +3055,113 @@ fn add_optional_references_scales_keeps_optional_and_warns_when_missing() {
         diagnostics[0].message.contains("Sauces/Missing"),
         "{diagnostics:?}"
     );
+}
+
+/// Every recipe read counts, however it is reached: two menus sharing a
+/// recipe read it twice.
+#[test]
+fn a_read_budget_counts_every_recipe_and_stops_at_its_limit() {
+    let dir = dir_with(&[
+        ("Rice.cook", "Cook @rice{100%g}.\n"),
+        ("Left.menu", "- @./Rice{}\n"),
+        ("Right.menu", "- @./Rice{}\n"),
+        ("Top.menu", "- @./Left.menu{}\n- @./Right.menu{}\n"),
+    ]);
+    let run = |limit: usize| {
+        let reads = ReadBudget::new(limit);
+        let mut list = ShoppingIngredients::default();
+        extract_ingredients(
+            &ctx(&dir),
+            &at_path("Top.menu"),
+            &ExtractOptions {
+                confined: true,
+                reads: Some(&reads),
+                ..Default::default()
+            },
+            &mut list,
+        )
+    };
+
+    run(5).expect("the menu, its two menus and the recipe twice");
+    let error = run(4).expect_err("one read short");
+    assert!(
+        matches!(error, CoreError::TooManyRecipes { limit: 4 }),
+        "{error:?}"
+    );
+}
+
+/// A confined list reads recipes and menus only; a file of another kind
+/// answers as a missing recipe does.
+#[test]
+fn a_confined_list_reads_only_recipe_files() {
+    let dir = dir_with(&[
+        ("notes.txt", "Mix @marker{1}.\n"),
+        ("Soup.COOK", "Boil @water{1%l}.\n"),
+        (".base/Stock.cook", "Simmer @bones{1%kg}.\n"),
+        ("Stew.cook", "Add @./.base/Stock{}.\n"),
+    ]);
+    let read = |name: &str| {
+        let mut list = ShoppingIngredients::default();
+        extract_ingredients(
+            &ctx(&dir),
+            &at_path(name),
+            &ExtractOptions {
+                confined: true,
+                ..Default::default()
+            },
+            &mut list,
+        )
+        .map(|_| {
+            list.required
+                .iter()
+                .map(|(n, _)| n.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+
+    assert!(matches!(
+        read("notes.txt"),
+        Err(CoreError::RecipeNotFound { .. })
+    ));
+    assert_eq!(read("Soup.COOK").unwrap(), ["water"]);
+    // A recipe may keep what it builds on in a hidden folder.
+    assert_eq!(read("Stew.cook").unwrap(), ["bones"]);
+}
+
+/// A request names optional references itself, so hidden ones are left out.
+#[test]
+fn a_confined_optional_reference_does_not_reach_hidden_files() {
+    let dir = dir_with(&[(".base/Stock.cook", "Simmer @bones{1%kg}.\n")]);
+    let mut list = ShoppingIngredients::default();
+    let diagnostics = add_optional_references(
+        &ctx(&dir),
+        &[OptionalReference {
+            path: "./.base/Stock".to_string(),
+            scale: 1.0,
+        }],
+        1.0,
+        None,
+        true,
+        None,
+        &mut list,
+    );
+    assert!(list.optional.is_empty());
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+}
+
+/// An amount no recipe would write is not parsed; the ingredient stays.
+#[test]
+fn an_oversized_selection_amount_is_left_out() {
+    let mut list = ShoppingIngredients::default();
+    let diagnostics = add_optional_selections(
+        &mut list,
+        &[OptionalSelection {
+            name: "chives".to_string(),
+            quantity: Some("1".repeat(201)),
+        }],
+    );
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    let optional: Vec<_> = list.optional.iter().collect();
+    assert_eq!(optional.len(), 1);
+    assert!(optional[0].1.is_empty());
 }

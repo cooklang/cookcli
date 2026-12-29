@@ -211,6 +211,14 @@ Configuration search order:
   `cook build web` writes `detail/<family>/<path>.html`). A family gets one by saying `has_page` on
   its `FamilyRenderer` and by being listed in `PAGE_FAMILIES`; the route is in `RECIPE_READS`, so
   a `--recipes-only` visitor reads it as they read the recipe.
+- Connections are served by `server/connections.rs`, not `axum::serve`: one
+  with no request in progress has a deadline. Every request carries its peer as
+  `ConnectInfo<SocketAddr>`; behind a proxy that is the proxy, and
+  `--behind-proxy` / `COOK_BEHIND_PROXY` lets `auth::Visitor` read
+  `X-Forwarded-For`.
+- A recipe or menu named in a request is looked up with
+  `cookcli_core::find::get_recipe_inside`, or after `find::names_a_recipe`:
+  `cooklang-find` opens any file whose name has an extension.
 - Files from the recipe directory are served narrowly: `/api/static` gives
   only pictures and never a name starting with `.` (`server/static_files.rs`),
   and the recipe endpoints take only `.cook` / `.menu` paths

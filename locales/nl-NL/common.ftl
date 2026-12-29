@@ -168,6 +168,7 @@ sign-in-intro = Log in om recepten toe te voegen, te bewerken of te verwijderen 
 sign-in-username = Gebruikersnaam
 sign-in-password = Wachtwoord
 sign-in-failed = Onjuiste gebruikersnaam of wachtwoord.
+sign-in-wait = Te veel pogingen. Wacht 15 minuten en probeer het opnieuw.
 signed-in-as = Ingelogd als
 role-forbidden = Je account mag dit niet. Vraag wie deze server beheert om een andere rol.
 role-forbidden-change = Je rol staat deze wijziging niet toe

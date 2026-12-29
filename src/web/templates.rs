@@ -1123,6 +1123,8 @@ pub struct LoginTemplate {
     /// Echoed back after a failed attempt so it need not be retyped.
     pub username: String,
     pub failed: bool,
+    /// Too many attempts failed, so this one was not looked at.
+    pub refused: bool,
     pub tr: Tr,
     pub prefix: String,
     pub static_mode: bool,

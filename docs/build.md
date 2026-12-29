@@ -148,6 +148,7 @@ Use `--base-url` only if your host serves the site under a fixed subpath and you
 
 ## Notes
 
+- Nothing is written through a link: the build stops at a link inside the output directory, inside the recipe collection on the way to it, or in place of the default `_site`. A link elsewhere is followed when you name it as the output directory.
 - The generated site has no server dependency: it works fully offline via `file://`.
   Not with `--base-url` though. That flag makes every asset reference absolute, so from
   disk the page gets no stylesheet, no icons and no search. Use it only for HTTP hosting.

@@ -55,7 +55,9 @@ pub fn preamble() -> ApiPreamble {
                  one, reads stay open, and every request that changes something needs the \
                  session cookie that signing in sets: `curl -c jar -d username=<name> \
                  --data-urlencode password=<password> <server>/login`, then pass `-b jar` \
-                 to later requests. `GET /api/ws/lsp` and `/api/sync/*` need it too.",
+                 to later requests. `GET /api/ws/lsp` and `/api/sync/*` need it too. \
+                 After 10 failed sign-ins with one username, `/login` answers `429` for up to \
+                 15 minutes.",
             ),
             note(
                 "CORS",
@@ -931,7 +933,9 @@ fn shopping_list() -> ApiSection {
                  the same way. An element may also be a free-hand item, `{ \"name\": \
                  \"almonds\", \"quantity\": \"50%g\" }` as `GET /api/shopping_list/extra_items` \
                  returns it, listed under its name as written and merged with the recipes' \
-                 required ingredients of the same name; `400` when its name is blank.",
+                 required ingredients of the same name; `400` when its name is blank. Also \
+                 `400` for a recipe that is not there or not a `.cook` or `.menu` file, and \
+                 when the list needs more than 5,000 recipes read, sub-recipes included.",
             )
             .params(vec![
                 param(

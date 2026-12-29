@@ -168,6 +168,7 @@ sign-in-intro = Sign in to add, edit or delete recipes and to change the pantry 
 sign-in-username = Username
 sign-in-password = Password
 sign-in-failed = Wrong username or password.
+sign-in-wait = Too many attempts. Wait 15 minutes, then try again.
 signed-in-as = Signed in as
 role-forbidden = Your account can't do this. Ask whoever runs this server for a different role.
 role-forbidden-change = Your role does not allow this change

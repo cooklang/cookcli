@@ -168,6 +168,7 @@ sign-in-intro = 登录后即可添加、编辑或删除食谱，以及修改库�
 sign-in-username = 用户名
 sign-in-password = 密码
 sign-in-failed = 用户名或密码错误。
+sign-in-wait = 尝试次数过多。请等待 15 分钟后重试。
 signed-in-as = 已登录为
 role-forbidden = 你的账户不能执行此操作。请向服务器管理员申请其他角色。
 role-forbidden-change = 你的角色不允许此更改

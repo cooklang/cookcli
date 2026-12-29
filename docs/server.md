@@ -35,6 +35,7 @@ cook server hash-password
 | `--no-csrf-check` | Disable same-origin enforcement: the `Host` check, requests that modify recipes, the cook.md sign-in state and the editor's language server connection. |
 | `--max-lsp-sessions <N>` | Language server sessions to run at once (default: 8). `0` disables the editor's language server. |
 | `--users-file <PATH>` | Users who may sign in to make changes. Defaults to `COOK_USERS_FILE`, then `users.toml` in the configuration directory. See [Signing in to make changes](#signing-in-to-make-changes). |
+| `--behind-proxy` | Requests come through a reverse proxy: tell visitors apart by the `X-Forwarded-For` it sets when limiting [failed sign-ins](#failed-sign-ins). |
 | `--recipes-only` | Show visitors who are not signed in only the recipes: no shopping list, pantry, editor or preferences beyond the language. Signed-in users keep everything their role allows. See [Showing guests only the recipes](#showing-guests-only-the-recipes). |
 
 ## Environment
@@ -42,6 +43,7 @@ cook server hash-password
 | Variable | Description |
 |----------|-------------|
 | `COOK_CORS_ORIGIN` | Origins allowed to make cross-origin browser requests, and whose hosts the server answers at, separated by commas. Same values as `--cors-origin`, which overrides it. For containers, where passing a flag means restating the image's whole command. An empty value means "unset". |
+| `COOK_BEHIND_PROXY` | `1`, `true` or `yes` turns on `--behind-proxy`. |
 | `COOK_RECIPES_ONLY` | `1`, `true` or `yes` turns on `--recipes-only`. Anything else, an empty value included, leaves it to the flag. |
 | `COOK_CONFIG_DIR` | Global configuration directory, holding `aisle.conf`, `pantry.conf`, the cook.md session and the sync database. See [the README](../README.md#cook_config_dir). |
 
@@ -292,6 +294,27 @@ cookie is marked `Secure`.
 
 In a container, give the server a configuration directory it can write to;
 see [Sign-in in a container](../README.md#sign-in-in-a-container).
+
+### Failed sign-ins
+
+After 10 failed sign-ins with one username, a visitor waits up to 15 minutes
+before trying that username again; the sign-in page says so and answers `429`.
+So does trying more than 100 different usernames.
+Other visitors, and anyone already signed in, are not affected. Restarting the
+server clears it.
+
+Visitors are told apart by their address. Behind a reverse proxy they all
+arrive from the proxy's, so one visitor's failures would make everyone wait:
+have the proxy send `X-Forwarded-For` and start the server with
+`--behind-proxy`, or set `COOK_BEHIND_PROXY=1`. nginx needs
+
+```nginx
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
+
+while Caddy and Traefik send it on their own. With several proxies in a row,
+the last one's word counts. Leave the option off when visitors can also reach
+the server directly, since anyone can send that header.
 
 ## Activity log
 

@@ -405,3 +405,62 @@ async fn a_menu_reference_climbing_out_is_left_off_the_list() {
         "expanding the menu must not read outside the recipe directory:\n{body}"
     );
 }
+
+/// Only recipes and menus go on a list. A file of another kind, and a hidden
+/// one named as an optional reference, answer as if they were not there.
+#[tokio::test]
+async fn a_list_reads_only_recipes_and_menus() {
+    let server = start_server().await;
+    let recipes = server.outside_dir().join("recipes");
+    let text = format!("Mix @{SECRET_MARKER}{{1}}.\n");
+    std::fs::write(recipes.join("notes.txt"), &text).unwrap();
+    std::fs::write(recipes.join(".hidden.json"), &text).unwrap();
+    std::fs::create_dir_all(recipes.join(".hidden")).unwrap();
+    std::fs::write(recipes.join(".hidden").join("Stock.cook"), &text).unwrap();
+
+    // The same answer for a file that is there and one that is not.
+    for name in ["notes.txt", "absent.txt"] {
+        let (status, body) =
+            post(&server, "/api/shopping_list", &json!([{ "recipe": name }])).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{name}: {body}");
+        assert!(body.contains("recipe not found"), "{name}: {body}");
+
+        let (status, body) = post(
+            &server,
+            "/api/shopping_list/add_menu",
+            &json!({ "path": name, "scale": 1.0 }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{name}: {body}");
+
+        let response = reqwest::get(server.url(&format!("/api/menus/{name}")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{name}");
+    }
+
+    for path in ["notes.txt", ".hidden.json", "./.hidden/Stock"] {
+        let (status, body) = post(
+            &server,
+            "/api/shopping_list",
+            &json!([{
+                "recipe": "Inside",
+                "optional_references": [{ "path": path, "scale": 1.0 }],
+            }]),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert!(body.contains("inside-marker"), "{path}: {body}");
+        assert!(!body.contains(SECRET_MARKER), "{path}: {body}");
+    }
+}
+
+/// A list longer than any real one is refused.
+#[tokio::test]
+async fn an_endless_list_is_refused() {
+    let server = start_server().await;
+    let entries: Vec<Value> = (0..5_001).map(|_| json!({ "recipe": "Inside" })).collect();
+    let (status, body) = post(&server, "/api/shopping_list", &Value::Array(entries)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains("too long"), "{body}");
+}

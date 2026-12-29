@@ -168,6 +168,7 @@ sign-in-intro = Hasi saioa errezetak gehitu, editatu edo ezabatzeko, eta jaki-to
 sign-in-username = Erabiltzaile-izena
 sign-in-password = Pasahitza
 sign-in-failed = Erabiltzaile-izena edo pasahitza okerra da.
+sign-in-wait = Saiakera gehiegi. Itxaron 15 minutu eta saiatu berriro.
 signed-in-as = Saioa hasita:
 role-forbidden = Zure kontuak ezin du hau egin. Eskatu beste rol bat zerbitzari hau kudeatzen duenari.
 role-forbidden-change = Zure rolak ez du aldaketa hau baimentzen

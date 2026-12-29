@@ -1,17 +1,18 @@
 //! `/login` and `/logout`.
 
-use super::session;
+use super::{attempts, session, SignIn, Visitor};
 use crate::server::{activity, AppState};
 use crate::web::language::FeatureFlags;
 use crate::web::templates::{LoginTemplate, Tr};
 use crate::web::viewer::Viewer;
 use axum::{
-    extract::{Extension, Query, State},
+    extract::{ConnectInfo, Extension, Query, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Redirect, Response},
     Form,
 };
 use serde::Deserialize;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use unic_langid::LanguageIdentifier;
 
@@ -66,6 +67,7 @@ pub async fn login_page(
 
 pub async fn login(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Extension(lang): Extension<LanguageIdentifier>,
     Extension(features): Extension<FeatureFlags>,
@@ -77,7 +79,9 @@ pub async fn login(
     };
 
     let username = form.username.trim().to_string();
-    if auth.check_password(&username, form.password).await {
+    let visitor = Visitor::new(peer, &headers, state.behind_proxy);
+    let outcome = auth.sign_in(visitor, &username, form.password).await;
+    if outcome == SignIn::Correct {
         if let Some(value) = auth.issue_session(&username) {
             // A name that has a hash is a valid one: letters, digits, `_.@-`.
             activity::record_as(&username, "signed in");
@@ -93,6 +97,28 @@ pub async fn login(
 
     // Without the name: people type their password into it by mistake, and
     // the log would keep it.
+    if let SignIn::Refused { first } = outcome {
+        if first {
+            activity::record_as(
+                activity::GUEST,
+                "was refused a sign-in after too many failed ones",
+            );
+            if !state.behind_proxy && headers.contains_key("x-forwarded-for") {
+                tracing::warn!(
+                    "If the server is behind a reverse proxy, start it with --behind-proxy: \
+                     without it, everyone counts as the same visitor when signing in."
+                );
+            }
+        }
+        let mut page = login_template(&state, lang, features, next, username, false);
+        page.refused = true;
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(header::RETRY_AFTER, attempts::WINDOW.as_secs().to_string())],
+            page,
+        )
+            .into_response();
+    }
     activity::record_as(activity::GUEST, "failed to sign in");
     (
         StatusCode::UNAUTHORIZED,
@@ -131,6 +157,7 @@ fn login_template(
         next,
         username,
         failed,
+        refused: false,
         tr: Tr::new(lang),
         prefix: state.url_prefix.clone(),
         static_mode: false,

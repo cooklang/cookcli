@@ -168,6 +168,7 @@ sign-in-intro = Tarif eklemek, düzenlemek ya da silmek ve kileri ya da alışve
 sign-in-username = Kullanıcı adı
 sign-in-password = Parola
 sign-in-failed = Kullanıcı adı ya da parola yanlış.
+sign-in-wait = Çok fazla deneme yapıldı. 15 dakika bekleyip yeniden deneyin.
 signed-in-as = Oturum açan:
 role-forbidden = Hesabınızın buna yetkisi yok. Bu sunucuyu yöneten kişiden başka bir rol isteyin.
 role-forbidden-change = Rolünüz bu değişikliğe izin vermiyor

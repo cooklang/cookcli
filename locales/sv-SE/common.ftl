@@ -168,6 +168,7 @@ sign-in-intro = Logga in för att lägga till, redigera eller radera recept och 
 sign-in-username = Användarnamn
 sign-in-password = Lösenord
 sign-in-failed = Fel användarnamn eller lösenord.
+sign-in-wait = För många försök. Vänta 15 minuter och försök igen.
 signed-in-as = Inloggad som
 role-forbidden = Ditt konto kan inte göra detta. Be den som driver servern om en annan roll.
 role-forbidden-change = Din roll tillåter inte den här ändringen

@@ -1,25 +1,94 @@
-use anyhow::{Context, Result};
-use camino::Utf8Path;
+use anyhow::{bail, Context, Result};
+use camino::{Utf8Component, Utf8Path, Utf8PathBuf};
 use std::fs;
 
-/// Write `contents` to `output_root/relpath`, creating parent directories.
-pub fn write_html(output_root: &Utf8Path, relpath: &Utf8Path, contents: &str) -> Result<()> {
-    let dest = output_root.join(relpath);
+/// Whether `path` itself is a link, wherever it leads.
+fn is_link(path: &Utf8Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+}
+
+/// `output_root/relpath`, ready to be written: its parent directories exist.
+///
+/// Every file of the site is written through here. What a previous build, or
+/// a checkout, left under the output directory is replaced only where it is a
+/// real file in real directories: a link would take the write somewhere else.
+fn destination(output_root: &Utf8Path, relpath: &Utf8Path) -> Result<Utf8PathBuf> {
+    let mut dest = output_root.to_path_buf();
+    for component in relpath.components() {
+        match component {
+            Utf8Component::Normal(name) => dest.push(name),
+            Utf8Component::CurDir => continue,
+            _ => bail!("Not a path inside the output directory: {relpath}"),
+        }
+        if is_link(&dest) {
+            bail!("{dest} is a link. Remove it and build again");
+        }
+    }
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)
             .with_context(|| format!("Failed to create parent dir: {parent}"))?;
     }
+    Ok(dest)
+}
+
+/// Refuse an output directory reached through a link nobody named: one inside
+/// the recipe collection, or in place of the default `_site`.
+///
+/// A link elsewhere on a path the user typed is theirs to use, such as `/tmp`
+/// on macOS or `~/www`. `source` is the collection, already resolved.
+pub fn check_output_dir(source: &Utf8Path, output: Option<&Utf8Path>) -> Result<()> {
+    let Some(output) = output else {
+        let default = Utf8Path::new(super::DEFAULT_OUTPUT_DIR);
+        if is_link(default) {
+            bail!("{default} is a link. Remove it, or name the directory to build into");
+        }
+        return Ok(());
+    };
+
+    // Followed one component at a time, so that the directory each one is
+    // looked up in is known without links.
+    let mut dir = if output.is_absolute() {
+        Utf8PathBuf::new()
+    } else {
+        crate::util::resolve_to_absolute_path(Utf8Path::new("."))?
+    };
+    for component in output.components() {
+        match component {
+            Utf8Component::CurDir => {}
+            Utf8Component::ParentDir => {
+                dir.pop();
+            }
+            Utf8Component::Normal(name) => {
+                let next = dir.join(name);
+                if !is_link(&next) {
+                    dir = next;
+                    continue;
+                }
+                if dir.starts_with(source) {
+                    bail!("{next} is a link. Remove it, or name the directory it leads to");
+                }
+                match crate::util::resolve_to_absolute_path(&next) {
+                    Ok(target) => dir = target,
+                    // Leads nowhere: creating the directory will say so.
+                    Err(_) => return Ok(()),
+                }
+            }
+            root => dir.push(root.as_str()),
+        }
+    }
+    Ok(())
+}
+
+/// Write `contents` to `output_root/relpath`, creating parent directories.
+pub fn write_html(output_root: &Utf8Path, relpath: &Utf8Path, contents: &str) -> Result<()> {
+    let dest = destination(output_root, relpath)?;
     fs::write(&dest, contents).with_context(|| format!("Failed to write: {dest}"))?;
     Ok(())
 }
 
 /// Copy `bytes` to `output_root/relpath`, creating parent directories.
 pub fn write_bytes(output_root: &Utf8Path, relpath: &Utf8Path, bytes: &[u8]) -> Result<()> {
-    let dest = output_root.join(relpath);
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("Failed to create parent dir: {parent}"))?;
-    }
+    let dest = destination(output_root, relpath)?;
     fs::write(&dest, bytes).with_context(|| format!("Failed to write: {dest}"))?;
     Ok(())
 }
@@ -63,11 +132,7 @@ pub fn copy_image(
     let rel = abs_image
         .strip_prefix(source_root)
         .with_context(|| format!("Image {abs_image} not under source {source_root}"))?;
-    let dest = output_root.join("api/static").join(rel);
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("Failed to create parent dir: {parent}"))?;
-    }
+    let dest = destination(output_root, &Utf8Path::new("api/static").join(rel))?;
     fs::copy(abs_image, &dest).with_context(|| format!("Failed to copy {abs_image} -> {dest}"))?;
     Ok(())
 }
@@ -80,11 +145,7 @@ pub fn copy_recipe_source(
     recipe_relpath: &str,
 ) -> Result<()> {
     let src = source_root.join(recipe_relpath);
-    let dest = output_root.join("recipe").join(recipe_relpath);
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("Failed to create parent dir: {parent}"))?;
-    }
+    let dest = destination(output_root, &Utf8Path::new("recipe").join(recipe_relpath))?;
     fs::copy(&src, &dest).with_context(|| format!("Failed to copy {src} -> {dest}"))?;
     Ok(())
 }
@@ -134,7 +195,12 @@ pub fn compress_output(output_root: &Utf8Path) -> Result<usize> {
         // Only keep the .gz when it actually saves space; hosts fall back to
         // the uncompressed file when no sibling .gz exists.
         if compressed.len() < contents.len() {
-            let dest = format!("{}.gz", path.display());
+            let path = Utf8Path::from_path(path)
+                .with_context(|| format!("Not a UTF-8 path: {}", path.display()))?;
+            let rel = path
+                .strip_prefix(output_root)
+                .with_context(|| format!("{path} not under {output_root}"))?;
+            let dest = destination(output_root, Utf8Path::new(&format!("{rel}.gz")))?;
             fs::write(&dest, compressed).with_context(|| format!("Failed to write: {dest}"))?;
             count += 1;
         }
@@ -155,6 +221,41 @@ mod tests {
         write_html(root, rel, "<html></html>").unwrap();
         let contents = std::fs::read_to_string(root.join(rel)).unwrap();
         assert_eq!(contents, "<html></html>");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nothing_is_written_through_a_link() {
+        use std::os::unix::fs::symlink;
+
+        let tmp = TempDir::new().unwrap();
+        let root = camino::Utf8Path::from_path(tmp.path()).unwrap();
+        let (out, elsewhere) = (root.join("out"), root.join("elsewhere"));
+        fs::create_dir_all(&out).unwrap();
+        fs::create_dir_all(&elsewhere).unwrap();
+        fs::write(elsewhere.join("kept"), "kept").unwrap();
+        fs::write(root.join("Soup.cook"), "Boil @water{1%l}.").unwrap();
+
+        symlink(elsewhere.join("kept"), out.join("index.html")).unwrap();
+        symlink(elsewhere.join("new"), out.join("dangling.html")).unwrap();
+        symlink(&elsewhere, out.join("recipe")).unwrap();
+        symlink(&elsewhere, out.join("api")).unwrap();
+        fs::write(out.join("page.txt"), "a".repeat(1000)).unwrap();
+        symlink(elsewhere.join("kept"), out.join("page.txt.gz")).unwrap();
+
+        let refused = |result: Result<()>| {
+            let error = result.expect_err("a link must be refused").to_string();
+            assert!(error.contains("is a link"), "{error}");
+        };
+        refused(write_html(&out, Utf8Path::new("index.html"), "new"));
+        refused(write_bytes(&out, Utf8Path::new("dangling.html"), b"new"));
+        refused(copy_recipe_source(&out, root, "Soup.cook"));
+        refused(copy_image(&out, root, &root.join("Soup.cook")));
+        refused(compress_output(&out).map(|_| ()));
+
+        let left: Vec<_> = fs::read_dir(&elsewhere).unwrap().collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(fs::read_to_string(elsewhere.join("kept")).unwrap(), "kept");
     }
 
     #[test]

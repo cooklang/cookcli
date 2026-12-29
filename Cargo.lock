@@ -693,6 +693,8 @@ dependencies = [
  "fluent-templates",
  "futures-util",
  "hmac",
+ "hyper",
+ "hyper-util",
  "image",
  "insta",
  "libc",
