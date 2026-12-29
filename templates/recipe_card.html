@@ -79,7 +79,7 @@
             <span class="family-chip family-chip-card{% if !n.level.is_empty() %} family-chip-{{ n.level }}{% endif %}" title="{{ n.kcal }} kcal {{ n.per_serving }}">
                 <span class="family-chip-main">
                     {% if !n.arcs.is_empty() %}
-                    <svg class="family-chip-ring" viewBox="0 0 36 36" aria-hidden="true">{% for arc in n.arcs %}<circle class="nutri-arc nutri-arc-{{ arc.kind }}" cx="18" cy="18" r="15.9155" fill="none" stroke-width="7" stroke-dasharray="{{ arc.dasharray }}" stroke-dashoffset="{{ arc.dashoffset }}"/>{% endfor %}</svg>
+                    <svg class="family-chip-ring" viewBox="-2 -2 40 40" aria-hidden="true">{% for arc in n.arcs %}<circle class="nutri-arc nutri-arc-{{ arc.kind }}" cx="18" cy="18" r="15.9155" fill="none" stroke-width="7" stroke-dasharray="{{ arc.dasharray }}" stroke-dashoffset="{{ arc.dashoffset }}"/>{% endfor %}</svg>
                     {% endif %}
                     <span><span class="sr-only">{{ n.title }}: </span><b>{{ n.kcal }}</b> kcal<span class="sr-only"> {{ n.per_serving }}</span></span>
                 </span>

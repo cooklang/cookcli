@@ -147,18 +147,35 @@ fn percents(shares: [f64; 3]) -> [u32; 3] {
     out
 }
 
+/// The gap between two arcs of the donut, on a circumference of 100: it tells
+/// the slices apart without relying on their colours alone.
+const RING_GAP: f64 = 1.2;
+
 /// The donut's arcs for `shares` (carbohydrates, fat, proteins), laid end to
-/// end from the top on a circle whose circumference is 100.
+/// end from the top on a circle whose circumference is 100. When the ring has
+/// more than one slice, each arc keeps its place but gives up `RING_GAP`
+/// (half on each side); a slice too thin for that keeps half its length.
 fn ring_arcs(shares: [f64; 3]) -> Vec<RingArc> {
+    let gap = if shares.iter().filter(|&&s| s > 0.0).count() > 1 {
+        RING_GAP
+    } else {
+        0.0
+    };
     let mut before = 0.0;
     ["carb", "fat", "prot"]
         .into_iter()
         .zip(shares)
         .map(|(kind, share)| {
+            let len = if share > 2.0 * gap {
+                share - gap
+            } else {
+                share / 2.0
+            };
+            let start = before + (share - len) / 2.0;
             let arc = RingArc {
                 kind: kind.to_string(),
-                dasharray: format!("{share:.2} {:.2}", 100.0 - share),
-                dashoffset: format!("{:.2}", 25.0 - before),
+                dasharray: format!("{len:.2} {:.2}", 100.0 - len),
+                dashoffset: format!("{:.2}", 25.0 - start),
             };
             before += share;
             arc
@@ -1752,7 +1769,31 @@ mod tests {
             arcs.iter().map(|a| a.kind.as_str()).collect::<Vec<_>>(),
             ["carb", "fat", "prot"]
         );
-        assert_eq!(arcs[0].dashoffset, "25.00");
+        // the thin carbohydrate slice keeps half its length, centred on its place
+        assert!(shares[0] < 2.0 * RING_GAP);
+        let half = shares[0] / 2.0;
+        assert_eq!(arcs[0].dasharray, format!("{half:.2} {:.2}", 100.0 - half));
+        assert_eq!(arcs[0].dashoffset, format!("{:.2}", 25.0 - half / 2.0));
+        // the others give up the gap, half on each side
+        assert_eq!(
+            arcs[1].dasharray,
+            format!(
+                "{:.2} {:.2}",
+                shares[1] - RING_GAP,
+                100.0 - shares[1] + RING_GAP
+            )
+        );
+        assert_eq!(
+            arcs[1].dashoffset,
+            format!("{:.2}", 25.0 - shares[0] - RING_GAP / 2.0)
+        );
+    }
+
+    #[test]
+    fn a_ring_of_one_slice_has_no_gap() {
+        let arcs = ring_arcs([0.0, 100.0, 0.0]);
+        assert_eq!(arcs[1].dasharray, "100.00 0.00");
+        assert_eq!(arcs[1].dashoffset, "25.00");
     }
 
     #[test]

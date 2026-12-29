@@ -356,7 +356,7 @@ Mix the @flour{100%g}.
     // a tap on the stroke of the ring, at its right-hand side (the carbohydrates' arc starts at
     // the top and runs clockwise): the middle of the circle's box is empty
     const ring = (await page.locator('svg:has(.nutri-arc)').first().boundingBox())!;
-    await page.touchscreen.tap(ring.x + ring.width / 2 + (15.9155 / 36) * ring.width, ring.y + ring.height / 2);
+    await page.touchscreen.tap(ring.x + ring.width / 2 + (15.9155 / 40) * ring.width, ring.y + ring.height / 2);
     await expect(bubble).toBeVisible();
     await page.waitForTimeout(300);
     await expect(bubble).toBeVisible();
