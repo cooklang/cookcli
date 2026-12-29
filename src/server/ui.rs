@@ -352,27 +352,9 @@ async fn search_page(
         return axum::response::Redirect::to(&format!("{prefix}/")).into_response();
     }
 
-    // Through core, like `/api/search`, so the page, the dropdown and
-    // `cook search` find the same recipes in the same order.
-    let hits = match cookcli_core::search::search(
-        &cookcli_core::Context::new(state.base_path.clone()),
-        cookcli_core::search::SearchRequest {
-            query: query.clone(),
-            base_dir: None,
-        },
-    ) {
-        Ok(hits) => hits.into_value(),
-        Err(e) => {
-            tracing::error!("Failed to search recipes: {:?}", e);
-            return error_page(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                lang,
-                prefix,
-                &e,
-                features,
-                viewer,
-            );
-        }
+    let hits = match super::search::search(&state.base_path, &query).await {
+        Ok(hits) => hits,
+        Err(e) => return error_page(e.status(), lang, prefix, &e, features, viewer),
     };
 
     let items: Vec<RecipeItem> = hits

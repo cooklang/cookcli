@@ -1175,6 +1175,65 @@ fn refuses_a_users_file_the_server_would_publish() {
     assert!(stderr.contains("inside the recipe directory"), "{stderr}");
 }
 
+/// A users file that is out of reach is not a missing one.
+#[cfg(unix)]
+#[test]
+fn refuses_a_config_directory_it_cannot_search() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = Fixture::new();
+    fixture.write_users(&[("alice", "secret")]);
+    let (config, users_file) = (fixture.config_dir(), fixture.users_file());
+    let set_mode = |mode| {
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+
+    set_mode(0o000);
+    if std::fs::metadata(&users_file).is_ok() {
+        // Running as root: nothing is out of reach.
+        set_mode(0o700);
+        return;
+    }
+    let stderr = startup_failure(&fixture, &[], &[]);
+    set_mode(0o700);
+    assert!(
+        stderr.contains("could not look for the users file"),
+        "{stderr}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn refuses_a_broken_link_to_the_users_file() {
+    let fixture = Fixture::new();
+    let root = fixture.config_root.path();
+    let plain_file = root.join("plain-file");
+    std::fs::write(&plain_file, "").unwrap();
+
+    // The second target is broken because it runs through a plain file.
+    for target in [root.join("gone"), plain_file.join("users.toml")] {
+        std::os::unix::fs::symlink(&target, fixture.users_file()).unwrap();
+        let stderr = startup_failure(&fixture, &[], &[]);
+        assert!(stderr.contains("is a broken link"), "{target:?}: {stderr}");
+        std::fs::remove_file(fixture.users_file()).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn refuses_a_broken_link_to_the_config_directory() {
+    let fixture = Fixture::new();
+    let root = fixture.config_root.path();
+    let link = root.join("linked-config");
+    std::os::unix::fs::symlink(root.join("gone"), &link).unwrap();
+    let stderr = startup_failure(
+        &fixture,
+        &[],
+        &[("COOK_CONFIG_DIR", link.to_str().unwrap())],
+    );
+    assert!(stderr.contains("is a broken link"), "{stderr}");
+}
+
 // --- Managing users -------------------------------------------------------------
 
 fn assert_success(output: &Output) {

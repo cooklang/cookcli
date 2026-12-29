@@ -296,22 +296,9 @@ pub async fn search(
     State(state): State<Arc<AppState>>,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<Vec<serde_json::Value>>, (StatusCode, Json<serde_json::Value>)> {
-    // Through core rather than `cooklang_find::search` directly, so this agrees
-    // with `cook search`. Calling the library here left the web UI on the old
-    // union-over-terms behaviour after the CLI moved to AND (#425), which is
-    // the kind of split the two would never have been noticed to have.
-    let mut hits = cookcli_core::search::search(
-        &cookcli_core::Context::new(state.base_path.clone()),
-        cookcli_core::search::SearchRequest {
-            query: query.q.clone(),
-            base_dir: None,
-        },
-    )
-    .map_err(|e| {
-        tracing::error!("Failed to search recipes: {:?}", e);
-        (StatusCode::INTERNAL_SERVER_ERROR, json_error(&e))
-    })?
-    .into_value();
+    let mut hits = crate::server::search::search(&state.base_path, &query.q)
+        .await
+        .map_err(|e| (e.status(), json_error(&e)))?;
 
     // The search walk follows linked folders too (#698).
     hits.retain(|hit| inside_collection(&state.base_path, &hit.path));

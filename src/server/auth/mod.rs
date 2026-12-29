@@ -44,7 +44,7 @@ pub struct Auth {
     users: RwLock<Arc<Users>>,
     key: SessionKey,
     revoked: Revoked,
-    verifications: tokio::sync::Semaphore,
+    verifications: Arc<tokio::sync::Semaphore>,
 }
 
 impl Auth {
@@ -54,7 +54,7 @@ impl Auth {
             users: RwLock::new(Arc::new(users)),
             key,
             revoked,
-            verifications: tokio::sync::Semaphore::new(CONCURRENT_VERIFICATIONS),
+            verifications: Arc::new(tokio::sync::Semaphore::new(CONCURRENT_VERIFICATIONS)),
         }
     }
 
@@ -126,14 +126,18 @@ impl Auth {
             return false;
         }
         let hash = self.users().hash(name).map(str::to_owned);
-        let Ok(_permit) = self.verifications.acquire().await else {
+        let Ok(permit) = Arc::clone(&self.verifications).acquire_owned().await else {
             return false;
         };
-        tokio::task::spawn_blocking(move || match hash {
-            Some(hash) => verify_password(&password, &hash),
-            None => {
-                verify_password(&password, stand_in_hash());
-                false
+        tokio::task::spawn_blocking(move || {
+            // Held until the hash is done.
+            let _permit = permit;
+            match hash {
+                Some(hash) => verify_password(&password, &hash),
+                None => {
+                    verify_password(&password, stand_in_hash());
+                    false
+                }
             }
         })
         .await
@@ -188,10 +192,11 @@ fn stand_in_hash() -> &'static str {
 ///
 /// Anything wrong with a users file that does exist stops the server: an
 /// administrator who asked for sign-in must not end up with an open server
-/// because of a typo.
+/// because of a typo. The same goes for not being able to tell whether there
+/// is one; see `users_file_exists`.
 pub fn setup(users_file: Option<&Utf8Path>, base_path: &Utf8Path) -> Result<Option<Arc<Auth>>> {
     let location = users::locate(users_file)?;
-    if !location.path.exists() {
+    if !users_file_exists(&location.path)? {
         if location.explicit {
             bail!(
                 "the users file {} does not exist. Create it with `cook server user add <name>`, \
@@ -247,6 +252,53 @@ pub fn setup(users_file: Option<&Utf8Path>, base_path: &Utf8Path) -> Result<Opti
         );
     }
     Ok(Some(auth))
+}
+
+/// Whether there is a users file at `path`, or an error when that cannot be
+/// told.
+///
+/// Not `Path::exists`, which answers "no" to every failure.
+fn users_file_exists(path: &Utf8Path) -> Result<bool> {
+    use std::io::ErrorKind;
+
+    match path.metadata() {
+        Ok(_) => return Ok(true),
+        // `NotADirectory` is a plain file, or `/dev/null`, where a directory
+        // should be. Nothing can be below it, so the file is just missing.
+        Err(err) if matches!(err.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {}
+        Err(err) => {
+            return Err(err).with_context(|| {
+                format!(
+                    "could not look for the users file {path}, so sign-in may be meant to be on. \
+                     Let the user running the server into its directory, set {} to another \
+                     directory, or pass --users-file for the users file.",
+                    cookcli_core::CONFIG_DIR_ENV
+                )
+            })
+        }
+    }
+
+    // A link to nothing, and on Windows a drive or network share out of
+    // reach, are "not found" as well. The nearest entry that is there tells
+    // them from a missing file: normally it is a directory.
+    let absolute =
+        std::path::absolute(path).with_context(|| format!("could not resolve {path}"))?;
+    let nearest = absolute
+        .ancestors()
+        .find(|entry| entry.symlink_metadata().is_ok());
+    match nearest {
+        Some(entry) if entry.exists() => Ok(false),
+        Some(link) => bail!(
+            "could not look for the users file {path}: {} is a broken link. Repair it or \
+             remove it.",
+            link.display()
+        ),
+        None => bail!(
+            "could not look for the users file {path}: the drive or network share it is on \
+             cannot be reached. Connect it, or set {} to another directory.",
+            cookcli_core::CONFIG_DIR_ENV
+        ),
+    }
 }
 
 /// Replaces the file at `path` with `contents`, creating its directory if
@@ -319,6 +371,72 @@ mod tests {
         assert!(verify_password("correct horse", &hash));
         assert!(!verify_password("wrong", &hash));
         assert!(!verify_password("correct horse", "not a hash"));
+    }
+
+    /// The broken cases are in `tests/server_auth_test.rs`.
+    #[test]
+    fn a_missing_users_file_is_not_an_error() {
+        let root = tempfile::TempDir::new().unwrap();
+        let dir = Utf8PathBuf::from_path_buf(root.path().join("config")).unwrap();
+        let path = dir.join("users.toml");
+
+        assert!(!users_file_exists(&path).unwrap(), "no directory either");
+        std::fs::write(&dir, "").unwrap();
+        assert!(!users_file_exists(&path).unwrap(), "a file, not a folder");
+        std::fs::remove_file(&dir).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!users_file_exists(&path).unwrap());
+        std::fs::write(&path, "[users]\n").unwrap();
+        assert!(users_file_exists(&path).unwrap());
+    }
+
+    /// A relative path has no `/` among its own ancestors, which must not
+    /// read as a drive that cannot be reached.
+    #[test]
+    fn a_missing_relative_users_file_is_not_an_error() {
+        let path = Utf8Path::new("no-such-config-directory").join("users.toml");
+        assert!(!users_file_exists(&path).unwrap());
+    }
+
+    #[test]
+    fn a_sign_in_keeps_its_slot_until_the_hash_is_done() {
+        use std::time::Duration;
+
+        // One blocking thread, kept busy until `release` is dropped, so no
+        // hash can finish before the test has looked.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let (release, released) = std::sync::mpsc::channel::<()>();
+            tokio::task::spawn_blocking(move || released.recv());
+
+            let auth = Auth::new(
+                "users.toml".into(),
+                Users::default(),
+                SessionKey::random(),
+                Revoked::in_memory(),
+            );
+            for _ in 0..CONCURRENT_VERIFICATIONS {
+                let request = auth.check_password("nobody", "made up".to_string());
+                // Running out of time drops the request.
+                assert!(tokio::time::timeout(Duration::from_millis(1), request)
+                    .await
+                    .is_err());
+            }
+            assert_eq!(auth.verifications.available_permits(), 0);
+
+            // Every slot comes back once the hashes are done.
+            drop(release);
+            let all = auth
+                .verifications
+                .acquire_many(CONCURRENT_VERIFICATIONS as u32);
+            assert!(tokio::time::timeout(Duration::from_secs(60), all)
+                .await
+                .is_ok_and(|permits| permits.is_ok()));
+        });
     }
 
     #[test]

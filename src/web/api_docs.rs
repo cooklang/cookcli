@@ -2235,7 +2235,7 @@ fn search_and_stats() -> ApiSection {
                  q`), not the page's usual JSON error envelope — the same shape as the \
                  `scale` parameter's failure mode on `GET /api/recipes/{*path}`. A present but \
                  empty `q=` is not rejected, though: it matches everything and returns the \
-                 whole collection.",
+                 whole collection. A `q` of more than 200 characters is refused with a 400.",
             )
             .params(vec![param(
                 "q",

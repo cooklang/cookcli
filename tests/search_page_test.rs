@@ -183,6 +183,52 @@ async fn an_empty_query_goes_back_to_the_recipes() {
 }
 
 #[tokio::test]
+async fn a_query_past_the_limit_is_refused() {
+    let server = start_server(&["--recipes-only"]).await;
+    let one_word = "e".repeat(201);
+    let many_words = vec!["e"; 1000].join("+");
+    for query in [one_word, many_words] {
+        let (status, html) = get(&server, &format!("/search?q={query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "/search?q={query}");
+        assert!(html.contains("The search is too long"), "{html}");
+
+        let (status, body) = get(&server, &format!("/api/search?q={query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "/api/search?q={query}");
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap()
+                .contains("The search is too long"),
+            "{body}"
+        );
+    }
+}
+
+/// Pasting a sentence is a normal search, however many words it has.
+#[tokio::test]
+async fn a_sentence_pasted_from_a_recipe_finds_it() {
+    let server = start_server(&[]).await;
+    let step = "Put a lid on the pot and let it sit for an hour or so, then stir in the oil, \
+                add salt to taste, and eat it hot with a bit of rye or, if you are out of it, \
+                a few big oat buns on the side.";
+    assert!(step.chars().count() <= 200);
+    std::fs::write(server.dir.path().join("recipes/Stew.cook"), step).unwrap();
+
+    let query = step.replace(' ', "+");
+    let (status, html) = get(&server, &format!("/search?q={query}")).await;
+    assert_eq!(status, StatusCode::OK, "{html}");
+    assert_eq!(html.matches(r#"class="recipe-card""#).count(), 1, "{html}");
+    assert!(html.contains(r#"href="/recipe/Stew.cook""#), "{html}");
+
+    let (status, body) = get(&server, &format!("/api/search?q={query}")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let hits: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap();
+    assert_eq!(hits.len(), 1, "{body}");
+    assert_eq!(hits[0]["path"], "Stew.cook");
+}
+
+#[tokio::test]
 async fn the_query_is_shown_as_text() {
     let server = start_server(&[]).await;
     let (_, html) = get(&server, "/search?q=%3Cb%3Eleek").await;

@@ -56,6 +56,7 @@ mod lsp_bridge;
 mod plan_text;
 mod private_paths;
 mod rename;
+mod search;
 mod shopping_list_watcher;
 mod static_files;
 mod title_image;

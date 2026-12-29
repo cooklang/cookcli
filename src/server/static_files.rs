@@ -6,6 +6,7 @@
 //! handed anyone `.git/config`, `.env`, `config/pantry.conf` and the shopping
 //! list, sign-in or not (#658).
 
+use crate::server::handlers::common::is_request_path;
 use crate::server::AppState;
 use crate::util::inside_collection;
 use axum::{
@@ -25,13 +26,17 @@ const PICTURES: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "avif"];
 /// It is percent-decoded first, as `ServeDir` does, so `%2Egit` is `.git` and
 /// `%2F` separates folders. No folder or file name may start with `.`, and the
 /// file must be a picture.
+///
+/// Every name has to be an [`is_request_path`] by itself, since [`inside`]
+/// joins them one by one.
 pub fn serves(path: &str) -> bool {
     let Ok(path) = urlencoding::decode(path) else {
         return false;
     };
     // Empty after a trailing `/`: a folder.
     let file = path.rsplit('/').next().unwrap_or_default();
-    path.split('/').all(|name| !name.starts_with('.'))
+    path.split('/')
+        .all(|name| name.is_empty() || is_request_path(name))
         && file.rsplit_once('.').is_some_and(|(_, extension)| {
             PICTURES
                 .iter()
@@ -85,6 +90,8 @@ mod tests {
             "/50%25%20%231%3F/Tart%27s.png",
             "/a.gif",
             "/a.avif",
+            // A picture in a folder on Windows, a `\` in its name elsewhere.
+            "/Mains%5CSoup.jpg",
         ] {
             assert!(serves(path), "{path}");
         }
@@ -123,6 +130,26 @@ mod tests {
             "/%FF.jpg",
         ] {
             assert!(!serves(path), "{path}");
+        }
+    }
+
+    /// These only mean something on Windows; elsewhere they are plain names.
+    #[test]
+    fn refuses_windows_paths_that_leave_the_directory() {
+        for path in [
+            "/%5C%5C127.0.0.1%5Cshare%5Cx.jpg",
+            "%5C%5C127.0.0.1%5Cshare%5Cx.jpg",
+            "/Mains/%5C%5C127.0.0.1%5Cshare%5Cx.jpg",
+            "/%5C%5C127.0.0.1%5Cshare/x.jpg",
+            "/%5C%5C%3F%5CUNC%5C127.0.0.1%5Cshare%5Cx.jpg",
+            "/%5Cx.jpg",
+            "/C:%5Cx.jpg",
+            "/C:/x.jpg",
+            "/Mains/C:x.jpg",
+            "/Mains%5C..%5C..%5Cx.jpg",
+            "/Mains%5C.cache%5CSoup.jpg",
+        ] {
+            assert_eq!(serves(path), cfg!(not(windows)), "{path}");
         }
     }
 }

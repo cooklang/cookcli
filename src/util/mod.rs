@@ -264,24 +264,35 @@ pub fn get_recipe(base_path: &Utf8Path, name: &str) -> Result<RecipeEntry> {
 
 /// `path` canonicalized, or, when it does not exist yet, its nearest existing
 /// ancestor canonicalized with the rest appended.
+///
+/// Nothing is below a folder that is missing, so the nearest existing one is
+/// found by bisection.
 pub fn canonical_or_nearest(path: &Utf8Path) -> Utf8PathBuf {
-    let mut missing = Vec::new();
-    let mut current = path;
-    loop {
-        if let Ok(canonical) = current.canonicalize_utf8() {
-            return missing
-                .iter()
-                .rev()
-                .fold(canonical, |acc: Utf8PathBuf, part| acc.join(part));
-        }
-        match (current.parent(), current.file_name()) {
-            (Some(parent), Some(name)) => {
-                missing.push(name);
-                current = parent;
-            }
-            _ => return path.to_path_buf(),
-        }
+    if let Ok(canonical) = path.canonicalize_utf8() {
+        return canonical;
     }
+
+    // `path` and the folders above it, deepest first.
+    let mut chain = vec![path];
+    let mut current = path;
+    while let (Some(parent), Some(_)) = (current.parent(), current.file_name()) {
+        chain.push(parent);
+        current = parent;
+    }
+
+    let nearest = chain.partition_point(|dir| match dir.canonicalize() {
+        Ok(_) => false,
+        // Windows can refuse to open a folder that exists and still open what
+        // is inside it, so there a refusal does not mean it is missing.
+        Err(e) => !(cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied),
+    });
+    chain[nearest..]
+        .iter()
+        .find_map(|dir| {
+            let canonical = dir.canonicalize_utf8().ok()?;
+            Some(canonical.join(path.strip_prefix(dir).ok()?))
+        })
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 /// Whether `path` stays inside `base` once links are followed. `path` need
@@ -360,6 +371,82 @@ mod tests {
             split_recipe_name_and_scaling_factor("recipe.cook:abc"),
             None
         );
+    }
+
+    /// What `canonical_or_nearest` has to answer, asking about one folder after
+    /// the other.
+    fn nearest_one_by_one(path: &Utf8Path) -> Utf8PathBuf {
+        let mut missing = Vec::new();
+        let mut current = path;
+        loop {
+            if let Ok(canonical) = current.canonicalize_utf8() {
+                return missing
+                    .iter()
+                    .rev()
+                    .fold(canonical, |acc: Utf8PathBuf, part| acc.join(part));
+            }
+            match (current.parent(), current.file_name()) {
+                (Some(parent), Some(name)) => {
+                    missing.push(name);
+                    current = parent;
+                }
+                _ => return path.to_path_buf(),
+            }
+        }
+    }
+
+    #[test]
+    fn nearest_existing_folder_is_found_at_any_depth() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = Utf8Path::from_path(dir.path()).unwrap();
+        std::fs::create_dir_all(base.join("a/b/c")).unwrap();
+
+        for existing in ["", "a", "a/b", "a/b/c"] {
+            for missing in 0..12 {
+                let path = base.join(existing).join("x/".repeat(missing));
+                let nearest = canonical_or_nearest(&path);
+                assert_eq!(nearest, nearest_one_by_one(&path), "{path}");
+                assert!(inside_collection(base, &path), "{path}");
+            }
+        }
+
+        let nowhere = Utf8Path::new("no-such-folder/x/y");
+        assert_eq!(canonical_or_nearest(nowhere), nowhere);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_out_is_followed_however_much_is_missing_below_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(dir.path()).unwrap();
+        let base = root.join("recipes");
+        std::fs::create_dir_all(base.join("Mains")).unwrap();
+        std::fs::create_dir_all(root.join("outside/Deep")).unwrap();
+        std::os::unix::fs::symlink(root.join("outside"), base.join("Mains/Link")).unwrap();
+
+        for linked in ["Mains/Link", "Mains/Link/Deep", "Mains/./Link//Deep"] {
+            for missing in (0..12).chain([5_000]) {
+                let path = base.join(linked).join("x/".repeat(missing));
+                assert!(!inside_collection(&base, &path), "{linked}, {missing}");
+            }
+        }
+    }
+
+    /// The limit is far above what the check takes, so a slow machine does not
+    /// fail it.
+    #[test]
+    fn a_very_deep_path_is_checked_quickly() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = Utf8Path::from_path(dir.path()).unwrap();
+        let deep = "a/".repeat(500_000);
+
+        let start = std::time::Instant::now();
+        let nearest = canonical_or_nearest(&base.join(&deep));
+        let took = start.elapsed();
+
+        // Not `assert_eq!`: it would print both megabyte-long paths.
+        assert!(nearest == base.canonicalize_utf8().unwrap().join(&deep));
+        assert!(took < std::time::Duration::from_secs(10), "took {took:?}");
     }
 
     /// A collection with a recipe one folder down, as in #783.
