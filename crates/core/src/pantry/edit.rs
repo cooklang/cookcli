@@ -33,7 +33,7 @@
 //! top-level entries and every other name addresses `[that_table]`.
 
 use crate::CoreError;
-use toml_edit::{DocumentMut, InlineTable, Item, Table, Value};
+use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike, Value};
 
 /// The section name that addresses the entries above the first `[header]`.
 ///
@@ -184,12 +184,13 @@ pub(super) fn name_taken_differently(
     }
 }
 
-/// The table holding `section`'s items, if it is there.
-fn section_entries<'a>(doc: &'a DocumentMut, section: &str) -> Option<&'a Table> {
+/// The table holding `section`'s items, if it is there, whether it is written
+/// as `[fridge]` or inline as `fridge = { … }`.
+fn section_entries<'a>(doc: &'a DocumentMut, section: &str) -> Option<&'a dyn TableLike> {
     if section == GENERAL {
         Some(doc.as_table())
     } else {
-        doc.get(section).and_then(Item::as_table)
+        doc.get(section).and_then(Item::as_table_like)
     }
 }
 
