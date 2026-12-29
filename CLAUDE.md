@@ -181,6 +181,8 @@ Configuration search order:
   touched), `data-dirty` while a page holds changes it has not sent, or
   `CookUnsaved.watch(fn)`. A page that moves on by itself after saving uses
   `CookUnsaved.leave(url)` / `CookUnsaved.reload()` instead of `location`
+- Linking to cook.md takes `server::local::MayLink`: an admin, or without a
+  users file a direct request from this computer.
 - Every handler that changes something takes `Extension<Viewer>` and, once
   the change succeeded, calls `server::activity::record` — one stdout line
   saying who did what. Quote request text with `activity::quoted` /

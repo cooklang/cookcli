@@ -2383,7 +2383,9 @@ fn sync() -> ApiSection {
          (`include_str!`), they are documented unconditionally rather than silently \
          disappearing from this page in a build that lacks the feature. Authentication uses \
          an OAuth device-code flow: start a login, show the user the code, then poll status \
-         until it completes.",
+         until it completes. With sign-in on, all of this takes an admin. Without it, the \
+         `POST`s take a request sent directly from the computer the server runs on, and \
+         answer `403` to any other, or to one passed on by a reverse proxy.",
         vec![
             ep(
                 "GET",
@@ -2394,6 +2396,7 @@ fn sync() -> ApiSection {
                  pending login expires. A page on another site gets `403` unless its origin is \
                  named with `--cors-origin`; `--cors-origin '*'` is not enough, because a page \
                  that read the pending `user_code` could approve it with its own account. \
+                 `email` and `pending_login` are `null` for whoever may not start a login. \
                  Captured live against a fresh server with no session.",
             )
             .requires("sync")
@@ -2449,7 +2452,7 @@ fn sync() -> ApiSection {
                 "POST",
                 "/api/sync/logout",
                 "Sign out and stop syncing",
-                "Clears the stored session and halts the background sync task. Always \
+                "Clears the stored session and halts the background sync task. Then \
                  responds `200` with `{\"ok\": true}`, even when no session exists — captured \
                  live against a fresh server with no session file. Takes no request body.",
             )

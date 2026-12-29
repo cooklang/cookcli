@@ -53,6 +53,7 @@ mod connections;
 mod cors;
 mod fs_atomic;
 mod handlers;
+mod local;
 mod lsp_bridge;
 mod plan_text;
 mod private_paths;

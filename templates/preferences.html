@@ -114,7 +114,9 @@
         <div class="card p-6">
             <h2 class="text-title font-semibold mb-3 text-text">CookCloud Sync</h2>
             <div id="sync-section">
-                {% if sync_logged_in %}
+                {% if !sync_may_link %}
+                <p class="text-sm text-muted">{% if sync_logged_in %}Recipes sync with CookCloud.{% else %}Not set up.{% endif %} To change this, open this page on the computer the server runs on, or add a user with <code>cook server user add &lt;name&gt;</code> and sign in.</p>
+                {% else if sync_logged_in %}
                 <div class="flex items-center justify-between">
                     <div>
                         <p class="text-sm">
@@ -272,7 +274,7 @@
         window.location.reload();
     }
 
-    {% if sync_enabled %}
+    {% if sync_enabled && sync_may_link %}
     let pollHandle = null;
     let countdownHandle = null;
 

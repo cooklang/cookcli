@@ -985,6 +985,9 @@ pub struct PreferencesTemplate {
     pub version: String,
     pub tr: Tr,
     pub sync_enabled: bool,
+    /// Whether this visitor may link or unlink the server; see
+    /// `server::local::MayLink`.
+    pub sync_may_link: bool,
     pub sync_logged_in: bool,
     pub sync_email: Option<String>,
     pub sync_syncing: bool,

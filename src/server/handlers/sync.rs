@@ -1,4 +1,5 @@
 use crate::server::cors::TrustedOrigin;
+use crate::server::local::MayLink;
 use crate::server::{activity, AppState};
 use crate::sync::{self, device_flow, PendingDeviceFlow, SyncSession};
 use crate::web::viewer::Viewer;
@@ -36,13 +37,20 @@ pub struct SyncStatusResponse {
 /// Only for the server's own pages and named origins, even under
 /// `--cors-origin '*'`: whoever reads `pending_login.user_code` can approve it
 /// with their own cook.md account.
+///
+/// For the same reason the code, and the account's name with it, are left out
+/// for whoever may not link the server.
 pub async fn sync_status(
     _origin: TrustedOrigin,
+    MayLink(may_link): MayLink,
     State(state): State<Arc<AppState>>,
 ) -> Json<SyncStatusResponse> {
     let (logged_in, email, syncing, reason) = state.sync_status().await;
+    let email = email.filter(|_| may_link);
 
-    let pending_login = {
+    let pending_login = if !may_link {
+        None
+    } else {
         let guard = state.pending_device_flow.lock().await;
         guard.as_ref().map(|p| PendingLogin {
             user_code: p.user_code.clone(),
@@ -72,10 +80,25 @@ pub struct LoginResponse {
     pub expires_in_secs: u64,
 }
 
+fn refuse_unless(MayLink(may_link): MayLink) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+    if may_link {
+        return Ok(());
+    }
+    Err((
+        StatusCode::FORBIDDEN,
+        Json(serde_json::json!({
+            "error": "This can only be changed on the computer the server runs on, \
+                      or by a signed-in admin."
+        })),
+    ))
+}
+
 pub async fn sync_login(
+    may_link: MayLink,
     State(state): State<Arc<AppState>>,
     Extension(viewer): Extension<Viewer>,
 ) -> Result<Json<LoginResponse>, (StatusCode, Json<serde_json::Value>)> {
+    refuse_unless(may_link)?;
     if state.sync_session.lock().unwrap().is_some() {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -168,23 +191,27 @@ pub async fn sync_login(
 }
 
 pub async fn sync_cancel_login(
+    may_link: MayLink,
     State(state): State<Arc<AppState>>,
     Extension(viewer): Extension<Viewer>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    refuse_unless(may_link)?;
     let mut guard = state.pending_device_flow.lock().await;
     if let Some(p) = guard.take() {
         p.cancel.cancel();
         activity::record(&viewer, "cancelled linking this server to cook.md");
-        Json(serde_json::json!({ "cancelled": true }))
+        Ok(Json(serde_json::json!({ "cancelled": true })))
     } else {
-        Json(serde_json::json!({ "cancelled": false }))
+        Ok(Json(serde_json::json!({ "cancelled": false })))
     }
 }
 
 pub async fn sync_logout(
+    may_link: MayLink,
     State(state): State<Arc<AppState>>,
     Extension(viewer): Extension<Viewer>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    refuse_unless(may_link)?;
     if let Some(p) = state.pending_device_flow.lock().await.take() {
         p.cancel.cancel();
     }

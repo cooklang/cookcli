@@ -1472,13 +1472,13 @@ Upgrades to a websocket (verified: a plain WebSocket handshake against this path
 
 ## Sync
 
-Sign in to Cook Cloud and sync recipes across devices (Cook Basic). These four endpoints exist only when CookCLI is built with the `sync` feature, which is on by default — the badge on each entry marks that. Because the router is read as source text (`include_str!`), they are documented unconditionally rather than silently disappearing from this page in a build that lacks the feature. Authentication uses an OAuth device-code flow: start a login, show the user the code, then poll status until it completes.
+Sign in to Cook Cloud and sync recipes across devices (Cook Basic). These four endpoints exist only when CookCLI is built with the `sync` feature, which is on by default — the badge on each entry marks that. Because the router is read as source text (`include_str!`), they are documented unconditionally rather than silently disappearing from this page in a build that lacks the feature. Authentication uses an OAuth device-code flow: start a login, show the user the code, then poll status until it completes. With sign-in on, all of this takes an admin. Without it, the `POST`s take a request sent directly from the computer the server runs on, and answer `403` to any other, or to one passed on by a reverse proxy.
 
 ### `GET /api/sync/status`
 
 Current sync and login state *(requires a build with the `sync` feature)*
 
-`pending_login` is non-null while a device-code login is in progress; poll this endpoint to detect completion. `expires_in_secs` counts down to when the pending login expires. A page on another site gets `403` unless its origin is named with `--cors-origin`; `--cors-origin '*'` is not enough, because a page that read the pending `user_code` could approve it with its own account. Captured live against a fresh server with no session.
+`pending_login` is non-null while a device-code login is in progress; poll this endpoint to detect completion. `expires_in_secs` counts down to when the pending login expires. A page on another site gets `403` unless its origin is named with `--cors-origin`; `--cors-origin '*'` is not enough, because a page that read the pending `user_code` could approve it with its own account. `email` and `pending_login` are `null` for whoever may not start a login. Captured live against a fresh server with no session.
 
 Response:
 
@@ -1524,7 +1524,7 @@ Response:
 
 Sign out and stop syncing *(requires a build with the `sync` feature)*
 
-Clears the stored session and halts the background sync task. Always responds `200` with `{"ok": true}`, even when no session exists — captured live against a fresh server with no session file. Takes no request body.
+Clears the stored session and halts the background sync task. Then responds `200` with `{"ok": true}`, even when no session exists — captured live against a fresh server with no session file. Takes no request body.
 
 Response:
 

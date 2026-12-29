@@ -1811,3 +1811,68 @@ async fn behind_a_proxy_only_the_failing_visitor_waits() {
     let resp = sign_in_for(&server, "192.0.2.2", "alice", "secret").await;
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
 }
+
+// --- Linking to cook.md -------------------------------------------------------
+
+/// Without users, linking takes the computer the server runs on. `login` is
+/// only sent where it is refused: elsewhere it would call cook.md.
+#[cfg(feature = "sync")]
+#[tokio::test]
+async fn without_users_only_this_computer_links_the_server() {
+    let server = start(Fixture::new(), &[], &[]).await;
+    let post = |path: &str| client().post(server.url(path));
+
+    for path in ["/api/sync/logout", "/api/sync/cancel_login"] {
+        let resp = post(path).send().await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "{path}");
+    }
+    let page = get_page(&server, "/preferences", None)
+        .await
+        .text()
+        .await
+        .unwrap();
+    assert!(page.contains("sync-login-btn"));
+
+    // Through a reverse proxy on this computer.
+    for path in [
+        "/api/sync/login",
+        "/api/sync/logout",
+        "/api/sync/cancel_login",
+    ] {
+        let resp = post(path)
+            .header("x-forwarded-for", "127.0.0.1")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN, "{path}");
+    }
+    let page = client()
+        .get(server.url("/preferences"))
+        .header("x-forwarded-for", "192.0.2.1")
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(!page.contains("sync-login-btn"));
+    assert!(!page.contains("syncLogin"));
+}
+
+/// With users the role decides, wherever the request comes from.
+#[cfg(feature = "sync")]
+#[tokio::test]
+async fn a_signed_in_admin_links_the_server_from_anywhere() {
+    let fixture = Fixture::new();
+    fixture.write_users(&[("alice", "secret")]);
+    let server = start(fixture, &["--behind-proxy"], &[]).await;
+    let cookie = session_cookie(&sign_in(&server, "alice", "secret", "/").await);
+    let resp = client()
+        .post(server.url("/api/sync/logout"))
+        .header("x-forwarded-for", "192.0.2.1")
+        .header(COOKIE, cookie)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+}

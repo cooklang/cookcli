@@ -1388,6 +1388,7 @@ async fn aisles_page(
 /// answers only the server's own pages and named origins.
 async fn preferences_page(
     _origin: super::cors::TrustedOrigin,
+    super::local::MayLink(may_link): super::local::MayLink,
     State(state): State<Arc<AppState>>,
     Extension(lang): Extension<LanguageIdentifier>,
     Extension(features): Extension<FeatureFlags>,
@@ -1399,7 +1400,7 @@ async fn preferences_page(
     #[cfg(feature = "sync")]
     let (sync_logged_in, sync_email, sync_syncing) = if sync_enabled {
         let (logged_in, email, syncing, _reason) = state.sync_status().await;
-        (logged_in, email, syncing)
+        (logged_in, email.filter(|_| may_link), syncing)
     } else {
         (false, None, false)
     };
@@ -1454,6 +1455,7 @@ async fn preferences_page(
         version: format!("{} - in food we trust", env!("CARGO_PKG_VERSION")),
         tr,
         sync_enabled,
+        sync_may_link: may_link,
         sync_logged_in,
         sync_email,
         sync_syncing,
