@@ -1471,6 +1471,31 @@ fn add_refuses_a_section_named_like_an_array_of_tables() {
     assert_eq!(read_back(&ctx), pantry, "the section must be untouched");
 }
 
+/// A section can be written inline too, and `add` must see the items in it
+/// rather than write over them.
+#[test]
+fn add_refuses_an_item_an_inline_section_already_holds() {
+    let pantry = "fridge = { milk = \"1%l\", eggs = \"12\" }\n";
+    let (_dir, ctx) = planted(pantry);
+
+    match add(
+        &ctx,
+        AddRequest {
+            section: "fridge".to_string(),
+            name: "milk".to_string(),
+            quantity: Some("3%l".to_string()),
+            ..Default::default()
+        },
+    ) {
+        Err(CoreError::PantryEdit { message }) => {
+            assert_eq!(message, "item 'milk' already exists in section 'fridge'")
+        }
+        other => panic!("expected PantryEdit, got {:?}", other.map(|o| o.value)),
+    }
+
+    assert_eq!(read_back(&ctx), pantry, "the item must be untouched");
+}
+
 /// Item names are compared exactly too, so `Flour` and `flour` are two items
 /// in one section rather than a clash. TOML keeps them apart as keys, so this
 /// survives a round trip.
@@ -1599,6 +1624,23 @@ fn remove_takes_the_item_out_and_leaves_the_rest() {
     let written = read_back(&ctx);
     assert!(!written.contains("flour"), "{written}");
     assert!(written.contains("sugar"), "{written}");
+}
+
+#[test]
+fn remove_takes_an_item_out_of_an_inline_section() {
+    let (_dir, ctx) = planted("fridge = { milk = \"1%l\", eggs = \"12\" }\n");
+
+    let contents = remove(
+        &ctx,
+        RemoveRequest {
+            section: "fridge".to_string(),
+            name: "milk".to_string(),
+        },
+    )
+    .expect("removes")
+    .into_value();
+
+    assert_eq!(names(&contents.sections[0].items), ["eggs"]);
 }
 
 #[test]
@@ -2109,6 +2151,27 @@ fn update_changes_the_item_in_the_section_it_names() {
     assert_eq!(
         quantities,
         [("dairy", Some("1%l")), ("freezer", Some("9%l"))]
+    );
+}
+
+#[test]
+fn update_changes_an_item_in_an_inline_section() {
+    let (_dir, ctx) = planted("fridge = { milk = \"1%l\", eggs = \"12\" }\n");
+
+    update(
+        &ctx,
+        UpdateRequest {
+            section: "fridge".to_string(),
+            name: "milk".to_string(),
+            quantity: Some("3%l".to_string()),
+            ..Default::default()
+        },
+    )
+    .expect("updates");
+
+    assert_eq!(
+        read_back(&ctx),
+        "fridge = { milk = \"3%l\", eggs = \"12\" }\n"
     );
 }
 
