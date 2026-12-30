@@ -21,7 +21,7 @@
     </div>
 
     <!-- Main content area with shopping list -->
-    <div class="flex-1">
+    <div class="flex-1 min-w-0">
         <div id="error-banner" class="hidden mb-4 card p-4 border-l-[3px] border-l-danger bg-danger-soft">
             <div class="flex items-start gap-3">
                 <div class="shrink-0 text-danger">
@@ -62,7 +62,7 @@
              below them re-renders. -->
         <div id="shopping-list-header" class="hidden flex-wrap items-center justify-between gap-3 mb-4">
             <h1 class="text-display font-bold text-text">{{ tr.t("shopping-title") }}</h1>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 <!-- Split button: the left half copies, the right half opens the
                      checkboxes that decide what the copied text contains. -->
                 <div id="copy-list-group" class="hidden relative">
@@ -858,20 +858,20 @@ function displayShoppingList(data) {
                         const itemId = `item-${categoryIndex}-${itemIndex}`;
                         return `
                         <li class="flex items-center justify-between py-2 px-3 hover:bg-sunk rounded-[var(--radius-control)]">
-                            <div class="flex items-center flex-1">
+                            <div class="flex items-center flex-1 min-w-0">
                                 <input type="checkbox"
                                     id="${itemId}"
-                                    class="list-checkbox accent-[var(--accent)] mr-3"
+                                    class="list-checkbox accent-[var(--accent)] mr-3 shrink-0"
                                     ${window.__CAN_EDIT_LISTS__ ? '' : 'disabled'}
                                     data-action="toggle-item"
                                     data-ingredient-name="${escHtml(item.name)}">
-                                <label for="${itemId}" class="cursor-pointer flex-1">
+                                <label for="${itemId}" class="cursor-pointer flex-1 min-w-0 wrap-anywhere">
                                     <span class="item-name">${escHtml(item.name)}</span>
                                     ${item.optional ? `<span class="italic text-muted ml-1">${escHtml(OPTIONAL_LABEL)}</span>` : ''}
                                 </label>
                                 ${category.category === 'other' ? assignAisleSelect(item.name) : ''}
                             </div>
-                            <span class="text-muted ml-4">
+                            <span class="text-muted ml-4 text-right">
                                 ${escHtml(formatQuantities(item.quantities))}
                             </span>
                         </li>
