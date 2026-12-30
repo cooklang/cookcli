@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.45.0](https://github.com/cooklang/cookcli/compare/v0.44.0...v0.45.0) (2026-12-30)
+
+
+### Features
+
+* **i18n:** add Turkish (tr-TR) UI locale ([#947](https://github.com/cooklang/cookcli/issues/947)) ([c79221c](https://github.com/cooklang/cookcli/commit/c79221cd2fd313f4b262a061c81304795c1cd96f))
+* **server:** limit repeated sign-ins and idle connections ([723ada1](https://github.com/cooklang/cookcli/commit/723ada1047d0a1e6ee1428ba2ede612da4471ac9))
+* **server:** make room when many connections are open ([6dc670b](https://github.com/cooklang/cookcli/commit/6dc670b3bda3cd1006cd9a788c9cb466b994208e))
+* **sync:** link cook.md from the server's own computer ([a05b58b](https://github.com/cooklang/cookcli/commit/a05b58b677ea9ba01c7a3da58b8c94208aa644c9))
+
+
+### Bug Fixes
+
+* **pantry:** see the items of a section written inline ([#948](https://github.com/cooklang/cookcli/issues/948)) ([ea738e5](https://github.com/cooklang/cookcli/commit/ea738e59edb6b2bc4b1e230fe36acf176434ecd9))
+* **server:** stricter path, search and startup checks ([f858979](https://github.com/cooklang/cookcli/commit/f858979fee3b9f231f18fd3187406b49826930d5))
+* **web:** keep buttons, titles and ingredient names on a small phone's screen ([#950](https://github.com/cooklang/cookcli/issues/950)) ([6b8bbd1](https://github.com/cooklang/cookcli/commit/6b8bbd11798473c670509e3613ec5f00114ab4a1))
+* **web:** keep the nutrition ring inside its box and tell its slices apart ([#949](https://github.com/cooklang/cookcli/issues/949)) ([bc56456](https://github.com/cooklang/cookcli/commit/bc56456c4e14967d1cc6ae81f516a61161551753))
+
 ## [0.44.0](https://github.com/cooklang/cookcli/compare/v0.43.1...v0.44.0) (2026-12-28)
 
 
