@@ -55,10 +55,12 @@
     --cool:          #0b6b63;   /* "no threshold": turquoise, 5.6:1 on --cool-soft */
     --cool-soft:     #d9f0ee;
     /* The donut and the macros take the colours of the food families: fats blue,
-       carbohydrates orange, proteins violet. */
+       carbohydrates orange, proteins raspberry. Checked as a set for colour-vision
+       deficiencies (every pair, since all three meet on the ring) and for 3:1
+       against the surface; the dark theme steps the same hues for its surface. */
     --macro-fat:     #3b6fc4;
     --macro-carb:    #d9730d;
-    --macro-prot:    #7c4dcc;
+    --macro-prot:    #c2477a;
     /* "Medium" on the nutrition cards: amber, as in the traffic-light scheme, so it
        is never mistaken for the red of "high". */
     --warn:          #c98a00;
@@ -111,9 +113,9 @@
     --inactive:      #8f8880;
     --cool:          #4fd1c5;
     --cool-soft:     #0f2a29;
-    --macro-fat:     #7aa2ff;
-    --macro-carb:    #f08a24;
-    --macro-prot:    #b794f6;
+    --macro-fat:     #4a8ae0;
+    --macro-carb:    #d27416;
+    --macro-prot:    #d4558a;
     --warn:          #f2c14e;
     --warn-text:     #f2c14e;
     --warn-soft:     #2f2610;

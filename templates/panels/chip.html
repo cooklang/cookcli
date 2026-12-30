@@ -6,7 +6,7 @@
         <span class="family-chip-main">
             {% match link.ring %}
             {% when Some with (arcs) %}
-            <svg class="family-chip-ring" viewBox="0 0 36 36" aria-hidden="true">{% for arc in arcs %}<circle class="nutri-arc nutri-arc-{{ arc.kind }}" cx="18" cy="18" r="15.9155" fill="none" stroke-width="7" stroke-dasharray="{{ arc.dasharray }}" stroke-dashoffset="{{ arc.dashoffset }}"/>{% endfor %}</svg>
+            <svg class="family-chip-ring" viewBox="-2 -2 40 40" aria-hidden="true">{% for arc in arcs %}<circle class="nutri-arc nutri-arc-{{ arc.kind }}" cx="18" cy="18" r="15.9155" fill="none" stroke-width="7" stroke-dasharray="{{ arc.dasharray }}" stroke-dashoffset="{{ arc.dashoffset }}"/>{% endfor %}</svg>
             {% when None %}
             {% endmatch %}
             <span><span class="sr-only">{{ link.title }}: </span>{% match link.kcal %}{% when Some with (kcal) %}<b>{{ kcal }}</b> kcal{% when None %}{{ link.title }}{% endmatch %}</span>
@@ -26,7 +26,7 @@
         <div class="family-chip-tip-body">
             {% match link.ring %}
             {% when Some with (arcs) %}
-            <svg class="family-chip-tip-ring" viewBox="0 0 36 36" aria-hidden="true">{% for arc in arcs %}<circle class="nutri-arc nutri-arc-{{ arc.kind }}" cx="18" cy="18" r="15.9155" fill="none" stroke-width="6" stroke-dasharray="{{ arc.dasharray }}" stroke-dashoffset="{{ arc.dashoffset }}"/>{% endfor %}</svg>
+            <svg class="family-chip-tip-ring" viewBox="-2 -2 40 40" aria-hidden="true">{% for arc in arcs %}<circle class="nutri-arc nutri-arc-{{ arc.kind }}" cx="18" cy="18" r="15.9155" fill="none" stroke-width="6" stroke-dasharray="{{ arc.dasharray }}" stroke-dashoffset="{{ arc.dashoffset }}"/>{% endfor %}</svg>
             {% when None %}
             {% endmatch %}
             <div class="family-chip-tip-macros">

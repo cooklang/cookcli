@@ -1180,8 +1180,10 @@
     .nutri-cols { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem 1.75rem; }
     .nutri-macros { flex: 0 0 auto; }
 
-    /* The donut: arcs on a circle of circumference 100, from the top. */
-    .nutri-ring { position: relative; width: 6.5rem; height: 6.5rem; flex: none; }
+    /* The donut: arcs on a circle of circumference 100, from the top, a small gap
+       between them. The viewBox leaves room around the circle for the stroke (the
+       highlighted one included), so it is never cut at the edge. */
+    .nutri-ring { position: relative; width: 7rem; height: 7rem; flex: none; }
     .nutri-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
     .nutri-ring-mid {
         position: absolute; inset: 0; display: flex; flex-direction: column;
@@ -1444,7 +1446,7 @@
         .nutri-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem 1rem; align-items: center; }
         .nutri-side, .nutri-cols { display: contents; }
         .nutri-cards, .nutri-legend, .nutri-foot, .nutri-notes { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
-        .nutri-ring { width: 5.75rem; height: 5.75rem; }
+        .nutri-ring { width: 6.25rem; height: 6.25rem; }
         .nutri-ring-mid b { font-size: 1.3rem; }
         .nutri-macros > :is(li, div) { gap: .625rem; }
         .nutri-macros > :is(li, div) > span { min-width: 4.25rem; }
@@ -1454,7 +1456,7 @@
     /* A very narrow phone: a smaller donut and a label that takes only the room it needs,
        so "48,4 g · 96 %" still fits on one line. */
     @media (max-width: 23rem) {
-        .nutri-ring { width: 4.75rem; height: 4.75rem; }
+        .nutri-ring { width: 5.25rem; height: 5.25rem; }
         .nutri-ring-mid b { font-size: 1.1rem; }
         .nutri-top { gap: .75rem .75rem; }
         .nutri-macros > :is(li, div) { gap: .5rem; }

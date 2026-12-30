@@ -9,7 +9,7 @@
             {% match panel.ring %}
             {% when Some with (arcs) %}
             <div class="nutri-ring" role="img" aria-label="{% match panel.kcal_total %}{% when Some with (kcal) %}{{ kcal }}{% when None %}{% endmatch %} kcal, {% if panel.per_serving_only %}{{ panel.per_serving_label }}{% else %}{{ panel.servings }} {{ tr.t("recipe-servings-label") }}{% endif %}">
-                <svg viewBox="0 0 36 36" aria-hidden="true">
+                <svg viewBox="-2 -2 40 40" aria-hidden="true">
                     {% for arc in arcs %}
                     <circle class="nutri-arc nutri-arc-{{ arc.kind }}" data-macro="{{ arc.kind }}" data-pick="{{ arc.kind }}" cx="18" cy="18" r="15.9155" fill="none" stroke-width="4.5"
                             stroke-dasharray="{{ arc.dasharray }}" stroke-dashoffset="{{ arc.dashoffset }}"/>
