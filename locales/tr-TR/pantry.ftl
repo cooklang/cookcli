@@ -1,0 +1,69 @@
+# Pantry
+pantry-title = Kilerdekiler
+pantry-intro = Evde ne var, nerede duruyor. Alışveriş listesi evde olanları dışarıda bırakır.
+pantry-unreadable = Kiler dosyası okunamadı
+pantry-empty = Kileriniz boş
+pantry-filters = Göster
+pantry-filter-all = Hepsi
+pantry-filter-low = Azalanlar
+pantry-filter-out = Bitenler
+pantry-filter-expiring = Tarihi yaklaşanlar
+pantry-filter-empty = Bu süzgece uyan ürün yok.
+pantry-stock-ok = Var
+pantry-expired = Tarihi geçmiş
+pantry-expires-today = Son günü bugün
+pantry-expires-in = { $count } gün içinde
+pantry-section = { $name }
+pantry-no-config = Kiler ayarları bulunamadı
+pantry-create-config = Evdekileri takip etmek için bir pantry.conf dosyası oluşturun
+pantry-configure = Kileri ayarla →
+pantry-manage = Kileri yönet
+
+# Pantry Item Fields
+pantry-item-name = Ürün Adı
+pantry-item-quantity = Miktar
+pantry-item-bought = Alındı:
+pantry-item-bought-date = Alındığı Tarih
+pantry-item-expire = Son tarih:
+pantry-item-expire-date = Son Kullanma Tarihi
+pantry-item-low = Az kaldı sınırı:
+pantry-item-low-threshold = Az Kaldı Sınırı
+pantry-placeholder-quantity = örneğin 500%g ya da 2%L
+pantry-placeholder-low = örneğin 100%g ya da 2
+
+# Pantry Actions
+pantry-add-item = Ürün Ekle
+pantry-add = Ekle
+pantry-edit-item = Ürünü düzenle
+pantry-remove-item = Ürünü kaldır
+pantry-remove-confirm = { $name }, { $section } bölümünden kaldırılsın mı?
+pantry-confirm-remove-template = %s, %s bölümünden kaldırılsın mı?
+pantry-mark-low = Az Kaldı Olarak İşaretle
+pantry-restock = Yeniden Dolduruldu
+pantry-save = Kaydet
+pantry-cancel = Vazgeç
+pantry-section-label = Bölüm
+pantry-section-required = Bölüme bir ad verin
+pantry-general-quantity-only = İlk bölümün üstündeki ürünlerin yalnız miktarı olabilir. Tarih ya da az kaldı sınırı vermek için ürünü bir bölüme taşıyın.
+pantry-section-freezer = Derin dondurucu
+pantry-section-fridge = Buzdolabı
+pantry-section-pantry = Kiler
+pantry-section-spices = Baharatlar
+pantry-section-general = Genel
+pantry-tab-items = Ürünler
+pantry-tab-text = Metin
+pantry-text-intro = Dosyayı doğrudan düzenleyin: önce bir [bölüm] satırı, sonra her satıra bir ürün. Ürün, ad = "miktar" ya da ad = {"{"} quantity = "…", bought = "…", expire = "…", low = "…" {"}"} biçiminde yazılır. # ile başlayan satırlar yorumdur.
+pantry-text-save = Dosyayı kaydet
+pantry-text-saved = Kaydedildi
+pantry-text-conflict = Siz düzenlerken kiler dosyası başka bir yerde değiştirildi. Metniniz duruyor; o değişikliğin yerine geçmesi için yeniden kaydedin.
+pantry-rename-section = Bölümü yeniden adlandır
+pantry-section-name = Bölüm adı
+pantry-failed-rename = Bölüm yeniden adlandırılamadı
+pantry-failed-save-file = Dosya kaydedilemedi
+pantry-optional = (isteğe bağlı)
+pantry-failed-add = Ürün eklenemedi
+pantry-item-name-required = Ürüne bir ad verin
+pantry-item-exists = %s, %s bölümünde zaten var
+pantry-section-name-taken = %s adında bir bölüm ya da ürün zaten var
+pantry-failed-update = Ürün güncellenemedi
+pantry-failed-remove = Ürün kaldırılamadı

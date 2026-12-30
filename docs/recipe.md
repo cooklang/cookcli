@@ -56,7 +56,7 @@ cook recipe "2 Day Plan.menu"
 
 ## Notes
 
-- The headings and labels (Ingredients, Steps, servings, ...) follow `--lang`, then the first of `LC_ALL`, `LC_MESSAGES` or `LANG` that is set, then the system locale, and fall back to en-US. Supported: en-US, de-DE, nl-NL, fr-FR, es-ES, eu-ES, sv-SE, it-IT, ja-JP, el-GR, zh-CN, cs-CZ, ar-SA; a bare code like `de` works too. The recipe text itself is not translated, and JSON, YAML, Cooklang and schema output stay the same in every language
+- The headings and labels (Ingredients, Steps, servings, ...) follow `--lang`, then the first of `LC_ALL`, `LC_MESSAGES` or `LANG` that is set, then the system locale, and fall back to en-US. Supported: en-US, de-DE, nl-NL, fr-FR, es-ES, eu-ES, sv-SE, it-IT, ja-JP, el-GR, zh-CN, cs-CZ, ar-SA, tr-TR; a bare code like `de` works too. The recipe text itself is not translated, and JSON, YAML, Cooklang and schema output stay the same in every language
 - The `.cook` extension is optional and added automatically
 - Scaling can use inline `:N` syntax or `--scale N` flag; inline takes precedence
 - Menu files (`.menu`) are supported and scaling applies to all referenced recipes
