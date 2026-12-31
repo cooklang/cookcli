@@ -247,7 +247,8 @@ pub struct PanelContext<'a> {
     /// recipe without `servings` or with a range such as `10-12`: its
     /// nutrition can only be shown per serving.
     pub servings: Option<(f64, f64)>,
-    /// The recipe's `weight:` metadata, when it has one.
+    /// The recipe's `weight:` metadata, when it has one. A nutrition without it may give the
+    /// weight of a serving itself.
     pub weight: Option<&'a serde_yaml::Value>,
     /// The standard that decides how nutrition is laid out and rated.
     pub standard: &'a crate::util::format::reference::Standard,
