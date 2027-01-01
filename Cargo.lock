@@ -685,7 +685,7 @@ dependencies = [
  "clap_complete",
  "console",
  "cookcli-core",
- "cooklang",
+ "cooklang 0.23.0",
  "cooklang-find",
  "cooklang-import",
  "cooklang-language-server",
@@ -754,7 +754,7 @@ dependencies = [
  "anstream",
  "camino",
  "chrono",
- "cooklang",
+ "cooklang 0.23.0",
  "cooklang-find",
  "cooklang-format",
  "cooklang-ingredient-parser",
@@ -828,6 +828,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "cooklang"
+version = "0.24.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41512af60fb3242a96c3ae084200bf1e057dc381824ae9c8b0e6c4fe6ea7451d"
+dependencies = [
+ "bitflags 2.13.0",
+ "codesnake",
+ "enum-map",
+ "finl_unicode",
+ "indexmap",
+ "serde",
+ "serde_yaml",
+ "smallvec",
+ "strum",
+ "thiserror",
+ "tracing",
+ "unicase",
+ "unicode-width 0.2.2",
+ "yansi",
+]
+
+[[package]]
 name = "cooklang-find"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -850,7 +872,7 @@ dependencies = [
  "anstream",
  "anstyle",
  "anstyle-yansi",
- "cooklang",
+ "cooklang 0.23.0",
  "humantime",
  "regex",
  "serde",
@@ -884,11 +906,11 @@ dependencies = [
 
 [[package]]
 name = "cooklang-ingredient-parser"
-version = "0.23.0"
+version = "0.24.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10e7f6824d673bd9b3bdb7688d18b554b9be4aaf0aa4208b2ec1efe3ec3d1312"
+checksum = "4cb1089e87a71bb7337927b809c7a33f207bcbe809384b6efc071b77908d0613"
 dependencies = [
- "cooklang",
+ "cooklang 0.24.3",
  "serde",
  "thiserror",
  "unicode-normalization",
@@ -901,7 +923,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "705b34488a8538e23f6f6934c9ecc105feefec9c2939a015a47593fe51395e4e"
 dependencies = [
  "anyhow",
- "cooklang",
+ "cooklang 0.23.0",
  "dashmap 6.2.1",
  "serde",
  "serde_json",
@@ -921,7 +943,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "facc671d8a09f7309cc5ddf6cb01292b4747dcf57f9964be3c876dc913f66328"
 dependencies = [
  "anyhow",
- "cooklang",
+ "cooklang 0.23.0",
  "cooklang-find",
  "minijinja",
  "serde",
