@@ -616,8 +616,9 @@ mod tests {
     /// What the table cannot read as an amount goes out as written, as before it (#914 review).
     #[test]
     fn a_value_that_is_not_an_amount_is_exported_as_written() {
-        let n = nutrition_of("fat: 9 grams fat\nprotein: 12 g per serving\ncalories: \"1,200\"");
-        assert_eq!(n["fatContent"], json!("9 grams fat"), "{n}");
+        let n =
+            nutrition_of("fat: 9 grams protein\nprotein: 12 g per serving\ncalories: \"1,200\"");
+        assert_eq!(n["fatContent"], json!("9 grams protein"), "{n}");
         assert_eq!(n["proteinContent"], json!("12 g per serving"), "{n}");
         assert_eq!(n["calories"], json!("1,200 calories"), "{n}");
         // a value that is an amount is still normalised
@@ -626,6 +627,17 @@ mod tests {
         assert_eq!(n["calories"], json!("250 calories"), "{n}");
         // nothing readable and nothing written: no block at all
         assert_eq!(nutrition_of("fat: [1, 2]"), Value::Null);
+    }
+
+    /// An amount followed by the name of its own nutrient goes out clean (#936).
+    #[test]
+    fn an_amount_named_after_its_nutrient_is_exported_clean() {
+        let n = nutrition_of(
+            "nutrition:\n  calories: 624 calories\n  fat: 25 grams fat\n  protein: 35 grams protein",
+        );
+        assert_eq!(n["calories"], json!("624 calories"), "{n}");
+        assert_eq!(n["fatContent"], json!("25.0 g"), "{n}");
+        assert_eq!(n["proteinContent"], json!("35.0 g"), "{n}");
     }
 
     /// A flat key such as `energy: low` need not be about nutrition, so it counts only when it holds

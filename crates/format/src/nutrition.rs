@@ -463,7 +463,7 @@ impl Nutrient {
     /// kind is converted (`0.4 g` of sodium is 400 mg). `None` when the value
     /// is not an amount of this nutrient.
     pub fn amount(&self, value: &Value) -> Option<f64> {
-        let (amount, unit) = amount_and_unit(value)?;
+        let (amount, unit) = amount_and_unit(value).or_else(|| self.named_amount(value))?;
         if unit.is_empty() || unit == self.default_unit {
             Some(amount)
         } else if self.energy {
@@ -471,6 +471,18 @@ impl Nutrient {
         } else {
             Some(to_micrograms(amount, &unit)? / to_micrograms(1.0, self.default_unit)?)
         }
+    }
+
+    /// An amount written with its unit and then the name of this nutrient, as
+    /// some sites write them (`25 grams fat`, `10 g saturated fat`).
+    fn named_amount(&self, value: &Value) -> Option<(f64, String)> {
+        let s = value.as_str()?.trim();
+        let split = s.find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | ',')))?;
+        let (amount, rest) = s.split_at(split);
+        let (unit, name) = rest.trim().split_once(char::is_whitespace)?;
+        to_micrograms(1.0, unit).or_else(|| to_kilocalories(1.0, unit))?;
+        self.matches(name.trim())
+            .then_some((number(amount)?, unit.to_string()))
     }
 
     /// Whether a recipe's key `field` names this nutrient, by its canonical
@@ -905,6 +917,38 @@ mod tests {
         assert_eq!(amount("fat", "20 kcal"), None);
         assert_eq!(amount("calories", "20 g"), None);
         assert_eq!(amount("vitaminA", "\"500%IU\""), None);
+    }
+
+    #[test]
+    fn an_amount_followed_by_the_name_of_its_nutrient_is_read() {
+        let y = |s: &str| serde_yaml::from_str::<Value>(s).unwrap();
+        let amount = |key: &str, value: &str| find(key).unwrap().amount(&y(value));
+        assert_eq!(amount("fat", "25 grams fat"), Some(25.0));
+        assert_eq!(amount("fatContent", "25 g Fat"), Some(25.0));
+        assert_eq!(
+            amount("saturated-fat", "10 grams saturated fat"),
+            Some(10.0)
+        );
+        assert_eq!(
+            amount("carbohydrates", "58 grams carbohydrates"),
+            Some(58.0)
+        );
+        assert_eq!(amount("protein", "35 grams protein"), Some(35.0));
+        assert_eq!(amount("sodium", "400 mg sodium"), Some(400.0));
+        assert_eq!(amount("calories", "624 kcal calories"), Some(624.0));
+        // text that changes the meaning is still no amount
+        for (key, value) in [
+            ("fat", "18 g per 100 g"),
+            ("fat", "<1 g fat"),
+            ("fat", "10 % fat"),
+            ("fat", "10 grams protein"),
+            ("fat", "10 grams saturated fat"),
+            ("sodium", "1.6 milligram of sodium"),
+            ("fat", "25 bowls fat"),
+            ("fat", "\"1,200 mg fat\""),
+        ] {
+            assert_eq!(amount(key, value), None, "{key}: {value}");
+        }
     }
 
     #[test]
